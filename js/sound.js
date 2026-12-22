@@ -1,4 +1,4 @@
-// Small synthesised sounds, no audio files.
+// Synthesised sounds.
 let ac, out, muted = false, waves;
 const env = (g, t, a, d, v) => { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(.0006, t + a + d); };
 let noiseBuf; const noise = () => { const s = ac.createBufferSource(); if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } s.buffer = noiseBuf; return s; };

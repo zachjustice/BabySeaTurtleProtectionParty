@@ -1,4 +1,4 @@
-// Beach height. x runs from the dunes (negative) to the sea, z along the shore.
+// Beach height.
 export const shore = z => 1.0 * Math.sin(z * .22) + .4 * Math.sin(z * .55 + 1);
 const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 export function h(x, z) {

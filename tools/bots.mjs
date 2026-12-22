@@ -1,4 +1,4 @@
-// Simulated players, used to balance the level.
+// Simulated players.
 import { Sim } from '../js/sim.js';
 const threat = f => f.state === 'hold' || f.state === 'away' || (f.kind === 'teen' && f.state === 'block');
 export function play(seed, B, cfg) {

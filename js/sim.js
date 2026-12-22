@@ -1,7 +1,6 @@
-// Game rules for level 1. No graphics, no DOM, so rounds can be simulated in bulk.
-// Units are metres. x runs from the dunes to the sea, z along the shore. yaw 0 faces +z.
+// Game rules. No graphics or DOM, so tools/ can simulate rounds.
+// Metres. x: dunes to sea. z: along the shore. yaw 0 faces +z.
 import { shore } from './terrain.js';
-
 export const CFG = {
   turtles: 12, waveEvery: 17, waveSize: 3, crawl: .5, hurry: 1.35, nest: [-16.3, -.4],
   run: 5.6, runCharging: 3.1, accel: 16,
@@ -10,7 +9,7 @@ export const CFG = {
   gull: { fly: 6.5, dive: 1.75, from: 4.2, reach: .8, hold: 2, r: .55 },
   raccoon: { run: 3.6, circle: 3.3, ring: 1.55, hold: 2.6, away: 2.9, r: .45 },
   teen: { walk: 2.1, hp: 3, r: .4, bored: 8, spots: [[-4.4, -5.1], [-5.9, -5.1], [-5.2, -3.8]] },
-  // level 1: one visitor at a time. The next one comes a short while after the last is dealt with.
+  // gap: seconds between visitors
   active: 1, first: 4, gap: t => t < 30 ? 1.8 : t < 60 ? 1.4 : 1,
   order: ['gull', 'raccoon', 'teen', 'gull', 'raccoon', 'gull', 'teen', 'raccoon', 'gull', 'gull', 'teen', 'raccoon'],
   bounds: { x0: -19.5, x1: 1.3, z0: -6.1, z1: 6.1 },
@@ -18,7 +17,6 @@ export const CFG = {
 };
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI, turn = (a, b, k) => a + clamp(wrap(b - a), -k, k), hyp = Math.hypot;
 export const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-
 export class Sim {
   constructor(seed = 1, cfg = {}) {
     const C = this.C = { ...CFG, ...cfg }; this.r = rng(seed); this.t = 0; this.ev = []; this.done = false; this.over = 0; this.gone = 0;
@@ -32,7 +30,6 @@ export class Sim {
   get lost() { return this.turtles.filter(t => t.state === 'lost').length; }
   pay() { const s = this.saved, federal = s * 25, state = s >= 11 ? 120 : 0, priv = this.gone * 5; return { federal, state, private: priv, total: federal + state + priv }; }
   free(t) { return (t.state === 'crawl' || t.state === 'block') && t.x < shore(t.z) - 1.4 && !this.foes.some(f => f.target === t && f.kind !== 'teen'); }
-
   step(dt, inp) {
     this.t += dt; this.move(dt, inp); this.swing(dt, inp); this.spawn();
     for (const t of this.turtles) this.crawl(t, dt);
@@ -40,8 +37,7 @@ export class Sim {
     this.foes = this.foes.filter(f => !f.dead);
     if (!this.done && this.turtles.every(t => t.state === 'sea' || t.state === 'lost')) { this.over += dt; if (this.over > 1.4) { this.done = true; this.emit('done'); } }
   }
-
-  // ---- ranger ----
+  // ranger
   move(dt, inp) {
     const p = this.ranger, C = this.C, L = hyp(inp.mx, inp.mz) || 1, heavy = p.act?.k === 'heavy', top = heavy ? 1.2 : p.hold > .16 ? C.runCharging : C.run, m = hyp(inp.mx, inp.mz) > .01 ? 1 : 0;
     const wx = inp.mx / L * top * m, wz = inp.mz / L * top * m, k = 1 - Math.exp(-C.accel * dt); p.vx += (wx - p.vx) * k; p.vz += (wz - p.vz) * k;
@@ -57,7 +53,7 @@ export class Sim {
     if (p.act) { p.act.t += dt; const a = p.act, S = C[a.k]; if (a.k === 'swat' ? a.t >= S.from && a.t <= S.to : a.t >= S.hit && !a.fired) { if (a.k === 'heavy') { a.fired = true; this.emit('slam', { x: p.x + Math.sin(p.yaw) * S.ahead, z: p.z + Math.cos(p.yaw) * S.ahead }); } this.strike(a); } if (a.t >= S.time) p.act = null; }
     if (!p.act && p.next) { p.side = -p.side; p.act = { k: p.next, t: 0, hit: new Set(), side: p.side }; this.emit(p.next === 'heavy' ? 'heavyswing' : 'swing'); p.next = null; }
   }
-  sweep(t) { const S = this.C.swat, u = clamp((t - S.from) / S.sweep, 0, 1); return S.half * (2 * u * u * (3 - 2 * u) - 1); } // broom angle from the facing direction
+  sweep(t) { const S = this.C.swat, u = clamp((t - S.from) / S.sweep, 0, 1); return S.half * (2 * u * u * (3 - 2 * u) - 1); } // broom angle from facing
   strike(a) {
     const p = this.ranger, S = this.C[a.k], fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
     for (const f of this.foes) {
@@ -74,8 +70,7 @@ export class Sim {
   }
   rest(heavy) { this.next = Math.max(this.next, this.t + this.C.gap(this.t) + (heavy ? this.C.heavy.rest * (this.t < 60 ? 1 : .6) : 0)); }
   release(f) { const t = f.held; f.held = null; if (f.kind !== 'teen') f.target = null; if (t) { t.state = 'fall'; t.by = null; t.vy = 1.2; t.t = 0; this.emit('drop', { x: t.x, z: t.z }); } }
-
-  // ---- hatchlings ----
+  // hatchlings
   crawl(t, dt) {
     const C = this.C; t.t += dt; if (t.boost > 0) t.boost -= dt;
     if (t.state === 'nest') { if (this.t >= t.wait) { t.state = 'crawl'; t.t = 0; this.emit('hatch', { x: t.x, z: t.z }); } }
@@ -92,8 +87,7 @@ export class Sim {
     else if (t.state === 'dizzy') { t.danger = 0; t.lane = clamp(t.z, -3.6, 3.6); if (t.t > .7) { t.state = 'crawl'; t.boost = 3; } }
     else if (t.state === 'sea') { t.x += 1.1 * dt; t.dist += .8 * dt; t.yaw = turn(t.yaw, Math.PI / 2, dt); t.y = 0; }
   }
-
-  // ---- visitors ----
+  // visitors
   spawn() {
     const onSand = this.turtles.some(t => t.state === 'crawl' || t.state === 'block' || t.state === 'nest'); if (!onSand) return;
     const active = this.foes.filter(f => !f.safe || f.calm && f.z > -6).length; if (active >= this.C.active || this.t < this.next) return;
@@ -108,12 +102,11 @@ export class Sim {
   go(f, x, z, sp, dt, lim = 9) { const dx = x - f.x, dz = z - f.z, d = hyp(dx, dz); if (d > .02) { f.yaw = turn(f.yaw, Math.atan2(dx, dz), lim * dt); const s = Math.min(sp * dt, d); f.x += dx / d * s; f.z += dz / d * s; f.dist += s; } return d; }
   slide(f, dt) { f.x += f.vx * dt; f.z += f.vz * dt; const k = Math.exp(-6 * dt); f.vx *= k; f.vz *= k; if (f.flash > 0) f.flash -= dt; }
   leave(f) { f.dead = true; if (f.held) f.held.by = null; f.held = null; }
-  // how long until this turtle can no longer be saved, as 0..1
+  // 0..1, turtle is lost at 1
   fuse(f, left) { const t = f.held; f.most = Math.max(f.most || 0, left); t.danger = Math.max(t.danger, clamp(1 - left / f.most, 0, 1)); }
   wayOut(f) { return Math.min(f.x + 21, 7.9 - Math.abs(f.z)) / this.C.raccoon.away; }
   carry(f, y, ahead = 0) { const t = f.held; t.x = f.x + Math.sin(f.yaw) * ahead; t.z = f.z + Math.cos(f.yaw) * ahead; t.y = y; t.yaw = turn(t.yaw, f.yaw, .16); }
   lose(f) { const t = f.held; t.state = 'lost'; t.t = 0; f.state = 'gone'; f.t = 0; f.safe = true; this.rest(false); this.emit('lost', { x: t.x, z: t.z, y: t.y }); }
-
   do_gull(f, dt) {
     const G = this.C.gull, T = f.target; f.t += dt; this.slide(f, dt); if (f.state === 'hold') this.apart(f, dt, 2.6, 2.5);
     if (f.state === 'in') { if (!T || !this.ok(T)) f.target = this.pick(f, t => (t.state === 'block' ? 4 : 0) - (this.foes.some(o => o !== f && o.kind === 'gull' && hyp((o.target || o).x - t.x, (o.target || o).z - t.z) < 2.2) ? 3 : 0) + Math.min(5, hyp(t.x - this.ranger.x, t.z - this.ranger.z)) * .5); if (!f.target) { this.go(f, -8, f.z > 0 ? 9 : -9, G.fly * .5, dt); f.y += (4.5 - f.y) * dt; return; } const d = this.go(f, f.target.x, f.target.z, G.fly, dt, 5); f.y += (3.8 - f.y) * 2 * dt; if (d < G.from) { f.state = 'dive'; f.t = 0; f.x0 = f.x; f.z0 = f.z; f.from = f.y; this.emit('dive', { x: f.x, z: f.z }); } }
@@ -143,7 +136,6 @@ export class Sim {
     else if (f.state === 'stun') { if (f.t > .5) { f.state = 'flee'; f.t = 0; } }
     else if (f.state === 'flee') { this.go(f, -4.6, -9, f.calm ? 3.4 : 4.4, dt); if (f.z < -8.3) this.leave(f); }
   }
-  // teens step around each other, gulls keep their distance
   apart(f, dt, r = 1.05, k = 9) { for (const o of this.foes) if (o !== f && o.kind === f.kind && !o.safe && (f.kind === 'teen' || o.held)) { const dx = f.x - o.x, dz = f.z - o.z, d = hyp(dx, dz); if (d < r) { const s = Math.min((r - d) * k, f.kind === 'gull' ? 1.5 : 9) * dt; f.x += (d > .01 ? dx / d : 1) * s; f.z += (d > .01 ? dz / d : 0) * s; } } }
   ok(t) { return (t.state === 'crawl' || t.state === 'block') && t.x < shore(t.z) - .9; }
   grab(f, t) { f.held = t; f.state = 'hold'; f.t = 0; t.state = 'held'; t.t = 0; t.by = f; if (f.kind === 'raccoon') { f.dir = this.r() < .5 ? -1 : 1; f.a = this.r() * TAU; const R = this.C.raccoon.ring; f.cx = clamp(f.x - Math.cos(f.a) * R, -17.5, -1.8); f.cz = clamp(f.z - Math.sin(f.a) * R, -4.2, 4.2); } this.emit('grab', { x: f.x, z: f.z, kind: f.kind }); }
