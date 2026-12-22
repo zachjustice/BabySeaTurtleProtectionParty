@@ -25,5 +25,7 @@ Serve the folder and open http://localhost:8000. There is no build step.
 - `js/pose.js`: character rigs
 - `js/main.js`: input and screens
 - `js/sound.js`: sounds
-- `models/`: 3D models
+- `models/`: 3D models (glTF, stored as JSON)
+- `lib/`: Three.js 0.180
+- `fonts/`: Bagel Fat One and Grandstander
 - `tools/`: simulated players for checking difficulty. Run `node tools/tune.mjs 100`.

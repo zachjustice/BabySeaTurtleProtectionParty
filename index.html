@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Baby Sea Turtle Protection Party</title>
 <meta name="description" content="A 3D browser game. Play a park ranger with a broom and protect baby sea turtles from birds, raccoons and teenagers. Keyboard and mouse.">
-<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Grandstander:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:'Bagel Fat One';font-weight:400;font-display:swap;src:url(fonts/bagel-fat-one.woff2) format('woff2')}
+@font-face{font-family:'Grandstander';font-weight:500;font-display:swap;src:url(fonts/grandstander-500.woff2) format('woff2')}
+@font-face{font-family:'Grandstander';font-weight:700;font-display:swap;src:url(fonts/grandstander-700.woff2) format('woff2')}
+@font-face{font-family:'Grandstander';font-weight:800;font-display:swap;src:url(fonts/grandstander-800.woff2) format('woff2')}
+</style>
 <style>
 :root{color-scheme:light;--ink:#26352f;--paper:#fffaf0;--coral:#c14d38;--edge:rgba(94,70,38,.32)}
 *{box-sizing:border-box;margin:0}
@@ -50,7 +55,6 @@ tr:last-child td{border:0;font-weight:800;font-size:1.25em}
 #need,#fail{position:absolute;top:76px;left:50%;transform:translateX(-50%);background:var(--paper);padding:.6em 1.1em .4em;border-radius:12px;width:max-content;max-width:92vw}
 @media(max-height:500px){#need,#fail{top:14px;max-width:calc(100vw - 150px)}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
 </head>
 <body data-mode="load">
 <canvas id="view" tabindex="0" aria-label="Game"></canvas>
@@ -65,6 +69,10 @@ tr:last-child td{border:0;font-weight:800;font-size:1.25em}
 <section id="end" class="screen"><div class="card"><h2 id="score"></h2><div id="final" aria-hidden="true"></div>
 <table><tr><td>Federal grant<small>$25 per turtle</small></td><td id="fed"></td></tr><tr><td>State grant<small>$120 for 9 or more</small></td><td id="sta"></td></tr><tr><td>Private donors<small>$5 per heavy hit</small></td><td id="pri"></td></tr><tr><td>Total</td><td id="tot"></td></tr></table>
 <button id="again">Play again</button></div></section>
+<script>
+// if any script fails to load, say so instead of leaving the picture up
+addEventListener('error', e => { if (document.body.dataset.mode === 'load') document.getElementById('fail').hidden = false; }, true);
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

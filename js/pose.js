@@ -1,5 +1,5 @@
 // Rigs and live posing. No sculpting code here: the game and the model builder share this file.
-import * as THREE from 'three';
+import * as THREE from '../lib/three.module.min.js';
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export function ik(a, b, l1, l2, pole) {
   const A = V(...a), B = V(...b), d = B.clone().sub(A); let L = d.length(); const mx = (l1 + l2) * .995;

@@ -1,7 +1,7 @@
 // Draws the simulation: models, live poses, effects, camera and the 2D overlay.
-import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import * as THREE from '../lib/three.module.min.js';
+import { GLTFLoader } from '../lib/GLTFLoader.js';
+import { clone } from '../lib/SkeletonUtils.js';
 import { T_RIG, H_RIG, R_RIG, RC_RIG, gRig, posePerson, poseTurtle, poseGull, poseRaccoon, stride } from './pose.js';
 import { h, shore } from './terrain.js';
 
@@ -23,7 +23,9 @@ export async function createView(canvas, over, onProgress) {
 
   // ---- files ----
   const loader = new GLTFLoader(), src = {}; let got = 0;
-  await Promise.all(FILES.map(async n => { src[n] = (await loader.loadAsync(`models/${n}.glb`)).scene; onProgress(++got / FILES.length); }));
+  // models are glTF JSON with the binary part inline; hand that part over as a blob so no outside or data: request is needed
+  const loadModel = async url => { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const j = await r.json(), b = atob(j.buffers[0].uri.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const at = j.buffers[0].uri = URL.createObjectURL(new Blob([u])); try { return await loader.parseAsync(JSON.stringify(j), ''); } finally { URL.revokeObjectURL(at); } };
+  await Promise.all(FILES.map(async n => { src[n] = (await loadModel(`models/${n}.gltf.json`)).scene; onProgress(++got / FILES.length); }));
   const level = src.level, bits = {}; level.traverse(o => { if (!o.isMesh) return; bits[o.name] = o; if (o.material.map) { o.material = new THREE.MeshToonMaterial({ map: o.material.map, transparent: true, gradientMap: ramp }); } else o.material = o.name === 'sea' ? new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp }) : TOON; o.receiveShadow = true; o.castShadow = o.name === 'props'; }); scene.add(level); const sea = level.getObjectByName('sea');
   scene.add(grass());
 
