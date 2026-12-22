@@ -2,13 +2,15 @@
 import * as THREE from '../lib/three.module.min.js';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { clone } from '../lib/SkeletonUtils.js';
-import { T_RIG, H_RIG, R_RIG, RC_RIG, gRig, posePerson, poseTurtle, poseGull, poseRaccoon, stride } from './pose.js';
+import { T_RIG, H_RIG, R_RIG, RC_RIG, gRig, posePerson, poseTurtle, poseGull, poseRaccoon } from './pose.js';
+import { RangerMotion, TeenMotion } from './people.js';
 import { h, shore } from './terrain.js';
 
 const S = Math.sin, K = Math.cos, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, mixA = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
 const ground = (x, z) => Math.max(h(x, z), -.04);
 const FILES = ['level', 'ranger', 'turtle', 'raccoon', 'gull_fly', 'teen_cap', 'teen_long'];
 const PALETTES = [['#8fbf9a', '#7aad8a', '#437f6e', '#6db095'], ['#9cc5a0', '#86b28d', '#4f8266', '#82b58c'], ['#86b9a4', '#70a591', '#387670', '#62a69a'], ['#a5c79a', '#90b586', '#5c8659', '#8db67f']];
+const SANDC = ['#f1e3c2', '#e6d2a4', '#fbf2dc'];
 const SCALE = { turtle: 1.3, ranger: 1.08, raccoon: 1.4, gull: 1.75, teen: 1.05 };
 
 export async function createView(canvas, over, onProgress) {
@@ -62,24 +64,12 @@ export async function createView(canvas, over, onProgress) {
     for (const [x, z, H, n] of L) for (let i = 0; i < n; i++) { const a = r() * 6.28, q = r() * .16 * H; O.position.set(x + K(a) * q, h(x, z) - .04, z + S(a) * q); O.rotation.set(0, -a + r() - .5, 0); O.scale.set(H * (.5 + r() * .9), H * (.6 + r() * .55), 1.2); O.updateMatrix(); m.setMatrixAt(k, O.matrix); m.setColorAt(k++, C[r() * 5 | 0]); } m.castShadow = true; return m;
   }
 
-  // ---- ranger pose: legs follow movement, torso and broom follow the cursor ----
-  const READY = { a: [.18, .96, .26], d: [-.42, .8, .22], tL: .05, tR: .24 };
-  let gaitT = 0, calm = 0, sway = 0, faceHold = 0, prevYaw = 0;
-  function poseRanger(p, dt, t, won) {
-    const v = Math.hypot(p.vx, p.vz), go = clamp(v / 4.5, 0, 1), fx = S(p.yaw), fz = K(p.yaw), fwd = v > .05 ? (p.vx * fx + p.vz * fz) / v : 1, left = v > .05 ? (p.vx * fz - p.vz * fx) / v : 0; gaitT += v * dt / 1.75; calm += ((v < .3 && !p.act ? 1 : 0) - calm) * Math.min(1, dt * 6);
-    const foot = (off, x) => { const s = stride(gaitT + off, .4 * go, .26 * go, x); return { f: [x + left * s.f[2] * .8, s.f[1], fwd * s.f[2]], pit: s.pit * go * (fwd > 0 ? 1 : -.4) }; }, L = foot(0, .11), R = foot(.5, -.11), bob = S(gaitT * 12.566 + .6) * .025 * go;
-    let bar = { ...READY, a: [READY.a[0], READY.a[1] + bob * .6 + .008 * S(t * 2.4) * calm, READY.a[2]] }, yaw = -.12 * go * K(gaitT * 6.283), lean = .1 * go * fwd, roll = left * .05 * go, brow = 'smile', drop = 0, arms = 0;
-    const swat = phi => { const y = phi * .85; return { a: [.02 * K(y) + .28 * S(y), 1.05, .28 * K(y)], d: [S(phi) * .96, -.02, K(phi)], tL: .05, tR: .2, y }; };
-    const lift = ang => { const s = S(clamp(ang, 0, 1.6)); return { a: [0, 1 + .15 * s, .3 - .1 * s], d: [.15, S(ang), K(ang)], tL: .05, tR: .24 }; }, blend = (A, B, w) => ({ a: mixA(A.a, B.a, w), d: mixA(A.d, B.d, w), tL: mix(A.tL, B.tL, w), tR: mix(A.tR, B.tR, w) });
-    if (p.act?.k === 'swat') { const q = p.act.t, sd = p.act.side, u = ease((q - .05) / .12), w = ease((q - .2) / .14), from = blend(bar, swat(-sd * 1.15), ease(q / .05)), sw = q < .05 ? from : swat(sd * mix(-1.15, 1.15, u)); arms = q < .05 ? ease(q / .05) : 1 - w; bar = blend(sw, bar, w); yaw = q < .05 ? mix(yaw, -sd * .98, ease(q / .05)) : mix(sw.y, yaw, w); brow = 'shout'; lean += .08 * (1 - w); }
-    else if (p.act?.k === 'heavy') { const q = p.act.t, u = ease(q / .12), w = ease((q - .3) / .22), hv = lift(mix(2.15, -.5, u)); arms = 1 - w; bar = blend(hv, bar, w); lean = mix(mix(-.08, .3, u), lean, w); drop = .12 * u * (1 - w); brow = 'shout'; }
-    else if (p.hold > .1) { const c = ease((p.hold - .1) / .3), sh = p.hold > .45 ? S(t * 55) * .012 : 0; bar = blend(bar, lift(2.15), c); arms = c; bar.a[0] += sh; lean = mix(lean, -.08, c); brow = 'shout'; }
-    if (won) brow = 'happy'; sway += (((p.yaw - prevYaw + 9.42) % 6.283 - 3.14) / Math.max(dt, .004) * -.05 - sway) * Math.min(1, dt * 9); prevYaw = p.yaw;
-    if (brow === 'shout') faceHold = .25; else faceHold -= dt; ranger.face(faceHold > 0 ? 'shout' : brow);
-    const pel = [0, .845 - .02 * go + bob - drop, 0]; bar.thumb = 1;
-    posePerson(ranger.ch, { pelvis: pel, chest: [roll, pel[1] + .38, lean], yaw, headRot: [lean * .25, 0, roll], footL: L.f, pitchL: L.pit, footR: R.f, pitchR: R.pit, toeL: .12, toeR: -.12, kneeL: [.12 + left * .3, 0, 1], kneeR: [-.12 + left * .3, 0, 1], poleL: mixA([.6, 0, -1], [.4, -1, 0], arms), poleR: mixA([-.6, 0, -1], [-.4, -1, 0], arms), braid: [.15 + .5 * go * Math.max(0, fwd) + .1 * S(gaitT * 12.5) * go, 0, clamp(sway, -.7, .7)] }, bar);
-    const len = Math.hypot(...bar.d); broom.position.set(...bar.a); broom.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(...bar.d).divideScalar(len));
-    ranger.o.position.set(p.x, ground(p.x, p.z), p.z); ranger.o.rotation.y = p.yaw; return bar;
+  // ---- ranger ----
+  let move = new RangerMotion(SCALE.ranger), faceHold = 0;
+  function poseRanger(p, dt, t, C, won) {
+    const m = move.pose(p, dt, t, C), bar = m.bar; if (m.shout) faceHold = .25; else faceHold -= dt; ranger.face(faceHold > 0 ? 'shout' : won ? 'happy' : 'smile');
+    posePerson(ranger.ch, m.pose, bar); const len = Math.hypot(...bar.d); broom.position.set(...bar.a); broom.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(...bar.d).divideScalar(len));
+    ranger.o.position.set(p.x, ground(p.x, p.z), p.z); ranger.o.rotation.y = p.yaw; if (m.landed) puff(p.x, ground(p.x, p.z) + .04, p.z, 3, { sp: 1.1, up: .7, r: .05, life: .35, c: SANDC }); return bar;
   }
   // ---- everyone else ----
   function drawTurtle(t, a, dt, time) {
@@ -90,32 +80,32 @@ export async function createView(canvas, over, onProgress) {
     else if (t.state === 'fall') { face = 'sad'; ph = time * 18; swim = true; rz = .3 * S(time * 12); } else if (t.state === 'dizzy') { face = 'sad'; ph = 0; look = [.45 * S(time * 11), 0, .2 * K(time * 11)]; }
     else if (t.state === 'sea') { face = 'happy'; swim = true; tilt = 1; y = .0 + .03 * S(time * 3 + t.id) - ease((t.t - 5) / 2) * .4; ph = time * 5 + t.id; }
     else { look = [.12 * S(t.dist * 4 + t.id), 0]; if (t.boost > 0) { face = 'happy'; } }
-    a.face(face); poseTurtle(a.ch, { phase: ph, look, tilt, swim, lift }); o.scale.setScalar(sc); o.position.set(t.x, y, t.z); o.rotation.set(rx, t.yaw, rz, 'YXZ');
+    a.face(face); poseTurtle(a.ch, { phase: ph, look, tilt, swim, lift }); o.scale.setScalar(sc); const off = a.off ??= [0, 0, 0], gull = t.by?.kind === 'gull' && foes.get(t.by); if (gull) { const jaw = gull.ch.userData.bones.jaw; gull.o.updateMatrixWorld(true); tmp.set(0, -.05, .13); jaw.localToWorld(tmp); const q = t.by.yaw, to = [tmp.x + S(q) * .3 - t.x, Math.max(tmp.y - .2, ground(t.x, t.z)) - y, tmp.z + K(q) * .3 - t.z]; if (a.by !== t.by) { a.by = t.by; const l = a.lp || [t.x, y, t.z], n = [t.x, y, t.z]; a.er = to.map((v, i) => l[i] - n[i] - v); } a.er = a.er.map(v => v * Math.exp(-10 * dt)); to.forEach((v, i) => { off[i] = v + a.er[i]; }); } else { a.by = null; for (let i = 0; i < 3; i++) off[i] *= Math.exp(-12 * dt); } o.position.set(t.x + off[0], y + off[1], t.z + off[2]); a.lp = o.position.toArray(); o.rotation.set(rx, t.yaw, rz, 'YXZ');
     if (t.state === 'crawl') { a.step = (a.step ?? 0); if (t.dist - a.step > .19) { a.step = t.dist; a.odd = !a.odd; const s = a.odd ? 1 : -1, c = K(t.yaw), q = S(t.yaw); mark(t.x + c * s * .25 - q * .1, t.z - q * s * .25 - c * .1, t.yaw + Math.PI / 2 + s * .7, .11, .032); } }
   }
-  function drawFoe(f, a, dt, time) {
+  function drawFoe(f, a, dt, time, C) {
     const o = a.o; a.flash(f.flash > 0); const gy = ground(f.x, f.z);
     if (f.kind === 'gull') {
-      const hold = !!f.held, stun = f.state === 'stun' || (f.state === 'flee' && f.t < .5), sp = hold ? 15 : f.state === 'dive' ? 5 : 11, u = time * sp + f.id; a.face(stun ? 'stun' : 'open');
-      poseGull(a.ch, { fly: true, open: hold || stun, flap: f.state === 'dive' ? .75 : .2 + .6 * S(u), flap2: f.state === 'dive' ? -.2 : -.1 - .4 * K(u), flap3: -.08 - .3 * K(u - .5), look: hold ? [.35 * S(time * 21), .35] : [0, .25] });
-      o.position.set(f.x + (hold ? .1 * S(time * 21) : 0), gy + f.y - .3 * SCALE.gull, f.z); o.rotation.set(f.state === 'dive' ? .5 : stun ? S(f.t * 20) * .5 : -.12, f.yaw, stun ? f.t * 9 : hold ? .22 * S(time * 21) : 0, 'YXZ');
+      // one wing beat: a strong downstroke with the wing spread, then a quicker upstroke with it folded
+      const hold = !!f.held, stun = f.state === 'stun' || (f.state === 'flee' && f.t < .5), dive = f.state === 'dive', u = dive ? clamp(f.t / C.dive, 0, 1) : 0, peck = dive ? ease((u - .78) / .22) : f.state === 'hold' ? 1 - ease(f.t / .35) : 0, brake = dive ? ease(u / .3) * (1 - peck) : 0;
+      const k = 1 - Math.exp(-9 * dt), g = a.g ??= { rate: 10, amp: .6, pitch: -.05, legs: 0, sweep: 0, ph: f.id * 2 }, want = stun ? [24, .5, 0, .6, 0] : dive ? [mix(11, 19, ease(u / .35)), .82, mix(-.1, -.62, brake) + peck * .72, ease((u - .15) / .4), .42 * brake] : f.state === 'hold' ? [17, .66, mix(-.02, .7, peck), .55, .12] : f.held || f.state === 'flee' ? [15, .85, -.22, .15, .1] : [10, .62, -.02, 0, 0];
+      ['rate', 'amp', 'pitch', 'legs', 'sweep'].forEach((n, i) => { g[n] += (want[i] - g[n]) * (n === 'pitch' && peck > 0 ? 1 - Math.exp(-20 * dt) : k); }); g.ph += g.rate * dt;
+      const glide = f.state === 'in' ? ease(S(g.ph * .16 + f.id) * 2 - .6) : 0, amp = g.amp * (1 - glide * .92), q = g.ph + .4 * S(g.ph), T = f.state === 'stun' ? f.t : f.state === 'flee' ? .45 + f.t : 0, spin = stun ? 6.283 * ease(T / .95) : 0, dn = Math.max(0, S(q)), up = Math.max(0, -S(q)); a.face(stun ? 'stun' : 'open');
+      poseGull(a.ch, { fly: true, open: hold || stun || (dive && u > .7), flap: .16 + amp * K(q), flap2: -.06 + (.12 * dn - .85 * up) * amp, flap3: -.05 + (.3 * dn - .75 * up) * amp, sweep: g.sweep * (.4 + K(q) * -.6), legs: g.legs, look: (() => { const e = hold && f.state !== 'gone' ? 1 : 0, w = g.shake = mix(g.shake ?? 0, e, 1 - Math.exp(-7 * dt)); return [.35 * S(time * 21) * (1 - peck) * w, mix(clamp(.2 - g.pitch * .9, -.2, .7), .3, w)]; })() });
+      const bob = -.075 * amp * K(q) * (1 - peck); o.position.set(f.x + (hold ? .08 * S(time * 21) * (1 - peck) : 0), gy + f.y - .3 * SCALE.gull + bob, f.z); o.rotation.set(stun ? S(T * 20) * .5 * (1 - ease((T - .6) / .35)) + g.pitch * ease((T - .6) / .35) : g.pitch + (dn - up) * .05 * amp, f.yaw, stun ? spin : hold ? .2 * S(time * 21) * (1 - peck) : 0, 'YXZ');
+      if (dive && u > .55 && dn > .9 && !g.gust) { g.gust = true; puff(f.x, gy + .05, f.z, 5, { sp: 2.6, up: .5, r: .06, life: .4, c: SANDC }); } if (dn < .3) g.gust = false;
     } else if (f.kind === 'raccoon') {
       const hold = !!f.held, stun = f.state === 'stun', step = S(f.dist * 5.2), run = f.state !== 'stun'; a.face(hold ? 'grin' : 'open');
       poseRaccoon(a.ch, stun ? { armL: [.36, .55, .1], armR: [-.36, .55, .1], look: [.4 * S(f.t * 30), -.2], step: .4, lean: -.35 } : hold ? { step, bob: .02 * Math.abs(K(f.dist * 5.2)), look: [0, 0, .06 * step], armL: [.225, .79, .1], armR: [-.225, .79, .1], pole: [1, -.3, .2], wag: step } : { step, lean: .42, bob: .03 * Math.abs(K(f.dist * 5.2)), look: [0, -.3], armL: [.17, .3 + .07 * step, .28 + .1 * step], armR: [-.17, .3 - .07 * step, .28 - .1 * step], wag: step });
       o.position.set(f.x, gy + (stun ? .35 * S(Math.min(1, f.t / .4) * Math.PI) : 0), f.z); o.rotation.set(0, f.yaw, hold ? -.12 * f.dir : 0, 'YXZ');
     } else {
-      const cap = f.look === 0, sp = dt > 0 ? Math.hypot(f.x - (a.px ?? f.x), f.z - (a.pz ?? f.z)) / dt : 0, mv = a.mv = mix(a.mv ?? 0, (f.state === 'walk' || f.state === 'flee') && sp > .5 ? 1 : 0, Math.min(1, dt * 8)), g = f.dist / (f.state === 'flee' ? 1.5 : 1), L = stride(g, mv * .3, mv * .16, .1), R = stride(g + .5, mv * .3, mv * .16, -.1), sw = S(g * 6.283) * mv, b = clamp(a.b = mix(a.b ?? 0, f.state === 'block' ? 1 : 0, Math.min(1, dt * 7)), 0, 1), ow = f.state === 'flinch' || f.state === 'stun', bounce = S(time * 4.5) * b;
-      const walk = { pelvis: [0, .84, 0], chest: [0, 1.22, f.state === 'flee' ? .14 : .04], headRot: [.05, 0, 0], handL: [.32, .9, .22 * sw], handR: cap ? [-.2, 1.15, .34] : [-.32, .9, -.22 * sw], footL: L.f, footR: R.f }, crouch = cap ? { pelvis: [0, .5, -.06], chest: [0, .87, .08], headRot: [.22, .05 + .06 * bounce, .08], handL: [.3, .62, .4], handR: [-.24, 1.05, .52], footL: [.18, 0, .1], footR: [-.17, .04, -.12] } : { pelvis: [.03 * bounce, .6, -.08], chest: [.02 * bounce, .95, .16], headRot: [.3, 0, .1 * bounce], handL: [.2, .7, .42], handR: [-.24, .72 + .1 * Math.max(0, bounce), .44], footL: [.17, 0, .06], footR: [-.17, 0, .02] };
-      const p = {}; for (const k in walk) p[k] = mixA(walk[k], crouch[k], ease(b)); if (ow) { const q = f.state === 'stun' ? 1 : 1 - clamp((f.t - .6) / .5, 0, 1); p.handL = mixA(p.handL, [.42, 1.5, .12], q); p.handR = mixA(p.handR, [-.42, 1.45, .15], q); p.chest = mixA(p.chest, [0, 1.22, -.12], q); p.pelvis = mixA(p.pelvis, [0, .83, 0], q); p.headRot = [-.2 * q, .3 * S(f.t * 18) * q, 0]; }
-      p.pitchL = L.pit * (1 - b); p.pitchR = mix(R.pit, cap ? .4 : 0, b); p.kneeL = [.1 + .25 * b, .1 * b, 1]; p.kneeR = [-.1 - .3 * b, .1 * b, 1]; p.poleL = [.8, -.4, -.8]; p.poleR = [-.8, -.6, -.4]; a.face(ow || (cap && b > .5) ? 'open' : 'flat'); posePerson(a.ch, p);
-      a.px = f.x; a.pz = f.z;
-      o.position.set(f.x, gy + (ow ? .28 * S(clamp(f.t / .35, 0, 1) * Math.PI) : 0), f.z); o.rotation.set(0, f.yaw, 0);
+      const m = (a.m ??= new TeenMotion(SCALE.teen, f.look === 0)).pose(f, dt, time); a.face(m.face); posePerson(a.ch, m.pose);
+      o.position.set(f.x, gy - (f.look ? .038 : 0) + (f.state === 'stun' ? .26 : f.state === 'flinch' ? .1 : 0) * S(clamp(f.t / .32, 0, 1) * Math.PI), f.z); o.rotation.set(0, m.yaw, 0);
     }
   }
   const kindKey = f => f.kind === 'teen' ? 'teen' + f.look : f.kind, make = f => f.kind === 'gull' ? actor('gull_fly', gRig(true), SCALE.gull) : f.kind === 'raccoon' ? actor('raccoon', RC_RIG, SCALE.raccoon) : actor(f.look ? 'teen_long' : 'teen_cap', H_RIG, SCALE.teen);
 
   // ---- events from the rules ----
-  const SANDC = ['#f1e3c2', '#e6d2a4', '#fbf2dc'];
   function event(e) {
     if (e.k === 'hit') { const b = bursts.find(q => q.life <= 0) || bursts[0]; b.position.set(e.x, ground(e.x, e.z) + (e.kind === 'gull' ? e.y : e.kind === 'raccoon' ? .8 : 1.1), e.z); b.life = .13; b.k = e.heavy ? .95 : .62; b.rotation.z = Math.random() * 6; puff(b.position.x, b.position.y, b.position.z, e.heavy ? 14 : 7, e.kind === 'gull' ? { sp: 3, up: 1.6, g: 2.2, life: .9, r: .075, flat: .35, c: ['#f6f3ea', '#dfe3e2', '#a7b1b6'] } : { sp: 3.4, up: 2, r: .07, c: SANDC }); shake = Math.max(shake, e.heavy ? .34 : .1); }
     if (e.k === 'slam') { const y = ground(e.x, e.z) + .05; ringAt(e.x, y, e.z, 1.95, .34); puff(e.x, y, e.z, 18, { sp: 4.6, up: 1.5, r: .11, life: .5, c: SANDC }); shake = Math.max(shake, .16); }
@@ -154,13 +144,13 @@ export async function createView(canvas, over, onProgress) {
 
   // ---- frame ----
   let clock = 0, fresh = true, avg = 16, slow = 0;
-  function reset(s) { for (const a of turtles) scene.remove(a.o); turtles = s.turtles.map(t => { const a = actor('turtle', T_RIG, SCALE.turtle); recolor(a, t.id % 4); return a; }); for (const [, a] of foes) scene.remove(a.o); foes = new Map(); for (let i = 0; i < MARK; i++) marks.setMatrixAt(i, Z); marks.instanceMatrix.needsUpdate = true; fresh = true; for (const b of bursts) { b.life = 0; b.visible = false; } }
+  function reset(s) { move = new RangerMotion(SCALE.ranger); for (const a of turtles) scene.remove(a.o); turtles = s.turtles.map(t => { const a = actor('turtle', T_RIG, SCALE.turtle); recolor(a, t.id % 4); return a; }); for (const [, a] of foes) scene.remove(a.o); foes = new Map(); for (let i = 0; i < MARK; i++) marks.setMatrixAt(i, Z); marks.instanceMatrix.needsUpdate = true; fresh = true; for (const b of bursts) { b.life = 0; b.visible = false; } }
   function frame(s, dt, m, ui) {
-    clock += dt; const time = clock; for (const n of notes) n.dt = dt; while (notes.length && notes[0].t <= 0) notes.shift(); camera(s, dt, fresh); fresh = false; const bar = poseRanger(s.ranger, dt, time, ui.won); s.turtles.forEach((t, i) => drawTurtle(t, turtles[i], dt, time));
-    for (const f of s.foes) { let a = foes.get(f); if (!a) { a = spare[kindKey(f)].pop() || make(f); a.o.visible = true; a.b = 0; foes.set(f, a); } drawFoe(f, a, dt, time); } for (const [f, a] of foes) if (!s.foes.includes(f)) { a.o.visible = false; a.flash(false); spare[kindKey(f)].push(a); foes.delete(f); }
-    let di = 0; for (const f of s.foes) if (f.kind === 'gull' && f.state === 'dive' && f.target && di < 3) { const m2 = drops[di++], u = f.state === 'dive' ? clamp(f.t / 1.1, 0, 1) : 0, x = f.state === 'dive' ? f.target.x : f.x, z = f.state === 'dive' ? f.target.z : f.z; m2.visible = true; m2.position.set(x, ground(x, z) + .035, z); m2.scale.setScalar(mix(1.15, .5, u)); m2.material.opacity = mix(.16, .42, u); } for (; di < 3; di++) drops[di].visible = false;
+    clock += dt; const time = clock; for (const n of notes) n.dt = dt; while (notes.length && notes[0].t <= 0) notes.shift(); camera(s, dt, fresh); fresh = false; const bar = poseRanger(s.ranger, dt, time, s.C, ui.won); for (const f of s.foes) { let a = foes.get(f); if (!a) { a = spare[kindKey(f)].pop() || make(f); a.o.visible = true; a.g = a.m = null; foes.set(f, a); } drawFoe(f, a, dt, time, s.C[f.kind]); } for (const [f, a] of foes) if (!s.foes.includes(f)) { a.o.visible = false; a.flash(false); spare[kindKey(f)].push(a); foes.delete(f); }
+    s.turtles.forEach((t, i) => drawTurtle(t, turtles[i], dt, time));
+    let di = 0; for (const f of s.foes) if (f.kind === 'gull' && f.state === 'dive' && f.target && di < 3) { const m2 = drops[di++], u = f.state === 'dive' ? clamp(f.t / s.C.gull.dive, 0, 1) : 0, x = f.state === 'dive' ? f.target.x : f.x, z = f.state === 'dive' ? f.target.z : f.z; m2.visible = true; m2.position.set(x, ground(x, z) + .035, z); m2.scale.setScalar(mix(1.15, .5, u)); m2.material.opacity = mix(.16, .42, u); } for (; di < 3; di++) drops[di].visible = false;
     // swoosh follows the broom head
-    const act = s.ranger.act, p = s.ranger; if (act && act.k === 'swat' && act.t > .05 && act.t < .26) { const u = ease((act.t - .05) / .12), sd = act.side, pos = arcG.attributes.position, fade = 1 - ease((act.t - .16) / .1); for (let i = 0; i <= 24; i++) { const v = i / 24, phi = sd * mix(-1.15, 1.15, u * v), a = p.yaw + phi, y = ground(p.x, p.z) + .95, r1 = 2.15, r0 = mix(2.1, 1.35, v); pos.setXYZ(i * 2, p.x + S(a) * r0, y, p.z + K(a) * r0); pos.setXYZ(i * 2 + 1, p.x + S(a) * r1, y, p.z + K(a) * r1); } pos.needsUpdate = true; arc.visible = true; arc.material.opacity = .75 * fade; } else arc.visible = false;
+    const act = s.ranger.act, p = s.ranger; if (act && act.k === 'swat' && act.t > s.C.swat.from && act.t < .26) { const u = ease((act.t - s.C.swat.from) / s.C.swat.sweep), sd = act.side, pos = arcG.attributes.position, fade = 1 - ease((act.t - .16) / .1); for (let i = 0; i <= 24; i++) { const v = i / 24, phi = sd * mix(-1.15, 1.15, u * v), a = p.yaw + phi, y = ground(p.x, p.z) + .95, r1 = 2.15, r0 = mix(2.1, 1.35, v); pos.setXYZ(i * 2, p.x + S(a) * r0, y, p.z + K(a) * r0); pos.setXYZ(i * 2 + 1, p.x + S(a) * r1, y, p.z + K(a) * r1); } pos.needsUpdate = true; arc.visible = true; arc.material.opacity = .75 * fade; } else arc.visible = false;
     for (let i = 0; i < N; i++) { const q = P[i]; if (q.life > 0) { q.life -= dt; q.vy -= q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; const gy = ground(q.x, q.z) + .02; if (q.y < gy) { q.y = gy; q.vy = 0; q.vx *= .8; q.vz *= .8; } const k = q.r * Math.min(1, q.life / q.max * 1.8); D.position.set(q.x, q.y, q.z); D.rotation.set(q.life * 6, q.life * 4, 0); D.scale.set(k, k * q.flat, k * (q.flat < 1 ? 2.2 : 1)); D.updateMatrix(); bitsM.setMatrixAt(i, q.life > 0 ? D.matrix : Z); q.was = true; } else if (q.was) { q.was = false; bitsM.setMatrixAt(i, Z); } } bitsM.instanceMatrix.needsUpdate = true;
     for (const b of bursts) if (b.life > 0) { b.life -= dt; b.visible = b.life > 0; b.quaternion.copy(cam.quaternion); b.rotateZ(b.life * 3); b.scale.setScalar(b.k * (1.3 - b.life * 3.5)); } for (const r of rings) if (r.life > 0) { r.life -= dt; const u = 1 - r.life / r.max; r.visible = r.life > 0; r.scale.setScalar(r.R * (.25 + .75 * ease(u))); r.material.opacity = .85 * (1 - u); }
     sea.position.x = .22 * S(time * .7); sea.position.y = .015 + .006 * S(time * .7 + 1); gl.render(scene, cam); overlay(s, m, ui); return bar;

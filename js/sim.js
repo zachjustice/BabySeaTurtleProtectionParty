@@ -3,17 +3,16 @@
 import { shore } from './terrain.js';
 
 export const CFG = {
-  turtles: 12, waveEvery: 13, waveSize: 3, crawl: .5, hurry: 1.35, nest: [-16.3, -.4],
+  turtles: 12, waveEvery: 17, waveSize: 3, crawl: .5, hurry: 1.35, nest: [-16.3, -.4],
   run: 5.6, runCharging: 3.1, accel: 16,
   swat: { time: .34, from: .05, to: .19, sweep: .12, half: 1.15, reach: 2.15 },
-  heavy: { charge: .45, time: .52, hit: .12, ahead: 1.35, radius: 1.85, back: 14 },
-  gull: { fly: 6.5, dive: 1.1, hold: 4.1, r: .55, back: 6 },
-  raccoon: { run: 3.6, circle: 3.3, ring: 1.55, hold: 4.8, away: 2.9, r: .45, back: 6 },
-  teen: { walk: 2.1, hp: 3, r: .4, back: 13, spots: [[-4.4, -5.1], [-5.9, -5.1], [-5.2, -3.8]] },
-  // when each visitor first shows up
-  plan: [[4, 'gull'], [12, 'raccoon'], [19, 'teen'], [24, 'gull'], [29, 'raccoon'], [34, 'teen'], [38, 'gull'], [42, 'raccoon'], [46, 'gull'], [50, 'gull'], [54, 'raccoon'], [58, 'teen'], [60, 'gull'], [61, 'gull'], [62, 'raccoon'], [63, 'raccoon'], [64, 'gull'], [66, 'gull'], [68, 'gull']],
-  cap: t => t < 12 ? 1 : t < 26 ? 2 : t < 42 ? 3 : t < 58 ? 4 : 7,
-  last: 95, // nobody comes back after this
+  heavy: { charge: .45, time: .52, hit: .12, ahead: 1.35, radius: 1.85, rest: 2.5 },
+  gull: { fly: 6.5, dive: 1.75, from: 4.2, reach: .8, hold: 2, r: .55 },
+  raccoon: { run: 3.6, circle: 3.3, ring: 1.55, hold: 2.6, away: 2.9, r: .45 },
+  teen: { walk: 2.1, hp: 3, r: .4, bored: 8, spots: [[-4.4, -5.1], [-5.9, -5.1], [-5.2, -3.8]] },
+  // level 1: one visitor at a time. The next one comes a short while after the last is dealt with.
+  active: 1, first: 4, gap: t => t < 30 ? 1.8 : t < 60 ? 1.4 : 1,
+  order: ['gull', 'raccoon', 'teen', 'gull', 'raccoon', 'gull', 'teen', 'raccoon', 'gull', 'gull', 'teen', 'raccoon'],
   bounds: { x0: -19.5, x1: 1.3, z0: -6.1, z1: 6.1 },
   solids: [[-6, -6.1, .2], [-7, -5.35, .5], [-3.75, -5.75, .5], [-12.6, 5.3, .8], [-7.4, 6.3, .4], [-6.2, 6.5, .4], [-10.2, -5.9, .6], [-17.1, -3.1, .55]],
 };
@@ -26,12 +25,12 @@ export class Sim {
     this.ranger = { x: -13.2, z: 2.2, vx: 0, vz: 0, yaw: Math.PI / 2, act: null, side: 1, hold: -1, next: null, moved: 0 };
     const lanes = Array.from({ length: C.turtles }, (_, i) => { const w = i % C.waveSize; return [-2.7, 0, 2.7][w] + (this.r() - .5) * 1.3; });
     this.turtles = lanes.map((lane, i) => ({ id: i, x: C.nest[0] + (this.r() - .5) * .5, z: C.nest[1] + ([-.4, 0, .4][i % 3]), y: 0, vy: 0, yaw: Math.PI / 2, lane, state: 'nest', wait: 1 + Math.floor(i / C.waveSize) * C.waveEvery + (i % C.waveSize) * .9, t: 0, dist: 0, danger: 0, boost: 0, by: null }));
-    this.foes = []; this.queue = C.plan.map(([t, kind]) => ({ t, kind })); this.n = 0; this.teens = 0;
+    this.foes = []; this.next = C.first; this.n = 0; this.teens = 0;
   }
   emit(k, o = {}) { this.ev.push({ k, ...o }); }
   get saved() { return this.turtles.filter(t => t.state === 'sea').length; }
   get lost() { return this.turtles.filter(t => t.state === 'lost').length; }
-  pay() { const s = this.saved, federal = s * 25, state = s >= 9 ? 120 : 0, priv = this.gone * 5; return { federal, state, private: priv, total: federal + state + priv }; }
+  pay() { const s = this.saved, federal = s * 25, state = s >= 11 ? 120 : 0, priv = this.gone * 5; return { federal, state, private: priv, total: federal + state + priv }; }
   free(t) { return (t.state === 'crawl' || t.state === 'block') && t.x < shore(t.z) - 1.4 && !this.foes.some(f => f.target === t && f.kind !== 'teen'); }
 
   step(dt, inp) {
@@ -70,9 +69,10 @@ export class Sim {
   }
   hurt(f, heavy) {
     const p = this.ranger, dx = f.x - p.x, dz = f.z - p.z, d = hyp(dx, dz) || 1, push = heavy ? 11 : 5.5; f.vx = dx / d * push; f.vz = dz / d * push; this.release(f); f.flash = .09; f.most = 0;
-    if (f.kind === 'teen' && !heavy && --f.hp > 0) { f.state = 'flinch'; f.t = 0; } else { f.state = 'stun'; f.t = 0; f.safe = true; f.hard = heavy; if (heavy) this.gone++; }
+    if (f.kind === 'teen' && !heavy && --f.hp > 0) { f.state = 'flinch'; f.t = 0; } else { f.state = 'stun'; f.t = 0; f.safe = true; this.rest(heavy); if (heavy) this.gone++; }
     this.emit('hit', { x: f.x, y: f.y, z: f.z, heavy, kind: f.kind });
   }
+  rest(heavy) { this.next = Math.max(this.next, this.t + this.C.gap(this.t) + (heavy ? this.C.heavy.rest * (this.t < 60 ? 1 : .6) : 0)); }
   release(f) { const t = f.held; f.held = null; if (f.kind !== 'teen') f.target = null; if (t) { t.state = 'fall'; t.by = null; t.vy = 1.2; t.t = 0; this.emit('drop', { x: t.x, z: t.z }); } }
 
   // ---- hatchlings ----
@@ -96,31 +96,31 @@ export class Sim {
   // ---- visitors ----
   spawn() {
     const onSand = this.turtles.some(t => t.state === 'crawl' || t.state === 'block' || t.state === 'nest'); if (!onSand) return;
-    const active = this.foes.filter(f => f.state !== 'stun' && f.state !== 'flee').length; if (active >= this.C.cap(this.t)) return;
-    const i = this.queue.findIndex(q => this.t >= q.t && (q.kind !== 'gull' && q.kind !== 'raccoon' || this.turtles.some(t => this.free(t)))); if (i < 0) return;
-    const [q] = this.queue.splice(i, 1), f = { id: q.id ?? this.n++, kind: q.kind, look: q.look ?? 0, slot: q.slot ?? 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, t: 0, state: 'in', hp: this.C.teen.hp, target: null, held: null, flash: 0, dist: 0 };
-    if (q.kind === 'gull') { const s = this.r() < .5 ? -1 : 1; f.x = -4 - this.r() * 9; f.z = s * 13; f.y = 5; }
-    if (q.kind === 'raccoon') { const s = this.r(); if (s < .4) { f.x = -21.5; f.z = (this.r() - .5) * 8; } else { f.x = -16 + this.r() * 8; f.z = s < .7 ? -8.5 : 8.5; } }
-    if (q.kind === 'teen') { if (q.look == null) { f.slot = this.teens++; f.look = f.slot % 2; } f.x = -4.6 - f.look * .8; f.z = -7.4; f.state = 'walk'; }
+    const active = this.foes.filter(f => !f.safe || f.calm && f.z > -6).length; if (active >= this.C.active || this.t < this.next) return;
+    const kind = this.C.order[this.n % this.C.order.length]; if (!this.turtles.some(t => this.free(t) && t.x > this.C.nest[0] + 1.2)) return;
+    const f = { id: this.n++, kind, look: 0, slot: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, t: 0, state: 'in', hp: this.C.teen.hp, target: null, held: null, flash: 0, dist: 0 };
+    if (kind === 'gull') { const s = this.r() < .5 ? -1 : 1; f.x = -4 - this.r() * 9; f.z = s * 13; f.y = 5; }
+    if (kind === 'raccoon') { const s = this.r(); if (s < .4) { f.x = -21.5; f.z = (this.r() - .5) * 8; } else { f.x = -16 + this.r() * 8; f.z = s < .7 ? -8.5 : 8.5; } }
+    if (kind === 'teen') { f.slot = this.teens++; f.look = f.slot % 2; f.x = -4.6 - f.look * .8; f.z = -7.4; f.state = 'walk'; }
     this.foes.push(f); this.emit('visit', { kind: f.kind });
   }
   pick(f, w) { let best = null, b = -1e9; for (const t of this.turtles) if (this.free(t)) { const v = w(t) + this.r() * 2; if (v > b) { b = v; best = t; } } return best; }
   go(f, x, z, sp, dt, lim = 9) { const dx = x - f.x, dz = z - f.z, d = hyp(dx, dz); if (d > .02) { f.yaw = turn(f.yaw, Math.atan2(dx, dz), lim * dt); const s = Math.min(sp * dt, d); f.x += dx / d * s; f.z += dz / d * s; f.dist += s; } return d; }
   slide(f, dt) { f.x += f.vx * dt; f.z += f.vz * dt; const k = Math.exp(-6 * dt); f.vx *= k; f.vz *= k; if (f.flash > 0) f.flash -= dt; }
-  leave(f) { f.dead = true; if (f.held) f.held.by = null; f.held = null; const t = this.t + (f.hard ? this.C.heavy.back : this.C[f.kind].back); if (t < this.C.last) this.queue.push({ t, kind: f.kind, id: f.id, look: f.look, slot: f.slot }); }
+  leave(f) { f.dead = true; if (f.held) f.held.by = null; f.held = null; }
   // how long until this turtle can no longer be saved, as 0..1
   fuse(f, left) { const t = f.held; f.most = Math.max(f.most || 0, left); t.danger = Math.max(t.danger, clamp(1 - left / f.most, 0, 1)); }
   wayOut(f) { return Math.min(f.x + 21, 7.9 - Math.abs(f.z)) / this.C.raccoon.away; }
-  carry(f, y, ahead = 0) { const t = f.held; t.x = f.x + Math.sin(f.yaw) * ahead; t.z = f.z + Math.cos(f.yaw) * ahead; t.y = y; t.yaw = f.yaw; }
-  lose(f) { const t = f.held; t.state = 'lost'; t.t = 0; f.state = 'gone'; f.t = 0; f.safe = true; this.emit('lost', { x: t.x, z: t.z, y: t.y }); }
+  carry(f, y, ahead = 0) { const t = f.held; t.x = f.x + Math.sin(f.yaw) * ahead; t.z = f.z + Math.cos(f.yaw) * ahead; t.y = y; t.yaw = turn(t.yaw, f.yaw, .16); }
+  lose(f) { const t = f.held; t.state = 'lost'; t.t = 0; f.state = 'gone'; f.t = 0; f.safe = true; this.rest(false); this.emit('lost', { x: t.x, z: t.z, y: t.y }); }
 
   do_gull(f, dt) {
     const G = this.C.gull, T = f.target; f.t += dt; this.slide(f, dt); if (f.state === 'hold') this.apart(f, dt, 2.6, 2.5);
-    if (f.state === 'in') { if (!T || !this.ok(T)) f.target = this.pick(f, t => (t.state === 'block' ? 4 : 0) - (this.foes.some(o => o !== f && o.kind === 'gull' && hyp((o.target || o).x - t.x, (o.target || o).z - t.z) < 2.2) ? 3 : 0) + Math.min(5, hyp(t.x - this.ranger.x, t.z - this.ranger.z)) * .5); if (!f.target) { this.go(f, -8, f.z > 0 ? 9 : -9, G.fly * .5, dt); f.y += (4.5 - f.y) * dt; return; } const d = this.go(f, f.target.x, f.target.z, G.fly, dt, 5); f.y += (3.8 - f.y) * 2 * dt; if (d < .5) { f.state = 'dive'; f.t = 0; f.from = f.y; this.emit('dive', { x: f.x, z: f.z }); } }
-    else if (f.state === 'dive') { if (!T || !this.ok(T)) { f.state = 'in'; f.target = null; return; } const u = clamp(f.t / G.dive, 0, 1); f.x += (T.x - f.x) * 6 * dt; f.z += (T.z - f.z) * 6 * dt; f.y = f.from + (.55 - f.from) * u * u; if (u >= 1) this.grab(f, T); }
-    else if (f.state === 'hold') { f.y += (1.55 - f.y) * 4 * dt; f.yaw = turn(f.yaw, .14 + clamp(wrap(f.yaw - .14), -1, 1), 5 * dt); this.carry(f, Math.max(0, f.y - .5), .8); this.fuse(f, G.hold - f.t + 1.07); if (f.t > G.hold) { f.state = 'away'; f.t = 0; this.emit('away', { x: f.x, z: f.z }); } }
-    else if (f.state === 'away') { f.y += (f.t < .9 ? .5 : 3) * dt; f.yaw = turn(f.yaw, f.z > 0 ? 0 : Math.PI, 4 * dt); f.x += Math.sin(f.yaw) * 2.6 * dt; f.z += Math.cos(f.yaw) * 2.6 * dt; this.carry(f, f.y - .5, .8); this.fuse(f, 1.07 - f.t); if (f.y > 2.5) this.lose(f); }
-    else if (f.state === 'gone') { f.y += 3.4 * dt; f.yaw = turn(f.yaw, f.z > 0 ? 0 : Math.PI, 4 * dt); f.x += Math.sin(f.yaw) * 4 * dt; f.z += Math.cos(f.yaw) * 4 * dt; this.carry(f, f.y - .5, .8); if (f.y > 9) this.leave(f); }
+    if (f.state === 'in') { if (!T || !this.ok(T)) f.target = this.pick(f, t => (t.state === 'block' ? 4 : 0) - (this.foes.some(o => o !== f && o.kind === 'gull' && hyp((o.target || o).x - t.x, (o.target || o).z - t.z) < 2.2) ? 3 : 0) + Math.min(5, hyp(t.x - this.ranger.x, t.z - this.ranger.z)) * .5); if (!f.target) { this.go(f, -8, f.z > 0 ? 9 : -9, G.fly * .5, dt); f.y += (4.5 - f.y) * dt; return; } const d = this.go(f, f.target.x, f.target.z, G.fly, dt, 5); f.y += (3.8 - f.y) * 2 * dt; if (d < G.from) { f.state = 'dive'; f.t = 0; f.x0 = f.x; f.z0 = f.z; f.from = f.y; this.emit('dive', { x: f.x, z: f.z }); } }
+    else if (f.state === 'dive') { if (!T || !this.ok(T)) { f.state = 'in'; f.target = null; return; } const u = clamp(f.t / G.dive, 0, 1), a = Math.atan2(T.x - f.x0, T.z - f.z0), w = 1 - (1 - u) ** 2, X = T.x - Math.sin(a) * G.reach, Z = T.z - Math.cos(a) * G.reach; f.yaw = turn(f.yaw, a, 6 * dt); f.x = f.x0 + (X - f.x0) * w; f.z = f.z0 + (Z - f.z0) * w; f.y = f.from + (.55 - f.from) * u * u * (3 - 2 * u); if (u >= 1) this.grab(f, T); }
+    else if (f.state === 'hold') { f.y += (1.55 - f.y) * 4 * Math.min(1, f.t * 3.5) * dt; f.yaw = turn(f.yaw, .14 + clamp(wrap(f.yaw - .14), -1, 1), 5 * dt); this.carry(f, Math.max(0, f.y - .5), G.reach); this.fuse(f, G.hold - f.t + 1.07); if (f.t > G.hold) { f.state = 'away'; f.t = 0; this.emit('away', { x: f.x, z: f.z }); } }
+    else if (f.state === 'away') { f.y += (f.t < .9 ? .5 : 3) * dt; f.yaw = turn(f.yaw, f.z > 0 ? 0 : Math.PI, 4 * dt); f.x += Math.sin(f.yaw) * 2.6 * dt; f.z += Math.cos(f.yaw) * 2.6 * dt; this.carry(f, f.y - .5, G.reach); this.fuse(f, 1.07 - f.t); if (f.y > 2.5) this.lose(f); }
+    else if (f.state === 'gone') { f.y += 3.4 * dt; f.yaw = turn(f.yaw, f.z > 0 ? 0 : Math.PI, 4 * dt); f.x += Math.sin(f.yaw) * 4 * dt; f.z += Math.cos(f.yaw) * 4 * dt; this.carry(f, f.y - .5, G.reach); if (f.y > 9) this.leave(f); }
     else if (f.state === 'stun') { f.y = Math.max(.5, f.y - 1.5 * dt); if (f.t > .45) { f.state = 'flee'; f.t = 0; } }
     else if (f.state === 'flee') { f.y += 3.2 * dt; const s = f.z > 0 ? 1 : -1; this.go(f, f.x - 2, s * 20, 6.5, dt); if (f.y > 8) this.leave(f); }
   }
@@ -134,14 +134,14 @@ export class Sim {
     else if (f.state === 'flee') { this.go(f, f.x < -13 ? -23 : f.x - 1, f.x < -13 ? f.z : (f.z > 0 ? 10 : -10), 5, dt); if (f.x < -21.5 || Math.abs(f.z) > 8.6) this.leave(f); }
   }
   do_teen(f, dt) {
-    const K = this.C.teen; f.t += dt; this.slide(f, dt); const near = t => t.state === 'crawl' || t.state === 'block';
+    const K = this.C.teen; f.t += dt; if (f.state === 'block' && (f.shown = (f.shown || 0) + dt) > K.bored) { f.state = 'flee'; f.calm = true; f.safe = true; f.t = 0; this.rest(false); } this.slide(f, dt); const near = t => t.state === 'crawl' || t.state === 'block';
     if (f.state === 'walk' || f.state === 'block') {
       let T = f.target; if (!T || !near(T) || T.x > shore(T.z) - 2.2) { T = null; let b = 1e9; for (const t of this.turtles) if (near(t) && t.x < shore(t.z) - 3 && !this.foes.some(o => o !== f && o.kind === 'teen' && o.target === t)) { const d = hyp(t.x + 1 - f.x, t.z - f.z) + (this.foes.some(o => o !== f && o.kind === 'teen' && o.target && hyp(o.target.x - t.x, o.target.z - t.z) < 1.3) ? 6 : 0); if (d < b) { b = d; T = t; } } f.target = T; if (f.state === 'block') { f.state = 'walk'; f.t = 0; } }
-      if (!T) { const [x, z] = K.spots[f.slot % 3]; this.go(f, x, z, K.walk, dt); this.apart(f, dt); return; }
+      if (!T) { const [x, z] = K.spots[f.slot % 3]; this.go(f, x, z, K.walk, dt); this.apart(f, dt); if ((f.idle = (f.idle || 0) + dt) > 2.5) { f.state = 'flee'; f.calm = true; f.safe = true; f.t = 0; this.rest(false); } return; }
       const d = this.go(f, T.x + 1.05, T.z, f.state === 'block' ? 1 : K.walk, dt); this.apart(f, dt); if (d < .25 || (d < .95 && this.foes.some(o => o !== f && o.kind === 'teen' && o.state === 'block' && hyp(o.x - f.x, o.z - f.z) < 1.05))) { if (f.state === 'walk') { f.state = 'block'; f.t = 0; } f.yaw = turn(f.yaw, Math.atan2(T.x - f.x, T.z - f.z), 10 * dt); }
-    } else if (f.state === 'flinch') { if (f.t > 1.1) { f.state = 'walk'; f.t = 0; } }
+    } else if (f.state === 'flinch') { if (f.t > .8) { f.state = 'walk'; f.t = 0; } }
     else if (f.state === 'stun') { if (f.t > .5) { f.state = 'flee'; f.t = 0; } }
-    else if (f.state === 'flee') { this.go(f, -4.6, -9, 4.4, dt); if (f.z < -8.3) this.leave(f); }
+    else if (f.state === 'flee') { this.go(f, -4.6, -9, f.calm ? 3.4 : 4.4, dt); if (f.z < -8.3) this.leave(f); }
   }
   // teens step around each other, gulls keep their distance
   apart(f, dt, r = 1.05, k = 9) { for (const o of this.foes) if (o !== f && o.kind === f.kind && !o.safe && (f.kind === 'teen' || o.held)) { const dx = f.x - o.x, dz = f.z - o.z, d = hyp(dx, dz); if (d < r) { const s = Math.min((r - d) * k, f.kind === 'gull' ? 1.5 : 9) * dt; f.x += (d > .01 ? dx / d : 1) * s; f.z += (d > .01 ? dz / d : 0) * s; } } }

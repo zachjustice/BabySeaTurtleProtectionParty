@@ -23,6 +23,7 @@ Serve the folder and open http://localhost:8000. There is no build step.
 - `js/sim.js`: game rules and balance settings
 - `js/view.js`: drawing and animation
 - `js/pose.js`: character rigs
+- `js/people.js`: how the ranger and teenagers move
 - `js/main.js`: input and screens
 - `js/sound.js`: sounds
 - `models/`: 3D models (glTF, stored as JSON)

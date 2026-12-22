@@ -36,17 +36,17 @@ export const along = (a, d, t) => add(a, nrm(d), t);
 export function posePerson(ch, pose = {}, bar = null) {
   const P = { ...DEFP, ...pose }, up = V(0, 1, 0), dir = V(...P.chest).sub(V(...P.pelvis)).normalize(), lean = new THREE.Quaternion().setFromUnitVectors(up, dir), qy = new THREE.Quaternion().setFromAxisAngle(up, P.yaw), I = new THREE.Quaternion();
   ch.userData.bones.pelvis.position.set(...P.pelvis);
-  setQ(ch, 'pelvis', I.clone().slerp(lean, .45).multiply(I.clone().slerp(qy, .3))); setQ(ch, 'chest', lean.clone().multiply(qy)); setQ(ch, 'head', new THREE.Quaternion().setFromEuler(new THREE.Euler(...P.headRot, 'YXZ')));
+  setQ(ch, 'pelvis', P.hips ? new THREE.Quaternion().setFromEuler(new THREE.Euler(...P.hips, 'YXZ')) : I.clone().slerp(lean, .45).multiply(I.clone().slerp(qy, .3))); setQ(ch, 'chest', lean.clone().multiply(qy)); setQ(ch, 'head', new THREE.Quaternion().setFromEuler(new THREE.Euler(...P.headRot, 'YXZ')));
   const at = n => headAt(ch, n).toArray();
   for (const [s, k] of [[1, 'L'], [-1, 'R']]) {
-    const S = at('upper' + k), grip = bar && bar['t' + k] != null, fr = handFrame(s), T = grip ? along(bar.a, bar.d, bar['t' + k]) : P['hand' + k]; let W = T.slice(), q;
+    const S = at('upper' + k), grip = bar && bar['t' + k] != null, fr = handFrame(s), T = grip ? along(bar.a, bar.d, bar['t' + k]) : P['hand' + k]; const mem = ch.userData.grip ??= {}; let W = grip && mem[k] ? add(T, mem[k]) : T.slice(), q;
     for (let it = 0; it < (grip ? 5 : 1); it++) {
       const [el, ha] = ik(S, W, U, F, P['pole' + k]); aim(ch, 'upper' + k, sub3(el, S)); aim(ch, 'fore' + k, sub3(ha, el));
       if (!grip) { q = parentQ(ch, 'hand' + k); setQ(ch, 'hand' + k, q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...(P['wrist' + k] || [0, 0, 0]))))); break; }
       q = parentQ(ch, 'hand' + k); const t = V(...fr.t).applyQuaternion(q), D = V(...bar.d).normalize(); if (bar.thumb ? bar.thumb < 0 : t.dot(D) < 0) D.negate(); q = new THREE.Quaternion().setFromUnitVectors(t, D).multiply(q); setQ(ch, 'hand' + k, q);
-      const g = V(...fr.d).multiplyScalar(GRIP[0]).add(V(...fr.n).multiplyScalar(GRIP[1])).applyQuaternion(q); W = sub3(T, g.toArray());
+      const g = V(...fr.d).multiplyScalar(GRIP[0]).add(V(...fr.n).multiplyScalar(GRIP[1])).applyQuaternion(q); W = sub3(T, g.toArray()); mem[k] = sub3(W, T);
     }
-    const H = at('thigh' + k), f = P['foot' + k], pi = P['pitch' + k], an = [f[0], f[1] + .1 + Math.sin(Math.max(0, pi)) * .1, f[2]], [kn, a2] = ik(H, an, .3607, .361, P['knee' + k]);
+    const H = at('thigh' + k), f = P['foot' + k], pi = P['pitch' + k], rp = Math.max(0, pi), dz = .1 * Math.sin(rp) + .1 * (1 - Math.cos(rp)), ty = P['toe' + k], an = [f[0] + Math.sin(ty) * dz, f[1] + .1 * Math.cos(rp) + .1 * Math.sin(rp), f[2] + Math.cos(ty) * dz], [kn, a2] = ik(H, an, .3607, .361, P['knee' + k]);
     aim(ch, 'thigh' + k, sub3(kn, H)); aim(ch, 'shin' + k, sub3(a2, kn)); setQ(ch, 'foot' + k, new THREE.Quaternion().setFromEuler(new THREE.Euler(pi, P['toe' + k], 0, 'YXZ')));
   }
   if (ch.userData.bones.braid1) { const b = P.braid || [0, 0, 0]; rel(ch, 'braid1', ...b); rel(ch, 'braid2', b[0] * .8, b[1] * .5, b[2] * .8); rel(ch, 'braid3', b[0] * .7, b[1] * .5, b[2] * .7); }
@@ -75,7 +75,7 @@ export function poseTurtle(ch, o = {}) {
 export function poseGull(ch, o = {}) {
   const { fly = false, flap = .3, look = [0, 0], open = false } = o;
   setQ(ch, 'body', new THREE.Quaternion().setFromEuler(new THREE.Euler(o.lean || 0, 0, 0))); if (!fly) ch.userData.bones.body.position.y = .3 - .2 * (1 - Math.cos((o.step || 0) * .5)); rel(ch, 'head', look[1], look[0], look[2] || 0); rel(ch, 'jaw', open ? .42 : .02, 0, 0);
-  for (const s of [1, -1]) { const k = s > 0 ? 'L' : 'R'; if (fly) { rel(ch, 'leg' + k, 1.45, 0, 0); rel(ch, 'foot' + k, 1.15, 0, 0); ch.userData.bones['leg' + k].position.set(s * .05, -.03, -.14); rel(ch, 'wing' + k, 0, 0, s * flap); rel(ch, 'wing2' + k, 0, 0, s * (o.flap2 ?? -flap * .45)); rel(ch, 'wing3' + k, 0, 0, s * (o.flap3 ?? -flap * .25)); } else { rel(ch, 'leg' + k, (o.step || 0) * s * .5 - (o.lean || 0), 0, 0); { const st = (o.step || 0) * s * .5; rel(ch, 'foot' + k, -st * .8, 0, 0); } rel(ch, 'fold' + k, 0, 0, 0); } }
+  for (const s of [1, -1]) { const k = s > 0 ? 'L' : 'R'; if (fly) { const lg = o.legs || 0; rel(ch, 'leg' + k, 1.45 - 1.75 * lg, 0, 0); rel(ch, 'foot' + k, 1.15 - .75 * lg, 0, 0); ch.userData.bones['leg' + k].position.set(s * .05, -.03 - .05 * lg, -.14 + .1 * lg); rel(ch, 'wing' + k, 0, -s * (o.sweep || 0), s * flap); rel(ch, 'wing2' + k, 0, 0, s * (o.flap2 ?? -flap * .45)); rel(ch, 'wing3' + k, 0, 0, s * (o.flap3 ?? -flap * .25)); } else { rel(ch, 'leg' + k, (o.step || 0) * s * .5 - (o.lean || 0), 0, 0); { const st = (o.step || 0) * s * .5; rel(ch, 'foot' + k, -st * .8, 0, 0); } rel(ch, 'fold' + k, 0, 0, 0); } }
   return ch;
 }
 export function poseRaccoon(ch, o = {}) {
