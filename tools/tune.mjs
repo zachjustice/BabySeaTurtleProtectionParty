@@ -1,0 +1,4 @@
+import { play, BOTS } from './bots.mjs'; const [,, n = 60] = process.argv;
+const mk = (react, wobble, heavy, cool) => ({ act: true, react, wobble, heavy, cool });
+const P = { idle: BOTS.idle, 'slow2.4': mk(2.4, 1.6, .1, .9), 'new1.6': mk(1.6, 1.3, .2, .7), 'new1.6H': mk(1.6, 1.3, 1, .7), 'mid.9': mk(.9, .7, .35, .4), 'avg.6': mk(.6, .5, .4, .3), 'avg.6S': mk(.6, .5, 0, .3), 'avg.6H': mk(.6, .5, 1, .3), 'pro.25': mk(.25, .15, .6, .15) };
+for (const [k, b] of Object.entries(P)) { const R = Array.from({ length: +n }, (_, i) => play(i + 1, b)), av = q => (R.reduce((a, r) => a + r[q], 0) / R.length).toFixed(1), h = Array(13).fill(0); R.forEach(r => h[r.saved]++); console.log(k.padEnd(8), 'saved', av('saved'), 'time', av('t'), 'grabs', av('grabs'), 'busy', av('busy'), 'pay', av('pay'), h.join(' ')); }
