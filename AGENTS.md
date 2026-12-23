@@ -1,9 +1,9 @@
 # AGENTS.md
 
-Static site: plain JS modules, no build, no npm. Pushing `main` deploys to GitHub Pages.
+Static site: plain JS modules, no build step. Pushing `main` deploys to GitHub Pages.
 
 ## Don't read
-- `lib/` is Three.js 0.180.
+- `lib/` is Three.js 0.180. `art/node_modules/` is build tools.
 - `models/` is base64 and images. One file can fill your context.
 - Lines in `js/` are long. `grep -n` for the function, then read those lines.
 
@@ -27,5 +27,14 @@ Static site: plain JS modules, no build, no npm. Pushing `main` deploys to GitHu
 ## Speed
 - Use the materials in `paint.js`. Three's own lit materials are much slower.
 - Things that move go on layer `LIVE`, things that don't go on `STILL`. `STILL` shadows are drawn once, at load.
-- `ground.webp` has the props' and grass's shadows painted in. If you move a prop, its old shadow stays until you bake a new picture.
-- Characters have about a sixth of their original triangles. Commit 5a3d1ea has the originals. The scripts that built, cut and baked them are not in this repo.
+
+## Change models or the beach
+Never edit `models/` by hand. Edit `art/src/`, then:
+
+    cd art && npm i && npx playwright install chromium
+    node build.mjs level turtle
+
+- No names builds everything, in about a minute.
+- `level.js` places props. `world.js` has their shapes. `characters.js` has the characters.
+- `level` also repaints `ground.webp` and `sea.webp`. Prop and grass shadows are painted into the sand, so rebuild `level` after changing `grass()` in `view.js` or `js/terrain.js`.
+- Triangle cuts are set by `ERR` in `pack.mjs`.
