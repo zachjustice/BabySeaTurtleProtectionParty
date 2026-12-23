@@ -4,7 +4,7 @@ import * as W from '../src/world.js';
 import { group, put } from '../src/sdf.js';
 const NAMES = ['god', 'mecha', 'turrets', 'demons', 'weapons'];
 export { NAMES };
-const gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
+const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
 const base = new THREE.Scene(); base.background = W.skyDome([[0, '#9ccbd2'], [.3, '#bcd9d2'], [.44, '#ecd9bd'], [.5, '#f3d9b0'], [1, '#f3d9b0']]);
 const sun = new THREE.DirectionalLight('#fff0d4', .72 * Math.PI); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.normalBias = .035; sun.shadow.bias = -.0004; sun.shadow.radius = 2.2;
 base.add(sun, sun.target, new THREE.HemisphereLight('#e4ecee', '#f0d9b8', .5 * Math.PI));
@@ -23,7 +23,12 @@ export async function shoot(name, view, w, h, o = {}) {
   cam.position.set(c.t[0] - K(c.yaw || 0) * K(c.pitch) * d, c.t[1] + N(c.pitch) * d, c.t[2] + N(c.yaw || 0) * K(c.pitch) * d); cam.lookAt(...c.t);
   const r = c.shadow || 6; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 5, far: 110 }); sun.shadow.camera.updateProjectionMatrix();
   const st = c.st || c.t; sun.target.position.set(...st); sun.position.set(st[0] - 27, st[1] + 40, st[2] + 24);
-  far.visible = view !== 'game'; base.add(S.root); base.updateMatrixWorld(true); gl.render(base, cam); base.remove(S.root);
+  far.visible = view !== 'game'; base.add(S.root); base.updateMatrixWorld(true);
+  // o.layer: 'bg' draws only the beach, 'fg' only the characters, on nothing
+  if (o.layer) { const bg = base.background; if (o.layer === 'bg') S.root.visible = false; else { base.background = null; base.children.forEach(c => { if (!c.isLight && c !== S.root && c !== sun.target) { c.userData.was = c.visible; c.visible = false; } }); }
+    gl.setClearColor(0, 0); gl.render(base, cam); base.background = bg; base.children.forEach(c => { if ('was' in c.userData) { c.visible = c.userData.was; delete c.userData.was; } }); window.CAM = { pos: cam.position.toArray(), at: c.t, fov: c.fov || 24, ground: W.h(-6, 0) }; }
+  else gl.render(base, cam);
+  base.remove(S.root);
   S.root.traverse(q => { if (q.isMesh && !q.geometry.keep) q.geometry.dispose(); });
   return gl.domElement.toDataURL(o.jpg ? 'image/jpeg' : 'image/png', .92).split(',')[1];
 }
