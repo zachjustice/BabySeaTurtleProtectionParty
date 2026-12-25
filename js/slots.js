@@ -5,7 +5,7 @@
 const held = (size, left, right, o = {}) => ({ kind: 'held', file: null, look: 'toon', size, grip: { left, right }, ...o }), shot = (size, o = {}) => ({ kind: 'shot', file: null, look: 'toon', size, ...o }), body = (size, o = {}) => ({ kind: 'body', file: null, look: 'toon', size, ...o });
 export const MODEL = {
   // swung: origin at the butt of the handle, business end toward +z
-  shovel: held(1.45, .05, .24), hammer: held(1.5, .05, .3), ninja: held(1.15, .05, .2), buster: held(2.1, .06, .34),
+  shovel: held(1.46, .08, .4, { file: 'shovel.gltf.json' }), hammer: held(1.54, .06, .34, { file: 'hammer.gltf.json' }), ninja: held(1.72, .05, .2, { file: 'ninja.gltf.json' }), buster: held(2.44, .08, .36, { file: 'buster.gltf.json' }),
   // aimed: origin at the rear grip, barrel toward +z
   airhorn: held(.35, .06, 0), paintgun: held(.75, .3, 0), handgun: held(.3, .03, 0), ak47: held(.95, .38, 0), rocket: held(1.35, .35, 0),
   // thrown: also drawn in the hands until thrown

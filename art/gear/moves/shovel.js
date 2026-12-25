@@ -34,6 +34,8 @@ function clods(q, t0, n, { r0 = 1.3, v = 3.6, up = 3.4, size = .075, life = .7, 
   for (let i = 0; i < n; i++) { const a = q.face + (rnd(i + 1) - .5) * 2 * wide, s = v * (.45 + .75 * rnd(i + 50)), r = r0 * (.75 + .3 * rnd(i + 90)) + s * t, x = q.P.x + S(a) * r, z = q.P.z + C(a) * r, y = up * (.4 + .8 * rnd(i + 130)) * t - g * t * t / 2; if (y < -.02) continue; const m = new T.Mesh(G, flat(T, ['#c9a36a', '#a97f49', '#e6c88f'][i % 3])); m.position.set(x, q.h(x, z) + y, z); m.scale.setScalar(size * (.5 + .9 * rnd(i + 170)) * (1 - (t / life) ** 3)); m.rotation.set(t * 7 + i, i, t * 5); q.group.add(m); }
 }
 export default {
+  // the plain one, only for the pictures: the game has its own swing
+  shovel_d: { len: .8, foes: [], keys: [{ t: 0, a: [.16, .82, .27], d: [-.62, .8, .1], e: [-.8, -.6, .1], tL: .1, tR: .42 }] },
   // big round smack, a flat slap from the right
   shovel_a: { len: 1.15, trail: { base: .7, tip: 1.36, color: '#f0703f', edge: '#d8341f', alpha: 1, on: [[.26, .46]], life: .17 }, foes: [{ a: .1, r: 1.7, hit: .38, toward: .7, push: 7 }],
     keys: hands('shovel_a', [{ t: 0, ...HOLD }, { t: .12, d: [-.7, .68, -.05], e: [-.3, 0, .95], yaw: -.5 }, { t: .24, d: [-.82, .38, -.42], e: [0, 0, 1], yaw: -.95, pelvis: [-.05, .8, -.05], chest: [-.09, 1.18, -.07], ...STEP }, ...follow(sweep(.26, .46, { phi: [-1.9, 1.5], tilt: [.36, -.1], pose: { pelvis: [.03, .78, .06], chest: [.06, 1.14, .14], ...STEP } }), { pelvis: [-.05, .8, -.07], chest: [-.09, 1.18, -.09] }), { t: .56, d: [.85, .2, -.3], yaw: 1.2, ease: 'out' }, { t: .8, d: [0, .5, .85], e: [1, 0, 0], yaw: .4 }, { t: 1.03, ...HOLD, ...HOME }]) },

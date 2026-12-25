@@ -8,11 +8,11 @@ const SAND = ['#f1e3c2', '#e6d2a4', '#fbf2dc'], FIRE = ['#fff2b0', '#f7a23b', '#
 const rgba = (g, f) => { const P = g.attributes.position, C = new Uint8Array(P.count * 4), c = new THREE.Color(); for (let i = 0; i < P.count; i++) { const [hex, a] = f(P.getX(i), P.getY(i), P.getZ(i), i), h = c.set(hex).getHex(); C.set([h >> 16, h >> 8 & 255, h & 255, a], i * 4); } g.setAttribute('color', new THREE.BufferAttribute(C, 4, true)); return g; };
 const starShape = (n, R, r) => { const s = new THREE.Shape(); for (let i = 0; i < n * 2; i++) { const a = i * PI / n + PI / 2, q = i % 2 ? r : R; s[i ? 'lineTo' : 'moveTo'](K(a) * q, S(a) * q); } return new THREE.ShapeGeometry(s); };
 // how each weapon's swing looks: colour of the arc, inner glow, width
-export const SWING = { broom: ['#fffaf0', null, 1], shovel: ['#f2f7f4', null, 1], hammer: ['#fff1c9', '#ecc05a', 1.1], ninja: ['#eafcff', '#7fdcea', .45], buster: ['#fff4d2', '#ff8a4a', 1.5] };
+export const SWING = { broom: ['#fffaf0', null, 1], shovel: ['#f2f7f4', null, 1], hammer: ['#dff6f7', '#3fb5c4', 1.1], ninja: ['#a9f2ff', '#19c8ee', .45], buster: ['#fff4d2', '#ff8a4a', 1.5] };
 
 // The trail of a blade. add() stores where the blade is this frame, draw() joins the last ones.
 // Each row runs from the handle to the tip, then on to the real reach. Steps: [part, colour, strength]. Part 1 is the tip, 2 the reach.
-const ROWS = [[0, '#fff4d2', 0], [.5, '#fff4d2', .4], [1, '#ffffff', .95], [1, '#ffd48a', .8], [1.5, '#ff9a4e', .55], [1.93, '#ff7a35', .42], [1.93, '#fffaf0', .85], [2, '#fffaf0', .85]];
+const ROWS = [[0, '#ffb03a', 0], [.5, '#ff7a35', .4], [1, '#ffd98a', .95], [1, '#ff5a2a', .85], [1.5, '#d3182a', .75], [1.93, '#8c0d1e', .7], [1.93, '#ff6a2a', .95], [2, '#ff6a2a', .95]];
 function createRibbon(scene) {
   const CAP = 40, SUB = 6, M = ROWS.length, N = CAP * SUB + 1, pos = new Float32Array(N * M * 3), col = new Float32Array(N * M * 4), ix = [], c = new THREE.Color(), tone = ROWS.map(r => c.set(r[1]).toArray()), g = new THREE.BufferGeometry();
   for (let i = 0; i < N - 1; i++) for (let j = 0; j < M - 1; j++) { const a = i * M + j, b = a + M; ix.push(a, a + 1, b, a + 1, b + 1, b); } g.setIndex(ix); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 4));

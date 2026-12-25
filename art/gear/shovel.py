@@ -1,4 +1,4 @@
-"""Shovels. a: giant toy sand shovel, b: army trench shovel, c: seashell on driftwood."""
+"""Shovels. d is the one in the game: a plain garden shovel. a: giant toy sand shovel, b: army trench shovel, c: seashell on driftwood."""
 from gear import *
 PI = math.pi
 # outline of the toy scoop, as a closed loop of (x, z)
@@ -90,4 +90,17 @@ def shell():
         def rib_(Q, pts=pts): return kit.limb(Q, pts, [.018, .05, .066, .07], 12)[0]
         lo, hi = np.min(pts, 0) - .09, np.max(pts, 0) + .09; sculpt(rib_, lo, hi, 60, 'rib', pearl if i % 2 else rib)
     [hull([(s * .02, -.02, .72), (s * .17, -.01, .74), (s * .15, 0, .82), (s * .02, 0, .84), (s * .02, .05, .73), (s * .16, .04, .76)], rib, .01) for s in (1, -1)]
-main({'shovel_a': (toy, {}), 'shovel_b': (trench, {}), 'shovel_c': (shell, {})})
+def plain():
+    """Everyday round-point shovel: ash handle, steel socket, dished blade with rolled steps."""
+    ash, stl, edge, dark = mat('ash', '#c79a5e', 'wood', game='#c4935a'), mat('steel', '#9aa3a7', 'steel', game='#8c979c', rough=.45, grime=.35), mat('worn', '#dfe4e5', 'steel', game='#dfe5e5', rough=.22), mat('socket', '#5d666b', 'steel', game='#566065', rough=.5, grime=.4)
+    lathe([(0, 0), (.014, .002), (.021, .012), (.0225, .05), (.0215, .3), (.0205, .7), (.021, 1.0)], mat=ash, seg=20)
+    lathe([(.0215, .8), (.0265, .803), (.027, .9), (.031, 1.0), (.03, 1.04), (.02, 1.07)], mat=dark, seg=20); rod((0, -.032, .86), (0, .032, .86), .007, mat=edge, seg=8)
+    # the blade: zs and ws give its half width at each height
+    q = kit.spline([(.13, 0, 1.0), (.144, 0, 1.03), (.148, 0, 1.14), (.139, 0, 1.25), (.108, 0, 1.345), (.06, 0, 1.415), (.016, 0, 1.45)], 60); zs, ws = q[:, 2], q[:, 0]; U, V = 16, 18
+    def at(u, v): # u: -1 to 1 across, v: 0 to 1 along. Dished sideways, curled at the point, with a ridge down the middle
+        z = 1.0 + .45 * v; w = float(np.interp(z, zs, ws)); x = u * w; return x, -1.5 * x * x + .05 * math.sin(v * PI * .75) - .03 - .022 * (1 - v) * math.exp(-(x / .028) ** 2), z + .012 * v * (1 - u * u)
+    bm = bmesh.new(); g = [[bm.verts.new(at(2 * i / U - 1, j / V)) for i in range(U + 1)] for j in range(V + 1)]; F = [bm.faces.new((g[j][i], g[j][i+1], g[j+1][i+1], g[j+1][i])) for j in range(V) for i in range(U)]
+    for f in F: c = f.calc_center_median(); f.material_index = int(c.z > 1.18 and (abs(c.x) > np.interp(c.z, zs, ws) * (1 - 2 / U) or c.z > 1.43))
+    o = kit._obj(bm, 'blade', stl, smooth_angle=60); o.data.materials.append(edge); m = o.modifiers.new('s', 'SOLIDIFY'); m.thickness = .008; m.offset = 0
+    [cable([(s * .024, at(.17, 0)[1] - .004, 1.002), (s * .08, at(.6, 0)[1] - .006, 1.002), (s * .128, at(.97, 0)[1] - .004, 1.004)], .0085, stl, 10) for s in (1, -1)]
+main({'shovel_d': (plain, {}), 'shovel_a': (toy, {}), 'shovel_b': (trench, {}), 'shovel_c': (shell, {})})
