@@ -21,8 +21,8 @@ export const WEAPONS = {
   airhorn: [horn(3.2, 1.8, 6), horn(4.2, 2.6, 5.5), horn(5.5, 3.5, 5)],
   paintgun: [{ wait: .12, auto: true, spread: .06, shot: { kind: 'paint', speed: 15, life: .6, r: .2, dmg: .1, light: true, slow: [.3, 4] } }],
   gun: [
-    { wait: .36, shot: { kind: 'bullet', speed: 32, life: .15, r: .12, dmg: 2, push: 4 } },
-    { wait: .1, auto: true, spread: .05, shot: { kind: 'bullet', flinch: 1, speed: 36, life: .13, r: .15, dmg: 1.7, push: 3 } },
+    { wait: .36, shot: { kind: 'bullet', speed: 32, life: .22, r: .12, dmg: 2, push: 4 } },
+    { wait: .1, auto: true, spread: .05, shot: { kind: 'bullet', flinch: 1, speed: 36, life: .195, r: .15, dmg: 1.7, push: 3 } },
   ],
   rocket: [{ wait: 3.5, shot: { kind: 'rocket', speed: 19, life: .85, r: .25, blast: { r: 3.4, dmg: 10, push: 14 } } }],
   ball: [{ wait: 1.7, away: true, shot: { kind: 'ball', speed: 13, life: .8, r: .35, dmg: 1, push: 4, bounce: 3, again: true } }],
