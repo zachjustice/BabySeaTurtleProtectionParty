@@ -121,8 +121,8 @@ def cursed():
     for s in (-1, 1):
         place(ball(.115, flesh, seg=20), (0, s * .036, .755), (0, 0, 0), (1.05, .42, 1.12)); place(ball(.086, amber, seg=20), (0, s * .055, .755), (0, 0, 0), (1, .56, 1)); place(ball(.058, pupil, seg=12), (0, s * .0885, .755), (0, 0, 0), (.24, .32, 1.05))
         for a0, a1, t in ((.15, PI - .15, .02), (PI + .3, 2 * PI - .3, 0)): cable([(.106 * math.cos(q), s * (.074 + .008 * math.sin((q - a0) / (a1 - a0) * PI)), .755 + .084 * math.sin(q) + t * .3) for q in np.linspace(a0, a1, 7)], .021, iron, 14).data.bevel_resolution = 2
-    # guard: two curved horns and a knot of sinew; grip in hide with bone rings; claw pommel round an ember
-    for s in (-1, 1): _tooth((s * .05, 0, .4), (s * .33, 0, .5), .062, bone, .75, -s * .09, 8); lathe([(.05, -.022), (.07, 0), (.05, .022)], (s * .115, 0, .412), (0, s * 1.25, 0), iron, 14)
+    # guard: two curved horns (the inner one short, it sits next to her throat) and a knot of sinew; grip in hide with bone rings; claw pommel round an ember
+    for s in (-1, 1): _tooth((s * .05, 0, .4), (.33, 0, .5) if s > 0 else (-.21, 0, .455), .062, bone, .75, -s * (.09 if s > 0 else .05), 8); lathe([(.05, -.022), (.07, 0), (.05, .022)], (s * .115, 0, .412), (0, s * 1.25, 0), iron, 14)
     place(ball(.085, iron, seg=18), (0, 0, .41), (0, 0, 0), (1.15, .85, .85)); rod((0, 0, -.36), (0, 0, .4), .031, mat=hide, seg=16); wrap(-.3, .32, .034, hide, 12, .008, .4); [lathe([(.036, -.014), (.05, 0), (.036, .014)], (0, 0, z), mat=bone, seg=16) for z in (-.315, .345)]
     ball(.047, ember, (0, 0, -.415), seg=14); [_tooth((.034 * math.cos(q), .034 * math.sin(q), -.335), (.03 * math.cos(q), .03 * math.sin(q), -.485), .021, iron, .9, 0, 6) for q in np.linspace(.4, .4 + 2 * PI, 4, endpoint=False)]
     for q in np.linspace(.4, .4 + 2 * PI, 4, endpoint=False): cable([(.03 * math.cos(q), .03 * math.sin(q), -.33), (.062 * math.cos(q), .062 * math.sin(q), -.395), (.05 * math.cos(q), .05 * math.sin(q), -.445), (.012 * math.cos(q), .012 * math.sin(q), -.49)], .013, iron, 10).data.bevel_resolution = 1

@@ -44,6 +44,7 @@ def carnival():
     place(ball(.03, brass, seg=14), (0, -.045, .615), scale=(1.5, .7, 1))
 
 def anchor():
+    LITE = sys._getframe(1).f_locals.get('v') == 'game'  # gear.shoot is building the browser mesh: small parts start simple, or thinning tears them up
     q = Mat('ironrust', lin('#2c4048'), .55, .55); n = q.noise(7, 10, .7); c = q.mix(q.ramp(n, [(.56, 0.), (.7, 1.)]), lin('#44626d'), lin('#a8552c')); q.link(q.mix(q.ramp(q.ao(.12), [(.4, 1.), (.95, 0.)]), c, lin('#1d2a2b')), 'Base Color'); q.bump(q.noise(24, 9, .7), .5, .008); iron = q.mat; iron['game'], iron['glow'] = '#34505b', 0
     rust, worn, rope, shell, coral, hole = mat('rust', '#b2532c', 'bone', rough=.8), mat('worn', '#9fb0b3', 'steel', grime=.6), mat('rope', '#e2cd98', 'cloth'), mat('shell', '#f6efe0', 'bone', rough=.7), mat('star', '#f0763c', 'bone', rough=.7), mat('hole', '#3a3431', 'rubber')
     A = [(0, 0, 1.2), (.24, 0, 1.15), (.42, 0, .99), (.5, 0, .77)]
@@ -51,31 +52,37 @@ def anchor():
         Q = kit.mirror(P); d = kit.smin(kit.cap(Q, (0, 0, .44), (0, 0, 1.15), .042, .066), kit.limb(Q, A, [.105, .09, .072, .05], 14)[0], .1)
         # faceted feel: squeeze the arms flat front and back, pits, dents
         d = kit.smax(d, np.abs(Q[:, 1]) - .078, .03); return d + .006 * kit.fbm(P, 16, 4) + .012 * kit.smooth(.25, .5, kit.noise(P, 9, 5))
-    sculpt(f, (-.62, -.14, .25), (.62, .14, 1.36), 230, 'anchor', iron)
+    body = sculpt(f, (-.62, -.14, .25), (.62, .14, 1.36), 230, 'anchor', iron)
+    if LITE: d = body.modifiers.new('d', 'DECIMATE'); d.ratio = 500 / len(body.data.polygons)
     # maul block bolted over the crown
     block((.44, .36, .26), (0, 0, 1.25), mat=iron, bevel=.035); [block((.46, .38, .055), (0, 0, z), mat=rust, bevel=.012) for z in (1.165,)]; block((.4, .32, .06), (0, 0, 1.39), mat=worn, bevel=.018)
-    for y, s in ((-.18, -1), (.18, 1)): bolts([(x, y, 1.27) for x in (-.16, .16)], (0, s, 0), .032, worn)
+    for y, s in ((-.18, -1), (.18, 1)): [LITE and o.modifiers.clear() for o in bolts([(x, y, 1.27) for x in (-.16, .16)], (0, s, 0), .032, worn)]
     for s in (1, -1):
         # flukes: broad arrowheads with a worn edge, plus a raised spine on each face
         for m, k, th in ((worn, 1.0, .05), (iron, .8, .088)): o = plate([(x * k, (z - .02) * k + .02) for x, z in ((0, -.27), (.19, .09), (.05, .05), (-.05, .05), (-.19, .09))], th, mat=m, bevel=.01); place(o, (s * .5, 0, .8), (0, s * -.12, 0))
         hull([(s * .5 + x, y, z) for x, y, z in ((0, 0, .6), (-.03, 0, .84), (.03, 0, .84), (0, -.07, .8), (0, .07, .8))], rust, .008)
     # stock: crossbar with ball ends
-    rod((-.2, 0, .5), (.2, 0, .5), .027, mat=iron, seg=16); [ball(.05, rust, (s * .21, 0, .5), seg=18) for s in (1, -1)]; block((.12, .12, .1), (0, 0, .5), mat=iron, bevel=.02)
+    rod((-.2, 0, .5), (.2, 0, .5), .027, mat=iron, seg=8 if LITE else 16); [ball(.05, rust, (s * .21, 0, .5), seg=8 if LITE else 18) for s in (1, -1)]; block((.12, .12, .1), (0, 0, .5), mat=iron, bevel=.02)
     # chain wrapped round the shank
     def link(c, t, u, m=iron, L=.05, W=.026, r=.0125):
-        t = Vector(t).normalized(); u = Vector(u); u = (u - t * u.dot(t)).normalized(); c = Vector(c); return cable([c + t * (L * .55 * math.sin(a) + (L * .45 if math.sin(a) > .01 else -L * .45 if math.sin(a) < -.01 else 0)) + u * W * math.cos(a) for a in np.linspace(0, 2 * PI, 11)], r, m, 20)
-    N = 17
+        t = Vector(t).normalized(); u = Vector(u); u = (u - t * u.dot(t)).normalized(); c = Vector(c); o = cable([c + t * (L * .55 * math.sin(a) + (L * .45 if math.sin(a) > .01 else -L * .45 if math.sin(a) < -.01 else 0)) + u * W * math.cos(a) for a in np.linspace(0, 2 * PI, 9 if LITE else 11)], r * (1.2 if LITE else 1), m, 8 if LITE else 20)
+        if LITE: o.data.bevel_resolution = 0; o.data.use_fill_caps = False
+        return o
+    N, da, dz, G = (8, 1.5, .047, 1.35) if LITE else (17, .8, .0225, 1)
     for i in range(N):
-        a = i * .8; z = .6 + i * .0225; R = .088; p = lambda a, z: Vector((R * math.cos(a), R * math.sin(a), z)); t = p(a + .1, z + .0025) - p(a - .1, z - .0025); out = Vector((math.cos(a), math.sin(a), 0)); up = Vector((0, 0, 1)); link(p(a, z), t, (up + out if i % 2 else up - out), worn if i % 5 == 2 else iron, .048, .029, .0145)
+        a = i * da; z = .6 + i * dz; R = .1 if LITE else .088; p = lambda a, z: Vector((R * math.cos(a), R * math.sin(a), z)); t = p(a + .1, z + .0025) - p(a - .1, z - .0025); out = Vector((math.cos(a), math.sin(a), 0)); up = Vector((0, 0, 1)); link(p(a, z), t, (up + out if i % 2 else up - out), worn if i % 5 == 2 else iron, .048 * G, .029 * G, .0145 * G)
     # shaft, rope grip, ring and loose links
-    [rod((0, 0, a), (0, 0, b), .03, mat=iron, seg=16) for a, b in ((-.24, -.18), (.39, .46))]  # no iron under the rope, or it shows through the light mesh
-    rod((0, 0, -.19), (0, 0, .4), .043, mat=rope, seg=16)
-    for i in range(20): lathe([(.028, -.019), (.047, -.012), (.052, 0), (.047, .012), (.028, .019)], (0, 0, -.16 + i * .028), (.2, 0, 0), rope, 18)
-    lathe([(.03, -.03), (.062, -.022), (.066, 0), (.062, .022), (.03, .03)], (0, 0, -.19), mat=rope, seg=18); lathe([(.03, -.03), (.062, -.022), (.066, 0), (.062, .022), (.03, .03)], (0, 0, .4), mat=rope, seg=18)
-    ball(.05, iron, (0, 0, -.25), seg=18); link((0, 0, -.33), (0, 0, 1), (1, 0, 0), worn, .055, .055, .015); [link((.006 * i, 0, -.405 - i * .062), (.1, 0, 1), ((0, 1, 0), (1, 0, 0))[i % 2], iron, .045, .026, .0125) for i in range(3)]
+    [rod((0, 0, a), (0, 0, b), .03, mat=iron, seg=8 if LITE else 16) for a, b in ((-.24, -.18), (.39, .46))]  # no iron under the rope, or it shows through the light mesh
+    rod((0, 0, -.19), (0, 0, .4), .043, mat=rope, seg=8 if LITE else 16)
+    if LITE: [lathe([(.04, -.03), (.056, 0), (.04, .03)], (0, 0, -.13 + i * .094), (.12, 0, PI / 8), rope, 8) for i in range(6)]
+    else: [lathe([(.028, -.019), (.047, -.012), (.052, 0), (.047, .012), (.028, .019)], (0, 0, -.16 + i * .028), (.2, 0, 0), rope, 18) for i in range(20)]
+    [lathe([(.03, -.03), (.062, -.022), (.066, 0), (.062, .022), (.03, .03)], (0, 0, z), mat=rope, seg=8 if LITE else 18) for z in (-.19, .4)]
+    ball(.05, iron, (0, 0, -.25), seg=8 if LITE else 18); link((0, 0, -.33), (0, 0, 1), (1, 0, 0), worn, .055, .055, .015); [link((.006 * i, 0, -.405 - i * .062), (.1, 0, 1), ((0, 1, 0), (1, 0, 0))[i % 2], iron, .045, .026, .0125) for i in range(1 if LITE else 3)]
     # sea life: barnacles, starfish, weed
     rng = np.random.default_rng(4); spots = []
-    def barn(p, nrm, r): e = Vector(nrm).to_track_quat('Z', 'Y').to_euler(); lathe([(r, -.01), (r * .78, r * .55), (r * .5, r * .95), (r * .34, r * .8)], p, e, shell, 8); lathe([(r * .4, 0), (0, .001)], Vector(p) + Vector(nrm).normalized() * r * .8, e, hole, 6)
+    def barn(p, nrm, r):
+        if LITE and r < .026: return
+        e = Vector(nrm).to_track_quat('Z', 'Y').to_euler(); lathe([(r, -.01), (r * .5, r * .95), (0, r * .9)] if LITE else [(r, -.01), (r * .78, r * .55), (r * .5, r * .95), (r * .34, r * .8)], p, e, shell, 5 if LITE else 8); LITE or lathe([(r * .4, 0), (0, .001)], Vector(p) + Vector(nrm).normalized() * r * .8, e, hole, 6)
     for sx, cz, y, k in ((-.12, 1.22, -.18, 6), (.3, 1.1, -.078, 7), (-.38, 1.04, -.078, 7), (.1, 1.24, .18, 6), (-.32, 1.09, .078, 7), (.4, 1.0, .078, 6)):
         for j in range(k):
             for _ in range(40):
@@ -83,7 +90,7 @@ def anchor():
                 if abs(y) > .1 and not (abs(x) < .17 and 1.2 < z < 1.35 and (y > 0 or x < -.02)): continue
                 if abs(y) < .1 and (kit.limb(np.array([[abs(x), 0, z]]), A, [.1, .085, .066, .045], 14)[0][0] > -.02 or abs(x) < .25 or z < .93): continue
                 if all((x - a) ** 2 + (z - b) ** 2 > (r + c) ** 2 * .75 or y != d for a, b, c, d in spots): spots.append((x, z, r, y)); barn((x, y * .97, z), (rng.normal(0, .15), y, rng.normal(0, .15)), r); break
-    o = plate(star(.115, .4), .05, mat=coral, bevel=.014); place(o, (.09, -.2, 1.265), (0, .3, 0)); [ball(.0085, shell, (.09 + math.sin(a + .3) * r, -.227, 1.265 + math.cos(a + .3) * r), seg=8) for a in np.arange(5) * 2 * PI / 5 for r in (.03, .062)]
+    o = plate(star(.115, .4), .05, mat=coral, bevel=.014); place(o, (.09, -.2, 1.265), (0, .3, 0)); LITE or [ball(.0085, shell, (.09 + math.sin(a + .3) * r, -.227, 1.265 + math.cos(a + .3) * r), seg=8) for a in np.arange(5) * 2 * PI / 5 for r in (.03, .062)]
 
 def rocket():
     teal, white, blk, stl = mat('tank', '#1fa39b', 'paint', chip=.6, grime=.45), mat('label', '#fff6e2', 'paint', chip=.4, grime=.3), mat('black', '#2a2b2e', 'paint', chip=.5), mat('steel', '#c3cacd', 'steel'); soot, cop, red, yel, rub = mat('soot', '#1c1a1a', 'rubber'), mat('copper', '#c2703c', 'brass', rough=.35), mat('hose', '#d8402f', 'rubber'), mat('hazard', '#ffc52e', 'paint', chip=.35), mat('rubber', '#232427', 'rubber'); hot, org = mat('hot', '#ffb03a', 'glow', strength=6.), mat('orange', '#ee6a26', 'paint', chip=.5)

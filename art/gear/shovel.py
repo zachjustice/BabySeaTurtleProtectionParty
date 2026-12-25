@@ -32,7 +32,7 @@ def rounded(pts, r, n=7): # polygon with round corners
 def toy():
     red, yel, wht, sand = scuffed('red', '#d9503c', '#eba792'), scuffed('yellow', '#f0b93f', '#fbe7b4'), mat('white', '#fff4dc', 'plastic'), mat('sand', '#c9a36a', 'cloth')
     # shaft: ends hidden inside both sockets, moulded seams and stop rings
-    rod((0, 0, -.1), (0, 0, .7), .033, mat=yel, seg=28); [block((.012, .072, .42), (0, 0, .25), mat=yel, bevel=.004), block((.072, .012, .42), (0, 0, .25), mat=yel, bevel=.004)]
+    rod((0, 0, -.1), (0, 0, .6), .033, mat=yel, seg=28); [block((.012, .072, .42), (0, 0, .25), mat=yel, bevel=.004), block((.072, .012, .42), (0, 0, .25), mat=yel, bevel=.004)]
     [lathe([(.032, -.014), (.044, -.009), (.046, 0), (.044, .009), (.032, .014)], (0, 0, z), mat=yel, seg=28) for z in (.03, .25, .47)]
     for z, f in ((-.135, 1), (.6, -1)): place(lathe([(.03, -.03), (.05, -.026), (.054, -.01), (.054, .012), (.048, .018), (.047, .06), (.053, .064), (.053, .08), (.047, .086), (.034, .087)], mat=red, seg=32), (0, 0, z), (0 if f > 0 else PI, 0, 0))
     for z in (-.1, .565): [ball(.009, yel, (s * .049, 0, z), (.6, 1, 1), 12) for s in (1, -1)]

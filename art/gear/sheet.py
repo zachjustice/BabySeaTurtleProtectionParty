@@ -13,14 +13,14 @@ def wrap(d, t, f, w):
     for x in t.split(): L = L + [x] if d.textlength(L[-1] + ' ' + x, f) > w and L[-1] else L[:-1] + [(L[-1] + ' ' + x).strip()]
     return L
 def sheet(w, out):
-    N = json.load(open(f'{HERE}/names.json'))[w]; ids = [k for k in N if k != 'title']; W, G = 620, 16; H = 130 + 700 + G + 300 + G + 500 + G + 440 + G; S = Image.new('RGB', (len(ids) * (W + G) + G, H + 84), CREAM); d = ImageDraw.Draw(S); d.text((G + 6, 16), N['title'], INK, BIG)
+    N = json.load(open(f'{HERE}/names.json'))[w]; ids = [k for k in N if k != 'title']; W, G = 620, 16; H = 130 + 700 + G + 300 + G + 690 + G + 440 + G; S = Image.new('RGB', (len(ids) * (W + G) + G, H + 84), CREAM); d = ImageDraw.Draw(S); d.text((G + 6, 16), N['title'], INK, BIG)
     for i, k in enumerate(ids):
         x, y = G + i * (W + G), 84; n, p = N[k]; r = d.textlength('ABC'[i], MID); d.rounded_rectangle((x, y, x + 54, y + 46), 12, '#de6b55'); d.text((x + 27 - r / 2, y + 2), 'ABC'[i], CREAM, MID); d.text((x + 68, y + 2), n, INK, MID); [d.text((x + 4, y + 54 + j * 25), l, INK, SML) for j, l in enumerate(wrap(d, p, SML, W - 8)[:3])]; y += 130
         def panel(h, c=SEA): return Image.new('RGBA', (W, h), c)
         def fit(q, im, x0, w1, h1, pad=.95): s = min(w1 * pad / im.width, h1 * pad / im.height); im = im.resize((int(im.width * s), int(im.height * s)), Image.LANCZOS); q.alpha_composite(im, (int(x0 + (w1 - im.width) / 2), int((h1 - im.height) / 2)))
         q = panel(700); im = Image.open(f'{IN}/{k}_hero.png'); fit(q, im.crop(im.getbbox()), 0, W, 700, .93); S.paste(q.convert('RGB'), (x, y)); y += 700 + G
         q = panel(300, '#d8cdb4'); [fit(q, Image.open(f'{IN}/{k}_{v}.png'), j * W / 3, W / 3, 300) for j, v in enumerate(('front', 'side', 'back'))]; S.paste(q.convert('RGB'), (x, y)); y += 300 + G
-        im = Image.open(f'{IN}/{k}_hold.png').convert('RGB'); s = W / im.width; im = im.resize((W, int(im.height * s)), Image.LANCZOS); t = max(0, im.height - 500) * 2 // 3; S.paste(im.crop((0, t, W, t + 500)), (x, y)); y += 500 + G
+        im = Image.open(f'{IN}/{k}_hold.png').convert('RGB'); s = W / im.width; im = im.resize((W, int(im.height * s)), Image.LANCZOS); t = 12; S.paste(im.crop((0, t, W, t + 690)), (x, y)); y += 690 + G
         im = Image.open(f'{IN}/{k}_play.png').convert('RGB'); cx, cy = im.width // 2, im.height // 2 + 60; S.paste(im.crop((cx - W // 2, cy - 220, cx + W // 2, cy + 220)), (x, y))
     S.save(f'{out}/{w}.jpg', quality=88)
 def film(w, out, fw=440):
