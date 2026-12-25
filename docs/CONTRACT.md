@@ -35,13 +35,15 @@ All pure. They return a new player and never change the old one.
 
 `inp`: `mx mz` move, `ax az` aim point, `down` attack held, `press` attack tapped. `slot` 0 to 2 changes weapon. `dash slam mecha god` are set true on the key press. The rules set `press`, `slot` and those four back.
 
-Readable: `sim.arms.now`, `sim.arms.list[i]` = `{ id, level, cool, wait, range, area }`. `sim.powers.dials` = `{ dash: { cool, wait, on } }`. `cool` 0 is ready. `sim.powers.god` and `.mecha` are described in `js/powers.js`.
+Readable: `sim.arms.now`, `sim.arms.list[i]` = `{ id, level, cool, wait, range, area, away }`. `away` is true while a thrown weapon is not in the hand. `sim.powers.dials` = `{ dash: { cool, wait, on } }`. `cool` 0 is ready. `sim.powers.god` and `.mecha` are described in `js/powers.js`.
+
+A swing is `sim.ranger.act` = `{ k: 'swat'|'heavy', t, side, id, combo }`, and `sim.arms.moves()` has its timings. `combo` 0 to 2 is only on the Buster Sword. `sim.ranger.shotAt` is `sim.t` at the last shot or horn.
 
 In a script: `playLevel(player, seed, bot)` from `tools/bots.mjs`. In the browser on `#test`: set `game.player`, call `game.begin()`, then `game.tick(1/60)`.
 
 ## Events on `sim.ev`
 
-Old ones stay. New: `defeat {kind, src}`, `hit` has `src light out`, `fire {kind, src, x, y, z, yaw}`, `shotend`, `boom {x, z, r, src}`, `caught`, `equip {id, slot}`. `src` is always the item id.
+Old ones stay. New: `defeat {kind, src}`, `hit` has `src light out`, `fire {kind, src, x, y, z, yaw}`, `shotend`, `boom {x, z, r, src}`, `caught`, `equip {id, slot}`, `crash {x, z}` (hammer), `horn {x, z, r}`. `src` is always the item id.
 
 ## Models
 
