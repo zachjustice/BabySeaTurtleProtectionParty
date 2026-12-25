@@ -13,6 +13,7 @@ Static site: plain JS modules, no build step. Pushing `main` deploys to GitHub P
 - `js/flow.js`: what happens between levels (result, store, equip, undo). No DOM. Tests: `tests/flow.test.mjs`.
 - `js/store.js`, `css/store.css`: the result and store screens. They only draw `flow.js`, so a new look replaces these two.
 - `js/view.js`: drawing, animals, effects, markers, camera.
+- `js/gear.js`: weapons in the hands, shots, turtle gear, demons, god, mecha, and loading their models. `js/effects.js`: weapon and power effects. `js/fx.js`: smoke and spray for the god and the mecha. `js/hud.js`: weapon bar and ability buttons.
 - `js/people.js`: ranger and teen movement. `js/pose.js`: bones.
 - `js/paint.js`: shaders, shadows, model loading.
 - `js/main.js`: input, screens, prompts. `index.html`: all other text and CSS.

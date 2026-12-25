@@ -8,6 +8,9 @@ export const SUN_FROM = new THREE.Vector3(-17, 32, 15);
 const dirOf = v => v.clone().normalize().toArray().map(v => v.toFixed(5)).join(), DIR = dirOf(SUN_FROM);
 export const uni = { live: { value: null }, fixed: { value: null }, liveM: { value: new THREE.Matrix4() }, fixedM: { value: new THREE.Matrix4() } };
 const VERT = `attribute vec4 color;
+#ifdef PAINT
+varying vec3 vP;
+#endif
 varying vec3 vC, vN, vL, vF; varying float vK; uniform mat4 liveM, fixedM;
 #include <skinning_pars_vertex>
 void main() { vec3 transformed = position, objectNormal = normal;
@@ -19,18 +22,34 @@ vec4 w = vec4(transformed, 1.); vec3 n = objectNormal;
 w = instanceMatrix * w; n = mat3(instanceMatrix) * n;
 #endif
 w = modelMatrix * w; vN = normalize(mat3(modelMatrix) * n); vec4 s = vec4(w.xyz + vN * .04, 1.); vL = (liveM * s).xyz; vF = (fixedM * s).xyz; vC = color.rgb; vK = color.a;
+#ifdef PAINT
+vP = position;
+#endif
 #ifdef USE_INSTANCING_COLOR
 vC = instanceColor;
 #endif
 gl_Position = projectionMatrix * viewMatrix * w; }`;
 const shade = (SUN, LOW, HIGH, from, plus = c => c.clone().add(SUN)) => `uniform highp sampler2DShadow live, fixed_; varying vec3 vC, vN, vL, vF; varying float vK;
-void main() { vec3 n = normalize(vN); float s = smoothstep(-.06, .36, dot(n, vec3(${dirOf(from)})));
+#ifdef PAINT
+varying vec3 vP;
+#endif
+#ifdef TINT
+uniform vec4 tint;
+#endif
+void main() { vec3 n = normalize(vN), C = vC;
+#ifdef PAINT
+float blot = sin(vP.x * 21. + 1.) * sin(vP.z * 17. + 2.) * sin(vP.y * 9. + 1.) + n.y * .55 + .3 * sin(vP.x * 47. + vP.z * 39.) * step(n.y, .55); C = mix(mix(C, vec3(1., .62, .8), .42), vec3(.878, .27, .58), smoothstep(.09, .15, blot));
+#endif
+#ifdef TINT
+C = mix(C, tint.rgb * (.45 + .75 * dot(C, vec3(.3, .59, .11))), tint.a);
+#endif
+float s = smoothstep(-.06, .36, dot(n, vec3(${dirOf(from)})));
 #ifdef SHADOWED
 s *= texture(live, vL) * texture(fixed_, vF);
 #endif
-float up = n.y * .5 + .5; vec3 k = mix(mix(${gain(LOW)}, ${gain(HIGH)}, up), mix(${gain(plus(LOW))}, ${gain(plus(HIGH))}, up), s); gl_FragColor = vec4(vC * mix(vec3(1.), k, vK), 1.); }`.replaceAll('fixed_', 'still'), SHADE = shade(SUN, LOW, HIGH, SUN_FROM);
-const mat = (o, defines = {}) => new THREE.ShaderMaterial({ uniforms: { live: uni.live, still: uni.fixed, liveM: uni.liveM, fixedM: uni.fixedM }, vertexShader: VERT, fragmentShader: SHADE, defines, ...o });
-export const TOON = mat({}, { SHADOWED: 1 }), GRASS = mat({ side: THREE.DoubleSide }), FLASH = mat({ fragmentShader: 'void main() { gl_FragColor = vec4(1., .973, .91, 1.); }' });
+float up = n.y * .5 + .5; vec3 k = mix(mix(${gain(LOW)}, ${gain(HIGH)}, up), mix(${gain(plus(LOW))}, ${gain(plus(HIGH))}, up), s); gl_FragColor = vec4(C * mix(vec3(1.), k, vK), 1.); }`.replaceAll('fixed_', 'still'), SHADE = shade(SUN, LOW, HIGH, SUN_FROM);
+const mat = (o, defines = {}, more = {}) => new THREE.ShaderMaterial({ uniforms: { live: uni.live, still: uni.fixed, liveM: uni.liveM, fixedM: uni.fixedM, ...more }, vertexShader: VERT, fragmentShader: SHADE, defines, ...o }), tinted = (r, g, b, a) => mat({}, { SHADOWED: 1, TINT: 1 }, { tint: { value: new THREE.Vector4(r, g, b, a) } });
+export const TOON = mat({}, { SHADOWED: 1 }), PAINTED = mat({}, { SHADOWED: 1, PAINT: 1 }), SLOWED = tinted(.62, .8, 1.05, .5), SICK = tinted(.6, 1.05, .32, .72), GRASS = mat({ side: THREE.DoubleSide }), FLASH = mat({ fragmentShader: 'void main() { gl_FragColor = vec4(1., .973, .91, 1.); }' });
 // The store is lit by a low evening sun.
 export const EVENING_FROM = new THREE.Vector3(-13, 19, 17), EVENING = mat({ fragmentShader: shade(lin('#ffe2ae', .74), lin('#e6b79a', .42), lin('#d3cfe0', .46), EVENING_FROM) }, { SHADOWED: 1 });
 // Realistic look for the turtle god and the mecha. c: colour, alpha glows. n: red and green normal, blue roughness, alpha metal.
@@ -91,7 +110,7 @@ const loader = new GLTFLoader();
 // JSON because the artifact viewer refuses .glb files and data: requests
 export async function loadModel(url) {
   const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const j = await r.json(), at = j.buffers[0].uri = URL.createObjectURL(new Blob([Uint8Array.from(atob(j.buffers[0].uri.split(',')[1]), c => c.charCodeAt(0))]));
-  try { return (await loader.parseAsync(j, '')).scene; } finally { URL.revokeObjectURL(at); }
+  try { const g = await loader.parseAsync(j, ''); g.scene.animations = g.animations; return g.scene; } finally { URL.revokeObjectURL(at); }
 }
 export async function loadPicture(url) {
   const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const t = new THREE.Texture(await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
