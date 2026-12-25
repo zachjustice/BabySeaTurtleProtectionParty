@@ -1,95 +1,187 @@
-// Stand-in look for the result and the store. Only draws js/flow.js and passes clicks and keys to it. CSS: css/store.css.
-const $ = id => document.getElementById(id), money = n => '$' + n.toLocaleString('en-US'), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const REST = 400; // ms after a purchase or undo when a second click in the same place, or a second key press, does nothing
+// The result and the store: buttons, tags, keys. All state is in js/flow.js, the scene is js/truck.js, CSS is css/store.css.
+import { ITEM, BRANCHES, isWeapon } from './catalog.js';
+import { createLens, createTruck, picture, ORDER, BOARDS, ARROWS } from './truck.js';
+import { sound } from './sound.js';
+const $ = id => document.getElementById(id), money = n => '$' + n.toLocaleString('en-US'), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1), img = id => `<img src="pictures/${id}.webp" alt="" draggable="false">`, play = k => sound.play({ k });
+const LOCK = '<svg viewBox="0 0 14 16" aria-hidden="true"><path d="M2 7V5a5 5 0 0 1 10 0v2h1v9H1V7zm2.2 0h5.6V5a2.800 2.800 0 0 0-5.600 0z"/></svg>', TICK = '<svg viewBox="0 0 16 13" aria-hidden="true"><path d="M2 7l4 4 8-9"/></svg>', X = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12"/></svg>';
+const TURTLE = '<svg viewBox="0 0 40 40"><path fill="#6f9f7d" d="M5 27q-6 6-2 7 5 0 9-6zM35 27q6 6 2 7-5 0-9-6zM9 11Q3 5 1 9q0 5 6 7zM31 11q6-6 8-2 0 5-6 7z"/><circle cx="20" cy="20" r="15" fill="#86b993"/><circle cx="13.600" cy="18.500" r="3" fill="#26352f"/><circle cx="26.400" cy="18.500" r="3" fill="#26352f"/><circle cx="14.700" cy="17.400" r="1" fill="#fff"/><circle cx="27.500" cy="17.400" r="1" fill="#fff"/><path d="M15.600 24.600q4.400 4 8.800 0" fill="none" stroke="#26352f" stroke-width="1.900" stroke-linecap="round"/><circle cx="9.800" cy="23.600" r="1.900" fill="#e89b84"/><circle cx="30.200" cy="23.600" r="1.900" fill="#e89b84"/></svg>', GONE = '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="14" fill="none" stroke="#b5a98c" stroke-width="2.400" stroke-dasharray="4.400 4.400"/></svg>';
+const NAME = Object.fromEntries(BRANCHES.map(b => [b.id, b.name])), HOME = Object.fromEntries(ORDER.flatMap(c => Object.keys(BOARDS[c].items).map(id => [id, c])));
 
 export function createStore(flow, { mode, begin }) {
-  const end = $('end'), shop = $('store'); let mine = false, said = '', acted = { t: -1e9 };
-  shop.innerHTML = '<header><h2>Store</h2><p id="said" role="status"></p><div id="purse"></div></header><div id="shelf"><div id="tabs"></div><div id="items" role="listbox" aria-label="Items"></div></div><aside id="pick"></aside><footer id="kit"></footer>';
-  const now = () => document.body.dataset.mode, items = $('items');
+  const end = $('end'), shop = $('store'), lens = createLens(), calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches, now = () => document.body.dataset.mode;
+  let truck = null, dead = false, view = null, spot = 'weapons', open = null, kit = null, kind = null, hover = null, sold = false, keys = false, leaving = false, timers = [], readyT, soldT, saidT;
+  end.innerHTML = '<div id="wood" aria-hidden="true"></div><section id="paper"></section><button id="toStore" class="big" disabled>Go to the store</button>';
+  shop.innerHTML = '<div id="flat" aria-hidden="true"></div><nav id="signs" aria-label="Boards"></nav><div id="goods" role="group"></div><div id="hooks" role="group" aria-label="Your three weapons"></div><section id="card" role="dialog" aria-labelledby="ct" hidden></section><section id="kit" role="dialog" aria-label="Pick a weapon" hidden></section><div id="foot"><button id="undo" class="wood" hidden></button><button id="next" class="big"></button></div><p id="said" role="status"></p><div id="purse"><span>Money</span><b id="money"></b></div>';
+  const card = $('card'), hooks = $('hooks'), goodsBox = $('goods'), focus = e => e?.focus({ preventScroll: true, focusVisible: keys }), short = id => ITEM[id].name;
+  const say = t => { $('said').textContent = t; $('said').classList.add('on'); clearTimeout(saidT); saidT = setTimeout(() => $('said').classList.remove('on'), 3200); };
+  const pictureOf = id => { const p = id === 'demon' && flow.player.picks.demon; return p?.length ? 'demon-' + p.at(-1) : id; }, afford = i => i.state === 'buy' || i.state === 'option';
 
-  // result
-  function results({ pips = '', pass } = {}) {
-    const R = flow.result, note = R.passed ? `Level ${R.level} passed` : `Level ${R.level} failed${pass ? `. Save ${pass} to pass` : ''}`;
-    end.innerHTML = `<div class="card"><p id="verdict" class="${R.passed ? 'good' : 'bad'}">${note}</p><h2 id="score">${R.saved} of ${R.turtles} reached the sea</h2><div id="final" aria-hidden="true">${pips}</div>
-      <table>${R.pay.lines.map(l => `<tr><td>${l.label}<small>${l.note}</small></td><td>${money(l.amount)}</td></tr>`).join('')}<tr class="sum"><td>Total</td><td id="tot">${money(R.pay.total)}</td></tr></table>
-      <p id="facts"><span>Time <b>${clock(R.time)}</b></span><span>You have <b id="have">${money(flow.player.money)}</b></span></p><button id="toStore" disabled>Store</button></div>`;
-    const b = $('toStore'); b.onclick = open; mode('end'); setTimeout(() => { b.disabled = false; if (now() === 'end') b.focus({ preventScroll: true }); }, 600); // so a last swat doesn't press it
+  // ---- result ----
+  const count = (e, from, to, wait, ms = 520) => { const t0 = performance.now() + wait, f = () => { const t = Math.min(1, Math.max(0, (performance.now() - t0) / ms)); e.textContent = money(Math.round(from + (to - from) * (1 - (1 - t) ** 2))); if (t >= 1) clearInterval(k); }, k = setInterval(f, 30); timers.push(k); f(); };
+  function finishPaper() { timers.splice(0).forEach(t => { clearInterval(t); clearTimeout(t); }); $('paper').classList.add('done'); const R = flow.result; if (!$('tot')) return; $('tot').textContent = money(R.pay.total); $('have').textContent = money(flow.player.money); }
+  function results({ pass } = {}) {
+    const R = flow.result, have = flow.player.money, gap = Math.min(110, 1300 / R.turtles), after = 300 + R.saved * gap + 250;
+    leaving = false; $('paper').className = R.pay.lines.length > 4 ? 'long' : ''; $('paper').innerHTML = `<header><h2>Level ${R.level}</h2><p id="verdict" class="${R.passed ? 'good' : 'bad'}">${R.passed ? 'Passed' : 'Failed'}</p></header>
+      <p id="score"><b>${R.saved} of ${R.turtles}</b> turtles reached the sea${R.passed || !pass ? '' : `. <span>Save ${pass} to pass</span>`}</p><ul id="final" role="img" aria-label="${R.saved} saved, ${R.turtles - R.saved} lost">${Array.from({ length: R.turtles }, (_, i) => `<li>${GONE}${i < R.saved ? `<i style="--d:${300 + i * gap}ms;--t:${(i * 37 % 15) - 7}deg">${TURTLE}</i>` : ''}</li>`).join('')}</ul>
+      <dl id="facts"><div><dt>Time</dt><dd>${clock(R.time)}</dd></div><div><dt>Hits</dt><dd>${R.hits}</dd></div><div><dt>Thieves beaten</dt><dd>${R.defeated}</dd></div></dl>
+      <table>${R.pay.lines.map(l => `<tr><td>${l.label}<small>${l.note}</small></td><td>${money(l.amount)}</td></tr>`).join('')}<tr class="sum"><td>Earned</td><td id="tot">${money(R.pay.total)}</td></tr></table><p id="hand"><span>Money in hand</span><b id="have">${money(have)}</b></p>`;
+    timers.splice(0).forEach(t => { clearInterval(t); clearTimeout(t); });
+    if (calm()) finishPaper(); else { for (let i = 0; i < R.saved; i++) timers.push(setTimeout(play, 300 + i * gap, 'stamp')); count($('tot'), 0, R.pay.total, after); count($('have'), have - R.pay.total, have, after + 350); }
+    const b = $('toStore'); b.hidden = false; b.disabled = true; mode('end'); shut(true); spot = 'weapons'; end.classList.remove('cover'); void end.offsetWidth; end.classList.add('cover');
+    if (truck) { truck.put('weapons'); truck.snap(); look(); truck.snap(); truck.clip(true); truck.cheer(R.passed && !calm() ? 1.6 : 0, R.passed); truck.wake(); frame(0); } layout();
+    clearTimeout(readyT); readyT = setTimeout(ready, 600); // so a last swat doesn't press it
   }
+  const ready = () => { const b = $('toStore'); b.disabled = false; if (now() === 'end') focus(b); };
+  function toStore() { if (leaving || now() !== 'end') return; leaving = true; finishPaper(); $('toStore').hidden = true; play('swish'); if (truck) truck.clip(false, openStore); else openStore(); }
 
-  // store
-  const tag = i => i.slot >= 0 ? `In slot ${i.slot + 1}` : i.level && i.max === 1 ? 'Owned' : '';
-  const level = i => i.max > 1 && i.level ? `Level ${i.level} of ${i.max}` : '';
-  const card = i => `<button class="item ${i.state}${i.level ? ' has' : ''}" role="option" data-k="item-${i.id}" data-do="select" data-id="${i.id}" tabindex="${i.id === flow.selected ? 0 : -1}" aria-selected="${i.id === flow.selected}">
-    <span class="top"><b>${i.name}</b>${i.price === null ? '' : `<span class="price">${money(i.price)}</span>`}</span><span>${i.nextText || i.text}</span>
-    <small>${[level(i), tag(i), i.state === 'locked' ? 'Needs ' + i.needs.map(n => n.name).join(' and ') : i.state === 'short' ? money(i.short) + ' short' : ''].filter(Boolean).map(t => `<span>${t}</span>`).join('')}</small></button>`;
-  const btn = (k, act, text, o = {}) => `<button data-k="${k}" data-do="${act}"${o.id ? ` data-id="${o.id}"` : ''}${o.n !== undefined ? ` data-n="${o.n}"` : ''}${o.off ? ' aria-disabled="true"' : ''}${o.label ? ` aria-label="${o.label}"` : ''} class="${o.c || ''}">${text}</button>`;
-  function equipBox(i) {
-    const Q = flow.question, id = i.weapon && i.level ? i.id : Q?.id; if (!id) return ''; const ask = Q?.id === id, w = flow.item(id), full = flow.slots.every(s => s.id);
-    if (ask && Q.free >= 0) return `<div class="equip ask"><h4>Equip ${w.name}?</h4>${btn('equip', 'equip', `Equip in slot ${Q.free + 1}`, { id, n: Q.free })}${btn('skip', 'skip', 'Not now', { c: 'quiet' })}</div>`;
-    return `<div class="equip${ask ? ' ask' : ''}"><h4>${ask ? `Equip ${w.name}? Pick one to take out` : w.slot >= 0 ? 'Move to' : full ? 'Equip: pick one to take out' : 'Equip in'}</h4><div class="three">${flow.slots.map(s => btn(s.slot ? 'equip' + s.slot : 'equip', 'equip', `<b>${s.slot + 1}</b>${s.id === id ? 'Here now' : s.name || 'Empty'}`, { id, n: s.slot, c: 'quiet', off: s.id === id })).join('')}</div>${ask ? btn('skip', 'skip', 'Not now', { c: 'quiet' }) : ''}</div>`;
+  // ---- the store opens ----
+  function openStore() { leaving = false; calmUntil = performance.now() + 350; const back = now() === 'title'; mode('store'); shut(true); spot = 'weapons'; if (truck) { truck.unclip(); if (back || truck.cat !== spot || truck.flipping) truck.put(spot); } sound.start(); draw(true); if (truck && back) truck.snap(); truck?.wake(); frame(0); pop(); layout(); $('said').classList.remove('on'); if (!flow.saved) say("This browser won't keep your progress."); focus(goods.shovel); }
+
+  // ---- the board: a button lies over every picture, its tag hangs below ----
+  const goods = {}; let dragged = false;
+  for (const c of ORDER) for (const id in BOARDS[c].items) {
+    const b = goods[id] = document.createElement('button'); b.dataset.id = id; b.dataset.k = 'item-' + id; b.style.setProperty('--r', (id.length * 7 % 5 - 2) * .6 + 'deg'); goodsBox.append(b);
+    b.onclick = () => { if (!dragged) show(id); }; b.onpointerenter = () => point(id); b.onpointerleave = () => { if (hover === id) point(null); }; b.onfocus = () => { if (b.matches(':focus-visible')) point(id); }; b.onblur = () => { if (hover === id) point(null); }; b.onpointerdown = e => { if (isWeapon(id) && flow.item(id).level) grab(e, id); };
   }
-  function detail(i) {
-    const what = i.level ? `<p>${i.text}</p>${i.nextText && i.nextText !== i.text ? `<p><b>Level ${i.level + 1}:</b> ${i.nextText}</p>` : ''}` : `<p>${i.nextText}</p>`, name = i.level ? `Buy level ${i.level + 1}` : 'Buy';
-    return `<h3>${i.name}</h3><p class="dim">${level(i) || (i.level ? 'Owned' : i.max > 1 ? `${i.max} levels` : 'Not owned')}${i.key ? ` · Press ${i.key} in a level` : !i.weapon ? ' · Always on' : ''}</p>${what}${i.picks.length ? `<p class="dim">You have: ${i.picks.join(', ')}</p>` : ''}
-      ${i.state === 'locked' ? `<p>${money(i.price)}. Buy first:</p><div class="needs">${i.needs.map((n, k) => btn('need' + k, 'jump', n.name, { id: n.id, c: 'quiet' })).join('')}</div>`
-      : i.state === 'short' ? btn('buy', 'none', `${money(i.price)} · ${money(i.short)} short`, { off: true })
-      : i.state === 'buy' ? btn('buy', 'buy', `${name} · ${money(i.price)}`, { id: i.id })
-      : i.state === 'option' ? `<p>${name} for ${money(i.price)}. Pick one:</p><div class="three">${i.options.map((o, k) => btn(k ? 'buy' + k : 'buy', 'buy', o.name, { id: i.id, n: o.id, label: `Buy ${o.name} demon for ${money(i.price)}` })).join('')}</div>` : ''}${equipBox(i)}`;
+  function point(id) { hover = id; truck?.hover(truck.flipping ? null : id); }
+  const where = i => i.weapon ? i.slot >= 0 ? `On hook ${i.slot + 1}` : 'Yours' : 'Yours', use = i => i.key ? `Press ${i.key} in a level.` : !i.weapon ? 'Always on.' : '';
+  function drawGoods() {
+    for (const id in goods) {
+      const i = flow.item(id), b = goods[id], locked = i.state === 'locked', done = i.state === 'complete', poor = i.state === 'short', big = HOME[id] !== 'weapons', text = i.nextText || i.text;
+      const dots = i.max > 1 ? `<span class="dots">${Array.from({ length: i.max }, (_, k) => `<i${k < i.level ? ' class="on"' : ''}></i>`).join('')}</span>` : '';
+      const line = done ? `<span class="ln yours">${TICK}${where(i)}</span>` : `<span class="ln">${locked ? LOCK : ''}<span class="cost">${money(i.price)}</span>${dots}</span>`, why = locked ? `Needs ${list(i.needs.map(n => n.name))}.` : poor ? `${money(i.short)} short.` : i.level ? `${where(i)}.` : '';
+      b.className = `item s-${done ? 'done' : locked ? 'lock' : i.level ? 'up' : poor ? 'poor' : 'buy'}${poor ? ' poor' : ''} b-${HOME[id]}${big ? ' wide' : ''}`; b.hidden = HOME[id] !== spot;
+      b.innerHTML = `<span class="tag"><b>${i.name}</b>${big ? `<span class="txt">${text}</span>` : ''}${line}<span class="more">${big ? '' : text}${!big && why ? '<br>' : ''}${why ? `<em>${why}</em>` : ''}</span></span>`;
+      b.setAttribute('aria-label', `${i.name}. ${text}. ${i.max > 1 ? `Level ${i.level} of ${i.max}. ` : ''}${done ? where(i) : `${i.level ? 'Next level ' : ''}${money(i.price)}. ${locked ? 'Locked. ' : ''}${why}`}`);
+    }
+    goodsBox.setAttribute('aria-label', NAME[spot]);
   }
-  function draw(focus) {
-    const was = document.activeElement?.closest?.('#store [data-k]')?.dataset.k, top = items.scrollTop, W = flow.weapons(), L = flow.lastBuy, N = flow.player.level; if (mine && !W.some(w => w.id === flow.selected)) mine = false;
-    $('said').textContent = said || (flow.saved ? '' : "This browser won't keep your progress");
-    $('purse').innerHTML = `${L ? btn('undo', 'undo', `Undo ${L.name}`, { c: 'quiet' }) : ''}<b id="money" aria-label="You have ${money(flow.player.money)}">${money(flow.player.money)}</b>`;
-    $('tabs').innerHTML = `<button data-k="all" data-do="all" aria-pressed="${!mine}">All items</button><button data-k="mine" data-do="mine" aria-pressed="${mine}">My weapons (${W.length})</button>`;
-    items.innerHTML = (mine ? [{ id: 'mine', name: 'My weapons', items: W }] : flow.branches()).map(b => `<div class="branch" role="group" aria-label="${b.name}"><h3>${b.name}</h3><div class="cards">${b.items.map(card).join('')}</div></div>`).join('');
-    items.scrollTop = top; $('pick').innerHTML = detail(flow.item(flow.selected));
-    $('kit').innerHTML = `<div id="slots" role="group" aria-label="Equipped weapons">${flow.slots.map(s => `<div class="slot">${btn('slot' + s.slot, s.id ? 'jump' : 'none', `<b>${s.slot + 1}</b><span>${s.name || 'Empty'}${s.max > 1 ? `<small>Level ${s.level}</small>` : ''}</span>`, { id: s.id, c: s.id ? 'quiet' : 'quiet empty', off: !s.id })}${s.id ? btn('out' + s.slot, 'out', '×', { n: s.slot, c: 'x', label: `Take out ${s.name}` }) : ''}</div>`).join('')}</div>${btn('start', 'start', (flow.retry ? `Try level ${N} again` : `Start level ${N}`) + (flow.bare ? '<small>You will carry the broom</small>' : ''))}`;
-    const at = k => k && shop.querySelector(`[data-k="${k}"]`), here = 'item-' + flow.selected, to = at(focus) || at(was) || at(here);
-    at(here).scrollIntoView({ block: 'nearest' }); to.focus({ preventScroll: true });
-    // a small window can't show the whole detail panel: go to the equip choice, or back to the top
-    const pick = $('pick'), box = pick.querySelector('.equip'); pick.scrollTop = 0; box?.scrollIntoView({ block: 'nearest' }); if (pick.contains(to)) to.scrollIntoView({ block: 'nearest' });
+  function drawSigns() {
+    $('signs').innerHTML = flow.branches().sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id)).map(b => { const n = b.items.filter(afford).length; return `<button data-k="sign-${b.id}" data-spot="${b.id}" aria-pressed="${b.id === spot}" aria-label="${b.name}, ${n} you can buy now">${b.name}<i${n ? '' : ' class="none"'}>${n}</i></button>`; }).join('');
+    for (const b of $('signs').children) b.onclick = () => flipTo(b.dataset.spot);
   }
-  function open() { said = ''; mine = false; mode('store'); items.scrollTop = 0; draw('item-' + flow.selected); }
-  function equip(id, slot) {
-    const r = flow.equip(id, slot), n = k => flow.item(k).name; if (!r.ok) return;
-    said = id ? `${n(id)} is in slot ${slot + 1}.${r.out ? ` ${n(r.out)} is out.` : r.moved ? ` ${n(r.moved)} moved to slot ${flow.item(r.moved).slot + 1}.` : ''}` : `${n(r.out)} is out.`;
+  function drawHooks() {
+    const ask = open && flow.question?.id === open; hooks.classList.toggle('hot', !!ask || !!drag?.on);
+    hooks.innerHTML = flow.slots.map(s => `<button data-k="hook${s.slot}" data-slot="${s.slot}" aria-label="${ask ? `Hang ${short(open)} on hook ${s.slot + 1}, ${s.id ? 'takes out ' + s.name : 'empty'}` : `Hook ${s.slot + 1}: ${s.name || 'empty'}. Change it`}">${dead && s.id ? img(s.id) : ''}<span class="n">${s.slot + 1}</span><span class="w${s.id ? '' : ' none'}">${ask && s.id ? '<em>Takes out</em>' : ''}${s.name || 'Empty'}</span></button>`).join('');
+    for (const b of hooks.children) { const s = +b.dataset.slot, id = flow.slots[s].id; b.onclick = () => { if (dragged) return; if (ask) hang(open, s); else pick(s); }; b.onpointerdown = e => { if (id && !ask) grab(e, id); }; } truck?.glow(!!ask || !!drag?.on);
   }
-  const DO = {
-    select: d => { flow.select(d.id); return 'item-' + d.id; },
-    jump: d => { flow.select(d.id); return 'item-' + d.id; },
-    all: () => { mine = false; }, mine: () => { const W = flow.weapons(); mine = true; if (!W.some(w => w.id === flow.selected)) flow.select(W[0].id); },
-    buy: d => { const r = flow.buy(d.id, d.n); if (!r.ok) return; done(); said = `Bought ${flow.item(d.id).name}${r.level > 1 ? `, level ${r.level}` : ''}.`; return flow.question ? 'equip' : 'buy'; },
-    undo: () => { const L = flow.lastBuy; if (flow.undo()) { done(); said = `${L.name} returned. ${money(L.price)} back.`; } return 'buy'; },
-    equip: d => { equip(d.id, +d.n); return 'item-' + flow.selected; }, out: d => { equip(null, +d.n); return 'slot' + d.n; },
-    skip: () => { flow.skip(); return 'item-' + flow.selected; },
-    start: begin,
-  };
-  let at = null; const done = () => { acted = { t: performance.now(), x: at.clientX, y: at.clientY }; }, again = e => performance.now() - acted.t < REST && (!e.detail || Math.hypot(e.clientX - acted.x, e.clientY - acted.y) < 12); // detail 0 is a key press
-  shop.addEventListener('click', e => {
-    const b = e.target.closest('[data-do]'); if (!b || b.getAttribute('aria-disabled') || again(e)) return; at = e;
-    const focus = DO[b.dataset.do]?.(b.dataset); if (now() === 'store') draw(focus);
+  let shownMoney = 0, cashT; function drawCash(jump) { const b = $('money'), from = jump || calm() ? flow.player.money : shownMoney, to = flow.player.money, t0 = performance.now(), box = $('purse'); clearInterval(cashT); box.setAttribute('aria-label', 'Money ' + money(to)); b.dataset.now = to; const f = () => { const t = Math.min(1, (performance.now() - t0) / 420); shownMoney = Math.round(from + (to - from) * t); b.textContent = money(shownMoney); if (t >= 1) clearInterval(cashT); }; f(); if (from !== to) { box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump'); cashT = setInterval(f, 30); } }
+  function drawFoot() { const L = flow.lastBuy, u = $('undo'), N = flow.player.level; u.hidden = !L; if (L) { u.innerHTML = `Undo ${L.name}<kbd>Z</kbd>`; u.setAttribute('aria-label', `Undo ${L.name}, get ${money(L.price)} back`); } $('next').innerHTML = (flow.retry ? `Try level ${N} again` : `Start level ${N}`) + (flow.bare ? '<small>You will carry the broom</small>' : ''); }
+  function look() { truck?.show(id => { const i = flow.item(id); return { lock: i.state === 'locked' ? 1 : 0, mine: i.level ? 1 : 0 }; }, pictureOf, id => flow.item(id).level > 0, flow.player.slots); if (dead) drawFlat(); }
+  function draw(jump) { const had = document.activeElement?.closest?.('#store [data-k]')?.dataset.k; drawGoods(); drawSigns(); drawHooks(); drawCash(jump); drawFoot(); look(); drawCard(); drawKit(); layout(); if (had && !shop.contains(document.activeElement)) focus(shop.querySelector(`[data-k="${had}"]:not([hidden])`)); }
+
+  // ---- the big tag ----
+  const link = id => `<button class="link" data-go="${id}">${img(id)}${short(id)}</button>`;
+  function drawCard() {
+    card.hidden = !open; goodsBox.classList.toggle('away', !!open); goodsBox.inert = !!open || kit !== null; if (!open) return;
+    const i = flow.item(open), it = ITEM[open], Q = flow.question?.id === open ? flow.question : null, opens = flow.branches().flatMap(b => b.items).filter(o => ITEM[o.id].needs.includes(open)); let h = `<button class="x" data-k="close" aria-label="Close">${X}</button><h2 id="ct">${i.name}</h2>`;
+    if (Q) h += `<p class="blurb">It is yours. ${Q.free >= 0 ? 'Hang it up?' : 'Your hooks are full. Which one comes out?'}</p><div class="slots">${flow.slots.map(s => `<button data-k="hang${s.slot}" data-hang="${s.slot}" class="${s.slot === Q.free ? 'best' : ''}"><span class="n">${s.slot + 1}</span>${s.id ? img(s.id) : '<span class="hole"></span>'}<span>${s.id ? `<em>Take out</em> ${s.name}` : s.slot === Q.free ? 'Hang it here' : 'Empty'}</span></button>`).join('')}</div><button class="plain" data-k="later">Not now</button>`;
+    else {
+      h += `<p class="blurb">${i.max > 1 && it.text.length > 1 ? i.text || i.nextText : it.text[0]}</p>`;
+      if (i.max > 1) h += `<ol class="lv" aria-label="Level ${i.level} of ${i.max}">${it.price.map((p, k) => `<li class="${k < i.level ? 'got' : k === i.level ? 'nxt' : ''}">Level ${k + 1}<small>${k < i.level ? 'Yours' : money(p)}</small></li>`).join('')}</ol>`;
+      if (i.level && i.nextText && i.nextText !== i.text) h += `<p class="kind"><b>Level ${i.level + 1}:</b> ${i.nextText}</p>`; if (i.picks.length) h += `<p class="kind ok">You have: ${list(i.picks)}</p>`;
+      if (i.options && i.state !== 'complete' && i.state !== 'locked') h += `<div class="demons" role="group" aria-label="Pick a kind">${i.options.map(o => `<button data-k="kind-${o.id}" data-kind="${o.id}" aria-pressed="${kind === o.id}">${img('demon-' + o.id)}${o.name}</button>`).join('')}</div>`;
+      if (i.weapon && i.level) h += `<div class="row3"><span>${i.slot >= 0 ? `On hook ${i.slot + 1}. Move to` : 'Hang on hook'}</span>${flow.slots.filter(s => s.slot !== i.slot).map(s => `<button data-k="hang${s.slot}" data-hang="${s.slot}" aria-label="Hook ${s.slot + 1}, ${s.name || 'empty'}" title="${s.name || 'Empty'}">${s.slot + 1}</button>`).join('')}</div>`;
+      else h += `<p class="kind${i.level ? ' ok' : ''}">${i.weapon ? 'Takes one of your three hooks.' : i.key ? `Press <kbd>${i.key}</kbd> in a level.` : i.level ? 'Always on. Nothing to hang up.' : 'Always on once you buy it.'}</p>`;
+      if (opens.length && i.state !== 'locked') h += `<div class="next"><span>Leads to</span><div>${opens.map(o => link(o.id)).join('')}</div></div>`;
+      if (i.state === 'locked') h += `<div class="need"><span>Buy ${i.needs.length > 1 ? 'these' : 'this'} first</span><div>${i.needs.map(n => link(n.id)).join('')}</div></div><button class="big" data-k="buy" aria-disabled="true">Costs ${money(i.price)}</button>`;
+      else if (i.state === 'complete') h += '<button class="plain" data-k="later">Back to the board</button>';
+      else h += `<div class="act"><button class="big" data-k="buy" aria-disabled="${i.state === 'short' || i.state === 'option' && !kind}">${i.state === 'short' ? `Costs ${money(i.price)}` : i.state === 'option' && !kind ? `Pick a kind, ${money(i.price)}` : `${i.level && !i.options ? `Buy level ${i.level + 1}` : 'Buy'} for ${money(i.price)}`}</button>${i.state === 'short' ? `<p>${money(i.short)} short</p>` : ''}</div>`;
+    }
+    const had = card.contains(document.activeElement) && (document.activeElement.dataset.k || document.activeElement.dataset.go); card.innerHTML = `<div class="p">${h}</div>${sold ? '<div class="sold" aria-hidden="true">Sold</div>' : ''}`; if (had) focus(card.querySelector(`[data-k="${had}"]`) || card.querySelector('.x'));
+    const on = (s, f) => card.querySelectorAll(s).forEach(b => { b.onclick = () => f(b); }); on('.x,[data-k=later]', () => shutKey()); on('[data-go]', b => jump(b.dataset.go)); on('[data-hang]', b => hang(open, +b.dataset.hang)); on('[data-k=buy]', purchase);
+    on('[data-kind]', b => { kind = b.dataset.kind; look(); truck?.show(id => { const i = flow.item(id); return { lock: i.state === 'locked' ? 1 : 0, mine: i.level ? 1 : 0 }; }, id => id === 'demon' ? 'demon-' + kind : pictureOf(id), id => flow.item(id).level > 0, flow.player.slots); drawCard(); });
+  }
+  const focusCard = () => focus(['.best', '[data-hang]', '[data-k=buy]:not([aria-disabled=true])', '[data-kind]', '[data-go]', '[data-k=later]', '.x'].map(s => s === '[data-hang]' && flow.question?.id !== open ? null : card.querySelector(s)).find(Boolean));
+  function show(id) { if (truck?.flipping) return; kit = null; sold = false; kind = null; open = id; flow.select(id); if (flow.question && flow.question.id !== id) flow.skip(); truck?.open(id); play('open'); drawHooks(); drawCard(); drawKit(); layout(); focusCard(); }
+  function shut(quietly) { if (open && !quietly) play('close'); const redo = !!kind; if (flow.question) flow.skip(); open = kit = kind = null; sold = false; point(null); truck?.open(null); if (!quietly) { if (redo) look(); drawHooks(); } drawCard(); drawKit(); }
+  function shutKey() { const id = open; shut(); if (id) focus(goods[id]); }
+  function jump(id) { if (HOME[id] === spot) show(id); else flipTo(HOME[id], () => show(id)); }
+
+  // ---- buying ----
+  // A double click or a held key must not spend twice, swap a weapon out or skip a screen.
+  let quiet = 0, calmUntil = 0; const on = () => now() === 'store' || now() === 'end';
+  for (const t of ['click', 'mousedown']) addEventListener(t, e => { if (!on()) return; const T = performance.now(), after = T < quiet && e.target.closest?.('#card,#hooks,#foot,#store') && !e.target.closest('#mute'); if (!after && T >= calmUntil) return; e.preventDefault(); e.stopImmediatePropagation(); }, true);
+  const rest = () => { quiet = performance.now() + 600; };
+  function refuse(t) { play('no'); say(t); const c = $('purse'); c.classList.remove('no'); void c.offsetWidth; c.classList.add('no'); }
+  function purchase() {
+    const id = open, i = flow.item(id); if (i.state === 'option' && !kind) return refuse('Pick a kind first.'); if (i.state === 'short') return refuse(`${money(i.short)} short.`); if (i.state === 'locked') return refuse(`Buy ${list(i.needs.map(n => n.name))} first.`);
+    const r = flow.buy(id, kind || undefined); if (!r.ok) { draw(); return; } kind = null; sold = true; play('buy'); if (truck) { truck.cheer(.9); truck.burst(truck.spot(id)); } draw(); focusCard(); clearTimeout(soldT); soldT = setTimeout(() => { sold = false; card.querySelector('.sold')?.remove(); }, 1300); rest();
+    say(`Bought ${i.name}${r.level > 1 ? `, level ${r.level}` : ''}. ${use(flow.item(id))}`.trim());
+  }
+  function undo() { const L = flow.lastBuy; if (!L || !flow.undo()) return; shut(true); draw(); play('undo'); say(`${L.name} went back. ${money(L.price)} returned.`); rest(); focus(HOME[L.id] === spot ? goods[L.id] : $('next')); }
+
+  // ---- hooks ----
+  function hang(id, slot, from, size) {
+    const was = flow.slots[slot].id, src = flow.item(id).slot; if (was === id) return say(`${short(id)} is already on hook ${slot + 1}.`); const asked = flow.question?.id === id && open === id, seen = truck && truck.home(id) === spot, start = truck && (from || (src >= 0 ? truck.hookAt(src) : seen ? truck.spot(id) : truck.hookAt(slot).add({ x: -1.2, y: .3, z: 0 }))), big = size || (src >= 0 ? .76 : truck && seen ? truck.size(id) : .6), back = truck?.hookAt(slot);
+    const r = flow.equip(id, slot); if (!r.ok) return; play('hang'); kit = null; if (asked) shut(true); draw(); if (truck) { truck.fly(id, start, big, slot); if (r.moved) truck.fly(r.moved, back, .76, src); }
+    say(`${short(id)} is on hook ${slot + 1}.${r.out ? ` ${short(r.out)} is out.` : r.moved ? ` ${short(r.moved)} moved to hook ${src + 1}.` : ''}`); if (open) focusCard(); else focus(asked ? goods[id] : hooks.children[slot]);
+  }
+  function pick(slot) { if (open) shut(true); kit = kit === slot ? null : slot; if (kit !== null) play('open'); drawKit(); drawCard(); drawHooks(); layout(); if (kit !== null) focus($('kit').querySelector('.cur') || $('kit').querySelector('.g button')); }
+  function drawKit() {
+    const k = $('kit'); k.hidden = kit === null; goodsBox.inert = !!open || kit !== null; if (kit === null) return; const cur = flow.slots[kit].id;
+    k.innerHTML = `<button class="x" aria-label="Close">${X}</button><h2>What goes on hook ${kit + 1}?</h2><div class="g">${flow.weapons().map(i => `<button data-id="${i.id}" class="${i.slot === kit ? 'cur' : ''}">${img(i.id)}${i.name}${i.slot >= 0 ? `<small>${i.slot === kit ? 'Here now' : `On hook ${i.slot + 1}`}</small>` : ''}</button>`).join('')}</div>${cur ? '<button class="plain" data-none>Leave this hook empty</button>' : ''}`;
+    k.querySelector('.x').onclick = closeKit; k.querySelectorAll('[data-id]').forEach(b => { b.onclick = () => { if (flow.slots[kit].id === b.dataset.id) closeKit(); else hang(b.dataset.id, kit); }; }); const e = k.querySelector('[data-none]'); if (e) e.onclick = () => { const s = kit; flow.equip(null, s); kit = null; play('close'); draw(); say(`${short(cur)} is out.`); focus(hooks.children[s]); };
+  }
+  function closeKit() { const s = kit; kit = null; drawKit(); focus(hooks.children[s]); }
+
+  // ---- drag a weapon to a hook ----
+  let drag = null; const slotAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('#hooks [data-slot]');
+  function grab(e, id) { if (e.button || now() !== 'store') return; dragged = false; drag = { id, x: e.clientX, y: e.clientY, on: false }; }
+  addEventListener('pointermove', e => {
+    if (!on()) return; truck?.wake(); if (!drag) return; if (!drag.on) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return; drag.on = dragged = true; drag.el = document.createElement('img'); drag.el.src = `pictures/${drag.id}.webp`; drag.el.className = 'drag'; drag.el.alt = ''; shop.append(drag.el); point(null); hooks.classList.add('hot'); truck?.glow(true); }
+    drag.el.style.transform = `translate(${e.clientX}px,${e.clientY}px) translate(-50%,-50%) rotate(-6deg)`; const s = slotAt(e); for (const b of hooks.children) b.classList.toggle('over', b === s);
   });
-  // a click on empty space, or the second half of a double-click, leaves the focus where it is
-  shop.addEventListener('mousedown', e => { if (!e.target.closest('button') || again(e)) e.preventDefault(); });
-  // arrows move through the items as they sit on screen
-  function step(from, code) {
-    const all = [...items.querySelectorAll('.item')], i = all.indexOf(from), box = e => e.getBoundingClientRect(), a = box(from); if (code === 'ArrowLeft') return all[i - 1]; if (code === 'ArrowRight') return all[i + 1]; if (code === 'Home') return all[0]; if (code === 'End') return all.at(-1);
-    const down = code === 'ArrowDown', far = e => Math.abs(box(e).top - a.top) * 10 + Math.abs(box(e).left - a.left); return all.filter(e => down ? box(e).top > a.top + 4 : box(e).top < a.top - 4).sort((p, q) => far(p) - far(q))[0];
+  function drop(e) { if (!drag) return; const d = drag; drag = null; if (!d.on) return; d.el.remove(); const b = e.type === 'pointerup' && slotAt(e); if (b) hang(d.id, +b.dataset.slot); else drawHooks(), layout(); setTimeout(() => { dragged = false; }, 0); }
+  addEventListener('pointerup', drop); addEventListener('pointercancel', drop); shop.addEventListener('dragstart', e => e.preventDefault());
+
+  // ---- turning the board ----
+  let then = null; const snapshot = document.createElement('canvas'); snapshot.id = 'was'; snapshot.setAttribute('aria-hidden', 'true');
+  const pop = () => { goodsBox.classList.remove('turn', 'pop'); void goodsBox.offsetWidth; goodsBox.classList.add('pop'); };
+  const land = { go: () => play('swish'), hit: () => play('board'), done: () => { drawGoods(); pop(); layout(); const f = then; then = null; f?.(); } };
+  function flipTo(c, after = null) {
+    if (c === spot) { then = after; if (!truck?.flipping) { if (open) shut(); then = null; after?.(); } return; } const dir = ORDER.indexOf(c) > ORDER.indexOf(spot) ? 1 : -1; if (open || kit !== null) shut(); then = after; spot = c; hover = null; for (const b of $('signs').children) b.setAttribute('aria-pressed', b.dataset.spot === c);
+    if (truck && !calm()) { goodsBox.classList.add('turn'); truck.turn(c, dir, land); truck.wake(); return; }
+    if (truck) { const g = view.gl.domElement; truck.redraw(); truck.frame(0); snapshot.width = g.width; snapshot.height = g.height; snapshot.getContext('2d').drawImage(g, 0, 0); shop.prepend(snapshot); snapshot.style.animation = 'none'; void snapshot.offsetWidth; snapshot.style.animation = ''; truck.put(c); look(); truck.snap(); frame(0); } else look();
+    play('board'); land.done();
   }
+  const nudge = d => { const i = ORDER.indexOf(spot) + d; if (ORDER[i] && !open && kit === null) flipTo(ORDER[i]); };
+
+  // ---- layout: buttons follow the picture ----
+  const put = (b, r, squash = 1) => { b.style.width = r.w.toFixed(1) + 'px'; b.style.height = r.h.toFixed(1) + 'px'; b.style.transform = `translate(${r.x.toFixed(1)}px,${r.y.toFixed(1)}px)${squash < 1 ? ` scaleY(${squash.toFixed(3)})` : ''}`; };
+  function layout() {
+    if (now() === 'end') { put($('paper'), lens.paper()); if (dead) put($('wood'), lens.wood()); return; } if (now() !== 'store') return; const c = Math.cos(lens.turn), turning = truck?.flipping;
+    for (const id in goods) { const b = goods[id]; if (turning) { b.style.visibility = HOME[id] === truck.cat && c > .2 ? '' : 'hidden'; if (b.hidden || c <= .2) continue; } else b.style.visibility = ''; if (!b.hidden) put(b, lens.item(id), turning ? c : 1); }
+    [...hooks.children].forEach((b, i) => put(b, lens.hook(i)));
+  }
+  function resize() { const W = innerWidth, H = innerHeight, s = Math.min(W / 1280, H / 720), R = document.documentElement.style; R.setProperty('--s', s + 'px'); R.setProperty('--rem', Math.max(16 * s, Math.min(12.6, 16.8 * s)) + 'px'); lens.resize(W, H); if (dead) drawFlat(); if (truck) { truck.resize(); if (on()) frame(0); } layout(); }
+  // The scene couldn't be drawn: the same boards in plain CSS.
+  function drawFlat() {
+    const r = lens.board(), f = $('flat'), d = i => lens.px ? lens.point(...i).map((v, k) => (v - (k ? r.y : r.x)).toFixed(1)).join() : ''; put(f, r); f.style.backgroundColor = BOARDS[spot].color; f.innerHTML = `<svg width="100%" height="100%"><defs><marker id="tip" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0l6 3-6 3z" fill="#ffd98a"/></marker></defs>${ARROWS.filter(a => HOME[a.from] === spot).map(a => `<path d="M${d(a.a)}L${d(a.b)}" stroke="#ffd98a" stroke-width="5" marker-end="url(#tip)" opacity="${flow.item(a.from).level ? 1 : .45}"/>`).join('')}</svg>`;
+    for (const id in goods) goods[id].style.backgroundImage = `url(pictures/${pictureOf(id)}.webp)`;
+  }
+  function flat(e) { if (dead) return; if (e) console.error(e); dead = true; truck = null; document.body.classList.add('flat'); document.body.classList.remove('waiting'); if (then || goodsBox.classList.contains('turn')) land.done(); if (now() === 'store') draw(true); if (leaving) openStore(); layout(); }
+  function frame(dt) { if (truck?.frame(dt)) layout(); }
+
+  // ---- keys ----
+  $('toStore').onclick = toStore; $('undo').onclick = undo; $('next').onclick = () => { shut(true); begin(); };
+  end.addEventListener('click', e => { if (!e.target.closest('button')) finishPaper(); }); shop.addEventListener('click', e => { if (e.target !== shop && e.target !== goodsBox && e.target !== $('flat')) return; if (kit !== null) closeKit(); else if (open) shutKey(); });
+  addEventListener('pointerdown', () => { keys = false; }, true);
   // Runs before the game's own keys and keeps them out, except M for mute.
   addEventListener('keydown', e => {
-    const m = now(); if (m !== 'store' && m !== 'end') return; if (e.code !== 'KeyM') e.stopPropagation();
-    if (e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) return e.preventDefault(); // held keys never press twice
-    if (m !== 'store' || e.ctrlKey || e.altKey || e.metaKey) return; const on = document.activeElement?.closest?.('.item'), digit = /^(?:Digit|Numpad)([123])$/.exec(e.code);
-    if (digit) { const i = flow.item(flow.selected), id = i.weapon && i.level ? i.id : flow.question?.id; if (e.repeat) return; if (id) equip(id, digit[1] - 1); else said = i.weapon ? `Buy ${i.name} first.` : `${i.name} doesn't go in a slot.`; draw(); }
-    else if (e.code === 'Escape') { if (flow.question) { flow.skip(); draw('item-' + flow.selected); } }
-    else if (on && /^(Arrow|Home|End)/.test(e.code)) { e.preventDefault(); const to = step(on, e.code); if (to) { flow.select(to.dataset.id); draw(to.dataset.k); } }
-    else if (on && e.code === 'Enter') { e.preventDefault(); const to = shop.querySelector('#pick button:not([aria-disabled])'); to?.focus(); }
+    keys = true; if (!on()) return; truck?.wake(); if (e.code !== 'KeyM') e.stopPropagation(); const enter = /^(Enter|NumpadEnter|Space)$/.test(e.code); if (enter && (e.repeat || performance.now() < quiet && document.activeElement?.closest?.('#card,#foot') && !document.activeElement.dataset.hang && document.activeElement.dataset.k !== 'later')) return e.preventDefault();
+    if (e.ctrlKey || e.altKey || e.metaKey) return; if (now() === 'end') { if (!enter || $('toStore').disabled) { if (e.code !== 'Tab' && !e.repeat && $('toStore').disabled) e.preventDefault(); } return; }
+    const digit = /^(?:Digit|Numpad)([123])$/.exec(e.code);
+    if (e.code === 'Escape') { if (kit !== null) closeKit(); else if (open) shutKey(); } else if (e.repeat) return; else if (e.code === 'KeyZ') { if (performance.now() >= quiet) undo(); } else if (e.code === 'KeyA' || e.code === 'ArrowLeft') nudge(-1); else if (e.code === 'KeyD' || e.code === 'ArrowRight') nudge(1);
+    else if (digit) { const s = digit[1] - 1, id = open || (kit === null ? hover || (document.activeElement?.closest?.('#goods') && document.activeElement.dataset.id) : document.activeElement?.dataset.id), i = id && flow.item(id); if (i && i.weapon && i.level) hang(id, s); else if (i) refuse(i.weapon ? `Buy ${i.name} first.` : `${i.name} doesn't need a hook.`); else if (kit === s) closeKit(); else pick(s); }
   }, true);
   // another tab saved: show it on whichever screen is open
-  addEventListener('storage', () => {
-    if (!flow.sync()) return; const m = now(); $('shop').hidden = !flow.player.rounds;
-    if (m === 'store') { said = 'Updated from your other tab.'; draw(); } else if (m === 'end') $('have').textContent = money(flow.player.money);
-  });
-  return { results, open };
+  addEventListener('storage', () => { if (!flow.sync()) return; const m = now(); $('shop').hidden = !flow.player.rounds; if (m === 'store') { kind = null; draw(); say('Updated from your other tab.'); } else if (m === 'end') finishPaper(); });
+  addEventListener('resize', resize); resize();
+  return {
+    results, open: openStore, frame, get ready() { return !!truck || dead; }, get truck() { return truck; }, flat,
+    // Builds the scene in small steps once the title screen is up. Until then the screens wait behind a plain cover.
+    prepare(v) { view = v; document.body.classList.add('waiting'); v.gl.domElement.addEventListener('webglcontextlost', () => flat()); new ResizeObserver(() => { if (truck && on()) { truck.resize(); frame(0); layout(); } }).observe(v.gl.domElement); const late = setTimeout(() => flat(new Error('store scene took too long')), 45000);
+      createTruck(v, lens, NAME).then(t => { clearTimeout(late); if (dead) return; truck = t; t.resize(); document.body.classList.remove('waiting'); look(); t.snap(); if (now() === 'store') { t.put(spot); draw(true); pop(); } if (now() === 'end') { t.clip(true); } if (on()) frame(0); layout(); }, e => { clearTimeout(late); flat(e); }); },
+  };
 }

@@ -3,10 +3,10 @@ import * as THREE from '../lib/three.module.min.js';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 // Shading is done in sRGB: colour * (dark..lit).
 const lin = (c, k) => new THREE.Color(c).multiplyScalar(k), SUN = lin('#fff0d4', .72), LOW = lin('#f0d9b8', .5), HIGH = lin('#e4ecee', .5);
-const oetf = v => v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055, gain = c => 'vec3(' + c.toArray().map(v => (oetf(v * .4) / oetf(.4)).toFixed(4)).join() + ')', plus = c => c.clone().add(SUN);
+const oetf = v => v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055, gain = c => 'vec3(' + c.toArray().map(v => (oetf(v * .4) / oetf(.4)).toFixed(4)).join() + ')';
 export const SUN_FROM = new THREE.Vector3(-17, 32, 15);
-const DIR = SUN_FROM.clone().normalize().toArray().map(v => v.toFixed(5)).join();
-const uni = { live: { value: null }, fixed: { value: null }, liveM: { value: new THREE.Matrix4() }, fixedM: { value: new THREE.Matrix4() } };
+const dirOf = v => v.clone().normalize().toArray().map(v => v.toFixed(5)).join(), DIR = dirOf(SUN_FROM);
+export const uni = { live: { value: null }, fixed: { value: null }, liveM: { value: new THREE.Matrix4() }, fixedM: { value: new THREE.Matrix4() } };
 const VERT = `attribute vec4 color;
 varying vec3 vC, vN, vL, vF; varying float vK; uniform mat4 liveM, fixedM;
 #include <skinning_pars_vertex>
@@ -23,14 +23,16 @@ w = modelMatrix * w; vN = normalize(mat3(modelMatrix) * n); vec4 s = vec4(w.xyz 
 vC = instanceColor;
 #endif
 gl_Position = projectionMatrix * viewMatrix * w; }`;
-const SHADE = `uniform highp sampler2DShadow live, fixed_; varying vec3 vC, vN, vL, vF; varying float vK;
-void main() { vec3 n = normalize(vN); float s = smoothstep(-.06, .36, dot(n, vec3(${DIR})));
+const shade = (SUN, LOW, HIGH, from, plus = c => c.clone().add(SUN)) => `uniform highp sampler2DShadow live, fixed_; varying vec3 vC, vN, vL, vF; varying float vK;
+void main() { vec3 n = normalize(vN); float s = smoothstep(-.06, .36, dot(n, vec3(${dirOf(from)})));
 #ifdef SHADOWED
 s *= texture(live, vL) * texture(fixed_, vF);
 #endif
-float up = n.y * .5 + .5; vec3 k = mix(mix(${gain(LOW)}, ${gain(HIGH)}, up), mix(${gain(plus(LOW))}, ${gain(plus(HIGH))}, up), s); gl_FragColor = vec4(vC * mix(vec3(1.), k, vK), 1.); }`.replaceAll('fixed_', 'still');
+float up = n.y * .5 + .5; vec3 k = mix(mix(${gain(LOW)}, ${gain(HIGH)}, up), mix(${gain(plus(LOW))}, ${gain(plus(HIGH))}, up), s); gl_FragColor = vec4(vC * mix(vec3(1.), k, vK), 1.); }`.replaceAll('fixed_', 'still'), SHADE = shade(SUN, LOW, HIGH, SUN_FROM);
 const mat = (o, defines = {}) => new THREE.ShaderMaterial({ uniforms: { live: uni.live, still: uni.fixed, liveM: uni.liveM, fixedM: uni.fixedM }, vertexShader: VERT, fragmentShader: SHADE, defines, ...o });
 export const TOON = mat({}, { SHADOWED: 1 }), GRASS = mat({ side: THREE.DoubleSide }), FLASH = mat({ fragmentShader: 'void main() { gl_FragColor = vec4(1., .973, .91, 1.); }' });
+// The store is lit by a low evening sun.
+export const EVENING_FROM = new THREE.Vector3(-13, 19, 17), EVENING = mat({ fragmentShader: shade(lin('#ffe2ae', .74), lin('#e6b79a', .42), lin('#d3cfe0', .46), EVENING_FROM) }, { SHADOWED: 1 });
 // Realistic look for the turtle god and the mecha. c: colour, alpha glows. n: red and green normal, blue roughness, alpha metal.
 // opt: wet 0..1, gain (brightness), glow (strength of the glowing parts)
 export function real(c, n, opt = {}) {
@@ -73,11 +75,16 @@ w = instanceMatrix * w;
 #endif
 gl_Position = projectionMatrix * viewMatrix * modelMatrix * w; }`, fragmentShader: 'void main() {}' });
 const BIAS = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5 - .0008, 0, 0, 0, 1);
-export function shadowMap(gl, size, half, layer, name) {
+export function shadowMap(gl, size, half, layer, name, from = SUN_FROM) {
   const t = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(size, size) }), d = t.depthTexture; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter;
   const cam = new THREE.OrthographicCamera(-half, half, half, -half, 5, 75); cam.layers.set(layer); uni[name].value = d;
-  return (scene, x, z) => { cam.position.set(x, 0, z).add(SUN_FROM); cam.lookAt(x, 0, z); cam.updateMatrixWorld(); uni[name + 'M'].value.multiplyMatrices(BIAS, cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+  return (scene, x, z) => { cam.position.set(x, 0, z).add(from); cam.lookAt(x, 0, z); cam.updateMatrixWorld(); uni[name + 'M'].value.multiplyMatrices(BIAS, cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     const bg = scene.background; scene.background = null; scene.overrideMaterial = depth; gl.setRenderTarget(t); gl.clear(); gl.render(scene, cam); gl.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; };
+}
+// The level and the store share these materials but not their shadows. Call the result once to put a scene's own shadows in, and again to put the others back.
+export function ownShadows() {
+  const mine = { live: null, fixed: null, liveM: new THREE.Matrix4(), fixedM: new THREE.Matrix4() };
+  return () => { for (const k in mine) [uni[k].value, mine[k]] = [mine[k], uni[k].value]; };
 }
 // files
 const loader = new GLTFLoader();
