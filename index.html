@@ -41,6 +41,7 @@ body[data-mode=load] #start,body[data-mode=title] #load{display:none}
 #pips{position:absolute;top:18px;left:50%;transform:translateX(-50%);display:none;gap:6px;padding:9px 14px;border-radius:16px;background:var(--paper);box-shadow:0 5px 0 var(--edge);pointer-events:none}
 body[data-mode=play] #pips,body[data-mode=paused] #pips{display:flex}
 #pips svg,#final svg{width:clamp(20px,3.6vh,34px);height:clamp(20px,3.6vh,34px);display:block}
+@media(max-width:480px),(max-width:740px) and (max-aspect-ratio:1/1){body[data-mode=play] #pips,body[data-mode=paused] #pips{display:grid;grid-template-columns:repeat(6,auto)}#pips svg{width:min(clamp(20px,3.6vh,34px),(100vw - 200px)/6);height:auto}}
 #hint{position:absolute;bottom:5vh;left:50%;transform:translateX(-50%);background:var(--paper);padding:.6em 1.1em .4em;border-radius:14px;box-shadow:0 5px 0 var(--edge);font-size:clamp(18px,2.6vh,28px);pointer-events:none;max-width:92vw;text-align:center}
 body:not([data-mode=play]) #hint{display:none}
 #mute{position:absolute;z-index:3;right:16px;top:18px;width:46px;height:46px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--paper);color:var(--ink);box-shadow:0 4px 0 var(--edge);border-radius:14px}
@@ -53,6 +54,8 @@ h2{font:400 clamp(28px,5vh,50px)/1.05 'Bagel Fat One','Grandstander',sans-serif;
 table{border-collapse:collapse;width:100%;min-width:min(420px,80vw)}
 td{padding:.42em 0 .3em;border-bottom:3px dotted #cdbf9f}td:last-child{text-align:right;font-weight:800;font-size:1.15em;padding-left:1.5em}td small{display:block;font-size:.8em;font-weight:500;color:#55604f}
 #need,#fail,#slow{position:absolute;top:76px;left:50%;transform:translateX(-50%);background:var(--paper);padding:.6em 1.1em .4em;border-radius:12px;width:max-content;max-width:92vw}
+@media(max-aspect-ratio:3/2){body:has(.hud:not([hidden])) #hint{bottom:max(22vh,130px);width:max-content}}
+@media(max-width:480px),(max-width:740px) and (max-aspect-ratio:1/1){#need,#fail,#slow{top:122px}body:has(.hud:not([hidden])) #hint{bottom:34vh}}
 @media(max-height:500px){#need,#fail,#slow{top:14px;max-width:calc(100vw - 150px)}}
 </style>
 <link rel="stylesheet" href="css/store.css">
