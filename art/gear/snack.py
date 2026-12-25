@@ -100,7 +100,7 @@ def flag(h, stick, cloth, bad, bone, dark, olive):
 def basket(bad, part):
     c = (lambda good, ill: ill if bad else good)
     if part != 'food':
-        w1, w2, rope = m('wicker', c('#c98a43', '#5b4a78'), 'wood'), m('wicker2', c('#9c6028', '#3a2d55'), 'wood'), m('rim', c('#7d4a20', '#2a1f40'), 'wood'); r, p, w = m('check', c('#e23b2e', '#6d28b0'), 'cloth'), m('check2', c('#f58d7c', '#9d62d8'), 'cloth'), m('check3', c('#fff6e4', '#d9f26a'), 'cloth'); G = [r, p, w]; chk = lambda i, j: 0 if i % 2 == 0 and j % 2 == 0 else 2 if i % 2 and j % 2 else 1
+        w1, w2, rope = m('wicker', c('#c98a43', '#5b4a78'), 'wood'), m('wicker2', c('#9c6028', '#3a2d55'), 'wood'), m('rim', c('#7d4a20', '#2a1f40'), 'wood'); r, p, w = m('check', c('#e23b2e', '#6d28b0'), 'cloth'), m('check2', c('#f58d7c', '#9d62d8'), 'cloth'), m('check3', c('#fff6e4', '#d9f26a'), 'cloth'); G = [r, p, w]; lining = m('lining', '#2c1446', 'cloth'); chk = lambda i, j: 0 if i % 2 == 0 and j % 2 == 0 else 2 if i % 2 and j % 2 else 1
         at = lambda v: (.235 + .062 * v, .15 + .045 * v, .02 + .27 * v)
         if LOW: nr, ns = 6, 20; rows = [ringpts(*at(j / nr), ns) for j in range(nr + 1)]; grid(rows, lambda i, j: (i + j) % 2, [w1, w2], True, 30)
         else:
@@ -112,7 +112,7 @@ def basket(bad, part):
             for i in range(ns): k = 2 * PI * i / ns; tube([(*sq(at(v)[0], at(v)[1], k), at(v)[2]) for v in (0, .5, 1)], .0085, w2, 8)
             grid([ringpts(at(v)[0] - .012, at(v)[1] - .012, at(v)[2], 64) for v in (0, 1)], lambda i, j: 0, [w2], True)
         # lining and floor, seen when it is empty
-        rows = [ringpts(at(v)[0] - .022, at(v)[1] - .022, max(.05, at(v)[2]), q(72, 20)) for v in ((1, .8, .6, .4, .2, .08) if not LOW else (1, .55, .08))]; o = grid(rows + [[(0, 0, .05)] * len(rows[0])], lambda i, j: chk(i // q(3, 1), j), G, True, 60); o.data.flip_normals()
+        rows = [ringpts(at(v)[0] - .022, at(v)[1] - .022, max(.05, at(v)[2]), q(72, 20)) for v in ((1, .8, .6, .4, .2, .08) if not LOW else (1, .55, .08))]; o = grid(rows + [[(0, 0, .05)] * len(rows[0])], lambda i, j: chk(i // q(3, 1), j) if not bad else 0, G if not bad else [lining], True, 60); o.data.flip_normals()
         for z, k, t in ((.297, 1.02, .017), (.02, 1.0, .015)): # rope rim and foot
             a, b, _ = at((z - .02) / .27)
             if LOW: tube(ringpts(a * k, b * k, z, 20), t * 1.2, rope, 4, True)
@@ -120,7 +120,7 @@ def basket(bad, part):
                 for f in (0, PI): tube([(x + (x / a) * .3 * t * C(i * .55 + f), y + (y / b) * .3 * t * C(i * .55 + f), z + .55 * t * S(i * .55 + f)) for i, (x, y, z) in enumerate(ringpts(a * k, b * k, z, 240))], t * .72, rope, 8, True)
         # lid, propped open: wicker behind, checks inside
         W, H, a = .285, .29, .42; base = Vector((0, .2, .305)); up = Vector((0, S(a), C(a))); f = lambda u, v: base + Vector(((u * 2 - 1) * W * (1 - .16 * max(0, v) ** 5), 0, 0)) + up * v * H + Vector((0, .02 * (1 - (u * 2 - 1) ** 2), 0))
-        lid = lambda nu, nv, sides: slab(f, nu, nv, .022, lambda i, j: chk(i // q(4, 1), j // q(4, 1)), lambda i, j: 3 + (i // q(2, 1) + j // q(2, 1)) % 2, G + [w1, w2], sides=sides); LOW and lid(6, 4, -1); lid(q(44, 11), q(28, 7), q(0, 1))
+        lid = lambda nu, nv, sides: slab(f, nu, nv, .022, lambda i, j: chk(i // q(4, 1), j // q(4, 1)) if not bad else 5, lambda i, j: 3 + (i // q(2, 1) + j // q(2, 1)) % 2, G + [w1, w2, lining], sides=sides); LOW and lid(6, 4, -1); lid(q(44, 11), q(28, 7), q(0, 1))
         E = [f(0, v) for v in np.linspace(0, 1, q(12, 3))] + [f(u, 1) for u in np.linspace(.04, .96, q(16, 4))] + [f(1, v) for v in np.linspace(1, 0, q(12, 3))]; tube(E, .017, rope, q(12, 5))
         for x in (-.16, .16): tube([(x, .165, .3), (x, .205, .335), (x, .235, .33)], .012, m('strap', c('#4a2a14', '#1c1430'), 'leather'), q(10, 4), spline=q(12, 2)); 
         # the cloth hangs out over the front, one corner down
@@ -247,10 +247,10 @@ def crab(bad, part):
         def pincer(size, gap, mt): # opens toward +z, grows from the origin
             k = size; orb(1, [mt], lambda u, v: 0, q(40, 7), q(24, 4), lambda P: P * np.array((.052, .036, .058)) * k + np.array((0, 0, .045 * k))); tube([(-.018 * k, 0, .07 * k), (-(.045 + gap) * k, 0, .115 * k), (-(.035 + gap) * k, 0, .165 * k), (-.004 * k - gap * .6 * k, 0, .2 * k)], [.034 * k, .032 * k, .022 * k, .003], [mt, wht if not bad else mt], q(16, 5), spline=q(18, 4)); tube([(.022 * k, 0, .07 * k), (.05 * k + gap * k, 0, .11 * k), (.046 * k + gap * k, 0, .145 * k), (.018 * k + gap * .5 * k, 0, .172 * k)], [.026 * k, .024 * k, .017 * k, .003], mt, q(16, 5), spline=q(18, 4))
             if bad: lathe_([(.03 * k, -.028 * k), (.042 * k, -.03 * k), (.045 * k, -.018 * k), (.036 * k, .01 * k)], mt, q(24, 8))
-        t = TRAY; sh, el, wr = Vector((X + .165, -.045, .215)), Vector((.235, -.06, .275)), Vector((.17, -.015, .355)); tube([sh, (sh + el) / 2, el], [.03, .032, .028], red, q(16, 6), spline=q(10, 2)); ball(.032, dk, el, seg=q(20, 7)); tube([el, wr], [.027, .031], red, q(16, 6)); lay(group(pincer, .85, .022, glove), wr, (.0, -.08, .25))
+        t = TRAY; sh, el, wr = Vector((X + .165, -.045, .215)), Vector((.235, -.06, .275)), Vector((.17, -.015, .355)); tube([sh, (sh + el) / 2, el], [.03, .032, .028], red, q(16, 6), spline=q(10, 2)); ball(.032, dk, el, seg=q(20, 7)); tube([el, wr], [.027, .031], red, q(16, 6)); lay(group(pincer, .85, .022, glove), wr - Vector((0, 0, .035 if LOW else 0)), (.0, -.08, .25)) # lower in the game mesh, where the thin tray would let the tips through
         # the tray
         lathe_(q([(0, 0), (.17, .0), (.195, .012), (.218, .018), (.222, .026), (.214, .029), (.19, .022), (.165, .01), (0, .009)], [(0, 0), (.18, .0), (.224, .026), (.17, .011), (0, .009)]), stl, q(96, 20), t); LOW or tube([(t.x + .2205 * C(a), t.y + .2205 * S(a), t.z + .0245 + .0015 * S(a * 40)) for a in np.linspace(0, 2 * PI, 320)[:-1]], .0055, stl, 8, True)
-        ruffle_ = m('doily', c('#fffaf0', '#17131f'), 'cloth'); lathe_(q([(0, 0), (.13, 0), (.148, .004), (.148, .007), (0, .004)], [(.148, 0), (.148, .007), (0, .005)]), ruffle_, q(64, 14), t + Vector((0, 0, .0095)))
+        ruffle_ = m('doily', c('#fffaf0', '#17131f'), 'cloth', game='#fffaf0'); lathe_(q([(0, 0), (.13, 0), (.148, .004), (.148, .007), (0, .004)], [(.148, 0), (.148, .007), (0, .005)]), ruffle_, q(64, 14), t + Vector((0, 0, .0095)))
         # other arm: a napkin over it, or a warning sign
         sh, el, wr = Vector((X - .165, -.045, .21)), Vector((-.33, -.1, .25)), Vector((-.325, -.19, .3)) if not bad else Vector((-.34, -.15, .33)); tube([sh, (sh + el) / 2 + Vector((0, 0, .01)), el], [.03, .032, .028], red, q(16, 6), spline=q(10, 2)); ball(.032, dk, el, seg=q(20, 7)); tube([el, wr], [.028, .03], red, q(16, 6)); lay(group(pincer, .95, .012, glove), wr, (.35, -.1, .5) if not bad else (0, 0, .3))
         if not bad:
