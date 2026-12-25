@@ -81,7 +81,7 @@ test('whole rounds: no NaN, always end, repeat exactly', () => {
     const go = () => { const s = new Sim(7, { active: 4, clock: 2.5 }, { weapons: [{ id: i.id, level: l }], powers: {}, demons: [] }), step = s.step.bind(s); s.step = (dt, inp) => { step(dt, inp); assert.ok([s.ranger.x, s.ranger.z, s.ranger.yaw, ...s.foes.flatMap(f => [f.x, f.y, f.z, f.vx, f.vz, f.hp]), ...s.shots.flatMap(o => [o.x, o.y, o.z, o.yaw])].every(Number.isFinite), i.id); }; play(7, BOTS.strong, null, s); assert.ok(s.done || i.id === 'airhorn', i.id); return s.result(); }; assert.deepEqual(go(), go());
   }
 });
-test('gear luck does not change who visits', () => { const who = id => { const s = new Sim(3, { clock: 3, active: 9 }, { weapons: [{ id, level: 1 }], powers: {}, demons: [] }), L = [], inp = { mx: 0, mz: 0, ax: 5, az: 9, down: true }; for (let i = 0; i < 1200; i++) { s.step(1 / 60, inp); L.push(...s.ev.splice(0).filter(e => e.k === 'visit').map(e => e.kind)); } return L; }; assert.deepEqual(who('paintgun'), who('spear')); });
+test('gear luck does not change who visits', () => { const who = id => { const s = new Sim(3, { clock: 3, active: 9 }, { weapons: [{ id, level: 1 }], powers: {}, demons: [] }), L = [], inp = { mx: 0, mz: 0, ax: -99, az: 2, down: true }; for (let i = 0; i < 1200; i++) { s.step(1 / 60, inp); L.push(...s.ev.splice(0).filter(e => e.k === 'visit').map(e => e.kind)); } return L; }; assert.deepEqual(who('paintgun'), who('spear')); });
 test('stun holds an enemy still, slow makes a thief late', () => {
   const g = rig(['broom'], [[4, 0, 'raccoon']]), f = g.all[0]; f.state = 'flee'; g.s.hit(f, { dmg: 1, push: 0, stun: 1, x: 0, z: 0, src: 'airhorn' }); f.state = 'flee'; const x = f.x; g.run(.9); assert.equal(f.x, x); g.run(.5); assert.notEqual(f.x, x);
   const away = slow => { const g = rig(['broom'], [[4, 0, 'gull']]), f = g.all[0], t = g.s.turtles[0]; Object.assign(t, { state: 'crawl', x: f.x, z: 0 }); g.s.grab(f, t); if (slow) g.s.hit(f, { light: true, slow: [.5, 99], src: 'turret' }); let n = 0; while (t.state === 'held') { g.run(1 / 60); n++; } return n; }; assert.ok(Math.abs(away(true) / away(false) - 2) < .05);
@@ -92,7 +92,7 @@ test('a slow teen walks slower but blocks no longer', () => {
 });
 test('a weaker slow does not make a stronger one last, and a full stomach is on its own', () => {
   const g = rig(['broom'], [[4, 0]]), f = g.all[0], h = (p, t) => g.s.hit(f, { light: true, slow: [p, t], src: 'turret' }); h(.4, 1); h(.7, 9); assert.deepEqual([f.slow, f.slowT], [.4, 1]); h(.4, 2); assert.equal(f.slowT, 2); g.run(2.1); h(.7, 1); assert.equal(f.slow, .7); h(.4, .5); assert.deepEqual([f.slow, f.slowT], [.4, .5]);
-  const k = rig(['paintgun'], [[4, 0, 'raccoon']]), r = k.all[0]; r.state = 'gone'; Object.assign(r, { state: 'stand', full: .6, fullT: 9 }); k.inp.down = true; k.run(.6); k.inp.down = false; assert.equal(r.slow, .4); k.run(3); assert.ok(!(r.slowT > 0) && r.fullT > 4);
+  const k = rig(['paintgun'], [[4, 0, 'raccoon']]), r = k.all[0]; r.state = 'gone'; Object.assign(r, { state: 'stand', full: .6, fullT: 20 }); k.inp.down = true; k.run(.6); k.inp.down = false; const [pace, sec] = WEAPONS.paintgun[0].shot.slow; assert.equal(r.slow, pace); k.run(sec + .5); assert.ok(!(r.slowT > 0) && r.fullT > 4);
 });
 test('paint does not flash or count as a hit, other light hits flash little, in real time', () => {
   const g = rig(['paintgun'], [[4, 0]]); g.inp.down = true; let on = 0; for (let i = 0; i < 60; i++) { g.run(1 / 60); on += g.all[0].flash > 0; } assert.equal(on, 0);

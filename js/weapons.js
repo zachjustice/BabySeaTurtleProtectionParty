@@ -19,7 +19,7 @@ export const WEAPONS = {
     { time: .64, from: .14, to: .38, sweep: .22, half: 2.4, reach: 4, dmg: 9, push: 13 },
   ], heavy: { charge: .7, time: .9, hit: .24, ahead: 2.2, radius: 2.7, dmg: 16, push: 16, wave: { r: 5.2, dmg: 5, push: 11 } } }],
   airhorn: [horn(3.2, 1.8, 6), horn(4.2, 2.6, 5.5), horn(5.5, 3.5, 5)],
-  paintgun: [{ wait: .12, auto: true, spread: .06, shot: { kind: 'paint', speed: 15, life: .6, r: .2, dmg: .1, light: true, slow: [.4, 2.5] } }],
+  paintgun: [{ wait: .12, auto: true, spread: .06, shot: { kind: 'paint', speed: 15, life: .6, r: .2, dmg: .1, light: true, slow: [.3, 4] } }],
   gun: [
     { wait: .36, shot: { kind: 'bullet', speed: 32, life: .45, r: .12, dmg: 2, push: 4 } },
     { wait: .1, auto: true, spread: .05, shot: { kind: 'bullet', flinch: 1, speed: 36, life: .45, r: .15, dmg: 1.5, push: 3 } },

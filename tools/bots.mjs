@@ -27,8 +27,9 @@ export function play(seed, B, cfg, s = new Sim(seed, cfg || {})) {
         const dx = focus.x - p.x, dz = focus.z - p.z, d = Math.hypot(dx, dz); inp.ax = focus.x + Math.sin(s.t * 3) * B.wobble; inp.az = focus.z + Math.cos(s.t * 2.3) * B.wobble;
         const i = best(s, focus, d, tried); if (press <= 0 && swap <= 0 && i >= 0 && i !== s.arms.i) { inp.slot = i; swap = .2 + B.react * .2; }
         const w = s.arms.now, soft = CONTROL.has(w.id); if (d > near(w)) { inp.mx = dx / d; inp.mz = dz / d; } cool -= dt;
-        if (press <= 0 && cool <= 0 && swap <= 0 && d < far(w) && i === s.arms.i && !(w.cool > 0)) { press = !soft && B.heavy > ((seed * 7 + Math.floor(s.t)) % 10) / 10 ? .5 : .08; inp.press = true; if (soft) tried.add(focus); }
+        if (press <= 0 && cool <= 0 && swap <= 0 && d < far(w) && i === s.arms.i && !(w.cool > 0)) { press = w.wait > 0 && w.wait < .2 ? .6 : !soft && B.heavy > ((seed * 7 + Math.floor(s.t)) % 10) / 10 ? .5 : .08; inp.press = true; if (soft) tried.add(focus); }
         if (press > 0) { press -= dt; inp.down = true; if (press <= 0) { inp.down = false; cool = B.cool; } } else inp.down = false;
+        if (s.powers.mecha) { inp.down = d < 9; press = 0; } // guns and rockets fire while held
         if (d > 4 && ready(s, 'dash')) inp.dash = true; else if (d > 2 && d < 6 && ready(s, 'slam')) inp.slam = true;
         // the big two hit everyone, so count everyone on the beach: three, or all a lower level allows if this one is out of reach. Never both together.
         const n = s.foes.filter(f => !f.safe && !f.dead).length; if (big <= 0 && (n > 2 || (n >= s.C.active && d > far(w)))) { const k = ['god', 'mecha'].find(k => ready(s, k)); if (k) { inp[k] = true; big = 8; } }
