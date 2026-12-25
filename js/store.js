@@ -35,7 +35,7 @@ export function createStore(flow, { mode, begin }) {
   function toStore() { if (leaving || now() !== 'end') return; leaving = true; finishPaper(); $('toStore').hidden = true; play('swish'); if (truck) truck.clip(false, openStore); else openStore(); }
 
   // ---- the store opens ----
-  function openStore() { leaving = false; calmUntil = performance.now() + 350; const back = now() === 'title'; mode('store'); shut(true); spot = 'weapons'; if (truck) { truck.unclip(); if (back || truck.cat !== spot || truck.flipping) truck.put(spot); } sound.start(); draw(true); if (truck && back) truck.snap(); truck?.wake(); frame(0); pop(); layout(); $('said').classList.remove('on'); if (!flow.saved) say("This browser won't keep your progress."); focus(goods.shovel); }
+  function openStore() { leaving = false; calmUntil = performance.now() + 350; const back = now() === 'title'; mode('store'); shut(true); spot = 'weapons'; if (truck) { truck.unclip(); if (back || truck.cat !== spot || truck.flipping) truck.put(spot); } sound.start(); draw(true); if (truck && back) truck.snap(); truck?.wake(); frame(0); pop(); layout(); $('said').classList.remove('on'); if (!flow.saved) say("This browser won't keep your progress."); focus(activeSign()); }
 
   // ---- the board: a button lies over every picture, its tag hangs below ----
   const goods = {}; let dragged = false;
@@ -88,7 +88,7 @@ export function createStore(flow, { mode, begin }) {
       else if (i.state === 'complete') h += '<button class="plain" data-k="later">Back to the board</button>';
       else h += `<div class="act"><button class="big" data-k="buy" aria-disabled="${i.state === 'short' || i.state === 'option' && !kind}">${i.state === 'short' ? `Costs ${money(i.price)}` : i.state === 'option' && !kind ? `Pick a kind, ${money(i.price)}` : `${i.level && !i.options ? `Buy level ${i.level + 1}` : 'Buy'} for ${money(i.price)}`}</button>${i.state === 'short' ? `<p>${money(i.short)} short</p>` : ''}</div>`;
     }
-    const had = card.contains(document.activeElement) && (document.activeElement.dataset.k || document.activeElement.dataset.go); card.innerHTML = `<div class="p">${h}</div>${sold ? '<div class="sold" aria-hidden="true">Sold</div>' : ''}`; if (had) focus(card.querySelector(`[data-k="${had}"]`) || card.querySelector('.x'));
+    const had = card.contains(document.activeElement) && (document.activeElement.dataset.k || document.activeElement.dataset.go); card.innerHTML = `${dead ? img(kind ? 'demon-' + kind : pictureOf(open)) : ''}<div class="p">${h}</div>${sold ? '<div class="sold" aria-hidden="true">Sold</div>' : ''}`; if (had) focus(card.querySelector(`[data-k="${had}"]`) || card.querySelector('.x'));
     const on = (s, f) => card.querySelectorAll(s).forEach(b => { b.onclick = () => f(b); }); on('.x,[data-k=later]', () => shutKey()); on('[data-go]', b => jump(b.dataset.go)); on('[data-hang]', b => hang(open, +b.dataset.hang)); on('[data-k=buy]', purchase);
     on('[data-kind]', b => { kind = b.dataset.kind; look(); truck?.show(id => { const i = flow.item(id); return { lock: i.state === 'locked' ? 1 : 0, mine: i.level ? 1 : 0 }; }, id => id === 'demon' ? 'demon-' + kind : pictureOf(id), id => flow.item(id).level > 0, flow.player.slots); drawCard(); });
   }
@@ -142,7 +142,7 @@ export function createStore(flow, { mode, begin }) {
 
   // ---- turning the board ----
   let then = null; const snapshot = document.createElement('canvas'); snapshot.id = 'was'; snapshot.setAttribute('aria-hidden', 'true');
-  const pop = () => { goodsBox.classList.remove('turn', 'pop'); void goodsBox.offsetWidth; goodsBox.classList.add('pop'); };
+  const pop = () => { goodsBox.classList.remove('turn', 'landed'); void goodsBox.offsetWidth; goodsBox.classList.add('landed'); };
   const land = { go: () => play('swish'), hit: () => play('board'), done: () => { drawGoods(); pop(); layout(); const f = then; then = null; f?.(); } };
   function flipTo(c, after = null) {
     if (c === spot) { then = after; if (!truck?.flipping) { if (open) shut(); then = null; after?.(); } return; } const dir = ORDER.indexOf(c) > ORDER.indexOf(spot) ? 1 : -1; if (open || kit !== null) shut(); then = after; spot = c; hover = null; for (const b of $('signs').children) b.setAttribute('aria-pressed', b.dataset.spot === c);
@@ -150,7 +150,7 @@ export function createStore(flow, { mode, begin }) {
     if (truck) { const g = view.gl.domElement; truck.redraw(); truck.frame(0); snapshot.width = g.width; snapshot.height = g.height; snapshot.getContext('2d').drawImage(g, 0, 0); shop.prepend(snapshot); snapshot.style.animation = 'none'; void snapshot.offsetWidth; snapshot.style.animation = ''; truck.put(c); look(); truck.snap(); frame(0); } else look();
     play('board'); land.done();
   }
-  const nudge = d => { const i = ORDER.indexOf(spot) + d; if (ORDER[i] && !open && kit === null) flipTo(ORDER[i]); };
+  const activeSign = () => $('signs').querySelector('[aria-pressed=true]'), nudge = d => { const i = ORDER.indexOf(spot) + d; if (!ORDER[i] || open || kit !== null) return; flipTo(ORDER[i]); if ($('signs').contains(document.activeElement)) focus(activeSign()); };
 
   // ---- layout: buttons follow the picture ----
   const put = (b, r, squash = 1) => { b.style.width = r.w.toFixed(1) + 'px'; b.style.height = r.h.toFixed(1) + 'px'; b.style.transform = `translate(${r.x.toFixed(1)}px,${r.y.toFixed(1)}px)${squash < 1 ? ` scaleY(${squash.toFixed(3)})` : ''}`; };

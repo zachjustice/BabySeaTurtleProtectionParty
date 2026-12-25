@@ -54,7 +54,7 @@ const results = await Promise.allSettled([
     await page.waitForTimeout(1300); await page.keyboard.press('Space'); await run(1.5); assert.equal(await mode(), 'store'); await page.waitForTimeout(400); assert.equal(await text('#next'), 'Try level 1 again'); await page.click('#next'); assert.equal(await mode(), 'play');
     // passed level
     await win(); assert.equal(await text('#verdict'), 'Passed'); assert.equal(await page.locator('#final i').count(), 12); await page.waitForTimeout(3000); await fits('passed'); const paid = await P(); assert.equal(paid.level, 2); assert.equal(paid.money - first.money, +(await text('#tot')).slice(1));
-    await toStore(); assert.equal(await text('#next'), 'Start level 2'); await fits('weapons-early');
+    await toStore(); await focusOn('[data-k=sign-weapons]'); await shot('opened-by-key'); assert.equal(await text('#next'), 'Start level 2'); await fits('weapons-early');
     // nearly everything, long names, big money
     const all = await page.evaluate(async () => { const c = await import('/js/catalog.js'); return Object.fromEntries(c.ITEMS.map(i => [i.id, c.maxLevel(i.id)])); });
     await set({ money: 987654, level: 12, owned: { ...all, mecha: 0, god: 0, jets: 0, demon: 2, faster: 2 }, picks: { demon: ['melee', 'ranged'] }, slots: ['buster', 'spear', 'rocket'] }); await redraw(); await flip('sorcery'); await fits('sorcery-late'); await flip('weapons'); await fits('weapons-late'); await K('hook0').click(); await fits('hook-list-late'); await page.keyboard.press('Escape');
@@ -71,7 +71,7 @@ const results = await Promise.allSettled([
     // less motion: the board changes without turning
     await page.emulateMedia({ reducedMotion: 'reduce' }); await K('sign-turtles').click(); assert.equal(await K('item-bite').isVisible(), true); await page.emulateMedia({ reducedMotion: 'no-preference' });
     // no 3D: the same boards still sell
-    await page.evaluate(() => game.store.flat()); await K('sign-beach').click(); await fits('flat', [[1280, 720]]); await save2(); async function save2() { await set({ money: 5000, owned: { broom: 1 }, picks: {}, slots: ['broom', null, null] }); await redraw(); await K('sign-beach').click(); await K('item-snack').click(); await K('buy').click(); assert.equal((await P()).owned.snack, 1); }
+    await page.evaluate(() => game.store.flat()); await K('sign-beach').click(); await fits('flat', [[1280, 720]]); await save2(); async function save2() { await set({ money: 5000, owned: { broom: 1 }, picks: {}, slots: ['broom', null, null] }); await redraw(); await K('sign-beach').click(); await K('item-snack').click(); assert.ok(await page.locator('#card > img').evaluate(async e => { await e.decode(); return e.naturalWidth > 0; })); await page.waitForTimeout(400); await shot('flat-card'); await K('buy').click(); assert.equal((await P()).owned.snack, 1); }
     await page.evaluate(() => { game.store.results({ pass: 6 }); }); await page.waitForTimeout(600); await shot('flat-result');
   }),
   // buying, hooks, the question
@@ -102,6 +102,13 @@ const results = await Promise.allSettled([
     await fresh(4000);
     // the board turns, both ways, also when another sign is clicked half-way
     await K('sign-legs').click(); await run(.4); await shot('flip-half'); assert.equal(await page.evaluate(() => game.store.truck.flipping), true); await K('sign-beach').click(); await run(2); assert.equal(await page.evaluate(() => game.store.truck.flipping), false); assert.equal(await K('item-gopro').isVisible(), true); assert.equal(await K('item-run').isVisible(), false); await fits('beach');
+    // the tags pop in after a flip, but the box around them stays put (stepped by hand: drawing is slow here)
+    const still = await page.evaluate(() => {
+      const g = document.querySelector('#goods'), box = () => { const r = g.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }, before = box(), seen = [];
+      document.querySelector('[data-k=sign-legs]').click(); for (let i = 0; i < 90 && game.store.truck.flipping; i++) game.store.frame(1 / 30);
+      const moves = g.getAnimations({ subtree: true }); for (const t of [0, 90, 180, 270, 360, 440]) { for (const m of moves) { m.pause(); m.currentTime = t; } seen.push(box()); } for (const m of moves) m.finish();
+      return { before, seen, flipping: game.store.truck.flipping, name: getComputedStyle(g).animationName, tag: getComputedStyle(g.querySelector('.item:not([hidden]) .tag')).animationName };
+    }); assert.equal(still.flipping, false); for (const b of still.seen) assert.deepEqual(b, still.before); assert.notEqual(still.name, 'pop'); assert.equal(still.tag, 'pop-in'); await flip('beach');
     await page.keyboard.press('ArrowLeft'); await run(1.2); assert.equal(await K('item-bite').isVisible(), true); await fits('turtles'); await flip('sorcery'); await fits('sorcery'); await flip('legs'); await fits('legs');
     // auto items never ask. A held Enter buys once.
     await K('item-run').focus(); await page.keyboard.press('Enter'); await focusOn('[data-k=buy]'); await page.keyboard.down('Enter'); for (let i = 0; i < 3; i++) { await page.waitForTimeout(250); await page.keyboard.down('Enter'); } await page.keyboard.up('Enter'); assert.equal((await P()).owned.run, 1); assert.equal(await page.locator('[data-hang]').count(), 0); await page.keyboard.press('Escape');
