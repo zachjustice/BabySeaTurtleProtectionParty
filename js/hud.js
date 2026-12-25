@@ -13,6 +13,7 @@ body[data-mode=play] .hud:not([hidden]),body[data-mode=paused] .hud:not([hidden]
 #arms.off .slot,.hud .slot.off{opacity:.38}#arms.off .slot.now{background:var(--paper);color:var(--ink);box-shadow:0 5px 0 var(--edge);transform:none}
 .hud .slot.ready{animation:ready .4s}@keyframes ready{40%{transform:scale(1.13)}}
 #arms p{position:absolute;left:0;bottom:calc(100% + var(--s)*.3);white-space:nowrap;background:var(--paper);box-shadow:0 4px 0 var(--edge);border-radius:12px;padding:.42em .85em .22em;font-size:clamp(16px,2.2vh,24px);opacity:0;transition:opacity .18s}#arms p.up{opacity:1}
+@media(max-width:480px),(max-width:740px) and (max-aspect-ratio:1/1){body:has(#powers:not([hidden])) #arms{bottom:calc(max(16px,2.4vh) + var(--s)*1.4)}} /* two rows, or the bars overlap */
 @media(prefers-reduced-motion:reduce){.hud .slot,.hud .slot .pic,#arms p{transition:none}.hud .slot.ready{animation:none}}`;
 const line = d => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`, full = d => `<path d="${d}" fill="currentColor"/>`;
 const ICON = { // 24 x 24
