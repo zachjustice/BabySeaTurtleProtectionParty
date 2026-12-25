@@ -29,7 +29,7 @@ body.waiting:is([data-mode=store],[data-mode=end]) #view{visibility:hidden}body.
 @keyframes ink{from{opacity:0;transform:rotate(-5deg) scale(1.8)}}
 #score{font-size:1.16rem;font-weight:500}#score b{font-weight:800}#score span{font-weight:800;color:#a33b28}
 #paper #final{display:grid;grid-template-columns:repeat(6,1fr);gap:.4rem .7rem;padding:0 .4rem;list-style:none}#final li{position:relative;height:3.5rem;display:grid;place-items:center}#paper #final svg{width:3.3rem;height:3.3rem;overflow:visible;display:block}
-#final i{position:absolute;inset:0;display:grid;place-items:center;background:#fffaf0;transform:rotate(var(--t));animation:stamp .26s var(--d) both}@keyframes stamp{from{opacity:0;transform:rotate(calc(var(--t) + 14deg)) scale(1.9)}}
+#final i{position:absolute;inset:0;display:grid;place-items:center;transform:rotate(var(--t));animation:stamp .26s var(--d) both}@keyframes stamp{from{opacity:0;transform:rotate(calc(var(--t) + 14deg)) scale(1.9)}}
 #facts{display:grid;grid-template-columns:repeat(3,1fr);background:#f3e8cf;border-radius:.6rem;padding:.5rem 0 .36rem;text-align:center}#facts div+div{border-left:.13rem dotted #c9b88f}#facts dt{font-weight:500;font-size:.95rem;color:#55604f}#facts dd{margin:0;font-weight:800;font-size:1.32rem;line-height:1.1}
 #paper table{min-width:0}#paper td{padding:.3rem 0 .2rem;border-bottom:.13rem dotted #cdbf9f;line-height:1.12;font-size:1.06rem}#paper td:last-child{font-size:1.24rem}#paper td small{font-size:.9rem;color:#55604f}
 #paper .sum td{border:0;padding-top:.45rem;font-weight:800;font-size:1.2rem}#paper .sum td:last-child{font:400 1.75rem/1 'Bagel Fat One','Grandstander',sans-serif;color:var(--coral)}

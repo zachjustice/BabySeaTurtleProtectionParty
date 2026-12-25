@@ -67,25 +67,23 @@ export const picture = id => pics[id] ??= (async () => {
   const T = new THREE.Texture(src); T.premultiplyAlpha = true; T.generateMipmaps = true; T.minFilter = THREE.LinearMipmapLinearFilter; T.anisotropy = 4; T.needsUpdate = true; return { T, box: [a / n, t / n, b / n, u / n], top: (top[top.length >> 1] + .5) / n };
 })();
 const CUT_V = 'varying vec2 u, q; void main() { u = uv; q = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';
-// tone: the turtle god and the mecha are photo-like, so they get fewer, warmer shades here
-const CUT_F = `uniform sampler2D map; uniform float lock, mine, glow, fade, shadow, bright, tone; varying vec2 u, q;
+const CUT_F = `uniform sampler2D map; uniform float lock, mine, glow, fade, shadow, bright; varying vec2 u, q;
 float ring(float r) { float m = 0.; for (int i = 0; i < 12; i++) { float a = float(i) * .5236; m = max(m, texture2D(map, u + vec2(cos(a), sin(a)) * r, 0.).a); } return m; }
 void main() { if (shadow > .5) { float a = 0.; for (int i = 0; i < 8; i++) { float t = float(i) * .7854; a += texture2D(map, u + vec2(cos(t), sin(t)) * .014, 2.).a; } gl_FragColor = vec4(vec3(.02, .07, .09), 1.) * a * .125 * .36 * fade; return; }
-vec4 c = texture2D(map, u, tone * 1.6); float a0 = c.a, l = dot(c.rgb, vec3(.3, .59, .11)) / max(c.a, .01);
-if (tone > .5) { float v = smoothstep(.12, .78, l) * 4., f = floor(v), s = (f + smoothstep(.3, .7, v - f)) / 4.; vec3 k = c.rgb / max(c.a, .01); k = mix(vec3(l), k, 1.9) / max(l, .05); c.rgb = clamp(mix(vec3(.13, .17, .21), vec3(.98, .9, .72), s) * mix(vec3(1.), k, .8), 0., 1.) * c.a; }
+vec4 c = texture2D(map, u); float a0 = c.a, l = dot(c.rgb, vec3(.3, .59, .11)) / max(c.a, .01);
 vec3 tarp = mix(vec3(.11, .17, .19), vec3(.29, .36, .37), l) * c.a; float rope = max(smoothstep(.026, .014, abs(q.x + q.y * .9)), smoothstep(.026, .014, abs(q.x - q.y * .9))), twist = .84 + .16 * sin((q.x - q.y) * 190.);
 c.rgb = mix(c.rgb, mix(tarp, vec3(.91, .79, .56) * twist * c.a, rope), lock);
 if (mine > .01) c += vec4(1., .97, .88, 1.) * max(ring(.018), ring(.009)) * mine * (1. - a0); if (glow > .01) c += vec4(1., .95, .78, 1.) * ring(.022) * glow * (1. - min(1., c.a));
 gl_FragColor = vec4(min(c.rgb * bright, vec3(c.a)), c.a) * fade; }`;
 function cutout(shadow = false) {
-  const m = new THREE.ShaderMaterial({ uniforms: { map: { value: null }, lock: { value: 0 }, mine: { value: 0 }, glow: { value: 0 }, fade: { value: 1 }, bright: { value: 1 }, tone: { value: 0 }, shadow: { value: shadow ? 1 : 0 } }, vertexShader: CUT_V, fragmentShader: CUT_F, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
+  const m = new THREE.ShaderMaterial({ uniforms: { map: { value: null }, lock: { value: 0 }, mine: { value: 0 }, glow: { value: 0 }, fade: { value: 1 }, bright: { value: 1 }, shadow: { value: shadow ? 1 : 0 } }, vertexShader: CUT_V, fragmentShader: CUT_F, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
   const o = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); o.u = m.uniforms; o.size = [1, 1]; o.visible = false;
   // the biggest size that fits w by h
   o.show = async (id, w, h) => {
     if (o.pic === id) return; o.pic = id; if (!id) { o.visible = false; return; } const p = await picture(id).catch(() => null); if (o.pic !== id) return; if (!p) { o.visible = false; return; }
     const [a, b, c, d] = p.box, k = Math.min(w / (c - a), h / (d - b)), pad = .035, uv = o.geometry.attributes.uv, U0 = a - pad, U1 = c + pad, V0 = b - pad, V1 = d + pad; uv.setXY(0, U0, V0); uv.setXY(1, U1, V0); uv.setXY(2, U0, V1); uv.setXY(3, U1, V1); uv.needsUpdate = true;
     const W = (U1 - U0) * k, H = (V1 - V0) * k, P = o.geometry.attributes.position; P.setXYZ(0, -W / 2, H / 2, 0); P.setXYZ(1, W / 2, H / 2, 0); P.setXYZ(2, -W / 2, -H / 2, 0); P.setXYZ(3, W / 2, -H / 2, 0); P.needsUpdate = true; o.geometry.computeBoundingSphere();
-    m.uniforms.map.value = p.T; m.uniforms.tone.value = id === 'god' || id === 'mecha' ? 1 : 0; o.size = [(c - a) * k, (d - b) * k]; o.top = [(p.top - (a + c) / 2) * k, o.size[1] / 2]; o.visible = true;
+    m.uniforms.map.value = p.T; o.size = [(c - a) * k, (d - b) * k]; o.top = [(p.top - (a + c) / 2) * k, o.size[1] / 2]; o.visible = true;
   }; return o;
 }
 
