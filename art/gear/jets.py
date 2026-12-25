@@ -76,7 +76,7 @@ def shellgrip(a, r0, r1, k=.9): return [Vector(skin(S(a + k * (r - r0) * 4) * r 
 def squid_base(n):
     m = squid_pal(); sk, pl, sp = m['skin'], m['pale'], m['spot']; A = []
     for s in (-1, 1): # arms that hold on: down over the shell with the tips curled under the rim
-        for x1, y1, x2, y2 in ((.12, .0, .19, -.02), (.13, .09, .2, .09), (.115, .17, .17, .2)):
+        for x1, y1, x2, y2 in ((.12, .0, .19, -.02), (.13, .09, .2, .09), (.11, .165, .155, .19)):
             a, b, c = Vector((s * .05, .15 + (y1 - .09) * .3, .31)), skin(s * x1, y1, .018)[0], skin(s * x2, y2, .014)[0]; q = c + Vector((s * .022, .004, -.03)); A.append(([a, a.lerp(b, .55) + Vector((0, 0, .035)), b, c, q, q + Vector((-s * .012, .012, -.018))], [.027, .024, .021, .016, .012, .006]))
     def f(P): return kit.union([kit.limb(P, *a, 16)[0] for a in A], .012)
     def pick(P): u = kit.cells(P, 40, 2)[0]; return np.where((u < .28) & (P[:, 2] > .2), 1, 0)

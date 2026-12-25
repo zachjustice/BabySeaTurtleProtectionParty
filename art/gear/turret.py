@@ -73,13 +73,13 @@ def unit(fns, M, face, aim=0.):
         turtle(face); fns[0]()
         with at(T(0, PX, 0, rz=aim) @ T(0, -PX, 0)): fns[1]()
 def pictures(id, levels, faces=('open', 'happy', 'open'), aim=(.4, .4, .4), views=('hero', 'turn'), draft=False, hero=None):
-    """levels: [(base, gun), ...]. hero: a staircase of turtles, first level at the top left. turn: the levels above each other, from three sides."""
-    q, S_ = (.5, 16) if draft else (1, 56); from gear import _fit; n = len(levels); kit.LOCK = '/work/render.lock'; O = {'yaw': .62, 'pitch': .42, 'dx': .52, 'dz': .55, **(hero or {})}
+    """levels: [(base, gun), ...]. hero: levels 1 and 2 on top, level 3 larger below. turn: the levels above each other, from three sides."""
+    q, S_ = (.5, 16) if draft else (1, 56); from gear import _fit; n = len(levels); kit.LOCK = '/work/render.lock'; O = {'yaw': .62, 'pitch': .42, 'spots': ((-.355, .46, 1), (.355, .46, 1), (.0, -.42, 1.36)), **(hero or {})}
     for v in views:
         for nm, rz, up in ((('hero', O['yaw'], O['pitch']),) if v == 'hero' else (('front', 0, .22), ('side', PI / 2, .22), ('back', PI, .3))):
             kit.reset(); view = T(rx=up)
-            for i, l in enumerate(levels): c = i - (n - 1) / 2; unit(l, T(c * O['dx'], 0, -c * O['dz']) @ view @ T(rz=rz) if v == 'hero' else T(0, 0, -c * .74) @ view @ T(rz=rz), faces[i], aim[i] if v == 'hero' else 0)
-            studio(.5, 60); w, h = (1000, 1100) if v == 'hero' else (260, 420); _fit((0, -1, 0), w, h, fov=9, pad=.96); kit.render(f'{OUT}/{id}_{nm}.png', int(w * q), int(h * q), S_, True)
+            for i, l in enumerate(levels): c = i - (n - 1) / 2; unit(l, T(O['spots'][i][0], 0, O['spots'][i][1], k=O['spots'][i][2]) @ view @ T(rz=rz) if v == 'hero' else T(0, 0, -c * .74) @ view @ T(rz=rz), faces[i], aim[i] if v == 'hero' else 0)
+            studio(.5, 60); w, h = (800, 1000) if v == 'hero' else (260, 420); _fit((0, -1, 0), w, h, fov=9, pad=.96); kit.render(f'{OUT}/{id}_{nm}.png', int(w * q), int(h * q), S_, True)
 def meshes(id, levels, budget=(700, 1750), piv=None):
     for i, l in enumerate(levels):
         for f, nm, b in zip(l, ('base', 'gun'), budget):
