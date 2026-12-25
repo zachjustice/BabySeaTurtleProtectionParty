@@ -1,6 +1,7 @@
 """Air horns. a: marine horn with a huge trumpet, b: conch war horn, c: siren stack in the mecha's colours.
 Also the shared parts for the big guns (paintgun.py and rocket.py import them): barrels lie along z, the top of a gun is toward -x."""
 from gear import *
+from gear import _parts
 PI, S, C = math.pi, math.sin, math.cos
 SIDE_ON = {'hero': (-.42, -1, .38), 'roll': 48}  # hero view for guns: muzzle up to the right, top side up
 FLIP = {'hero': (-.42, 1, .38), 'roll': -48}
@@ -91,17 +92,20 @@ def conch():
         if s < .1 or s > .97: continue
         r = env(s) * 1.06; b = Vector((r * C(th), r * S(th), .27 + .43 * s)); d = Vector((C(th), S(th), -.3)).normalized(); rod(b - d * r * .15, b + d * r * .3, r * .26, r * .06, coral, 0, 12)
     # flared lip, longer on top, scalloped at the edge
-    seg = fine(60, 40)
+    seg = fine(60, 40)  # four points to a scallop: the light mesh keeps every one of them, see the end
     def flare(prof, mt, sign=1):
         bm = bmesh.new(); L = []
         for rr, z in prof: k = max(0, (z - .74) / .3); L.append([bm.verts.new((rr * (1 + .05 * k * C(10 * a)) * C(a) * (1 + .15 * k) - .16 * k, rr * (1 + .05 * k * C(10 * a)) * S(a), z - .1 * k * C(a) + .02 * k * C(10 * a))) for a in (2 * PI * i / seg for i in range(seg))])
         for A, B in zip(L, L[1:]): [bm.faces.new((A[i], A[(i + 1) % seg], B[(i + 1) % seg], B[i])) for i in range(seg)]
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return face(kit._obj(bm, 'flare', mt, smooth_angle=60), sign)
-    out = [(.215, .63), (.205, .69), (.2, .75), (.215, .82), (.245, .88), (.29, .94), (.345, .985), (.385, 1.01)]
-    flare(out[:4], sienna); flare(out[3:5], cream); flare(out[4:6], sienna); flare(out[5:7], cream); flare(out[6:], sienna); inn = [(a - .016, z + .003) for a, z in out[1:]][::-1]; flare([(.385, 1.01), (.395, 1.022), (.375, 1.028)] + inn, pink, -1); lathe([(0, .75), (.186, .75)], mat=mat('deep', '#7a1c38', 'plastic'), seg=30)
+    out = [(.215, .63), (.205, .69), (.2, .75), (.215, .82), (.245, .88), (.29, .94), (.345, .985), (.385, 1.01)]; light = _parts() if LOW[0] else []
+    flare(out[:4], sienna); flare(out[3:5], cream); flare(out[4:6], sienna); flare(out[5:7], cream); flare(out[6:], sienna); inn = [(a - .016, z + .003) for a, z in fine(out[1:], out[1::2])][::-1]; flare([(.385, 1.01), (.395, 1.022), (.375, 1.028)] + inn, pink, -1); lathe([(0, .75), (.186, .75)], mat=mat('deep', '#7a1c38', 'plastic'), seg=30)
     # tied cords with shells and a feather-shaped sea glass
     for z in (.295, .32): lathe([(.036, -.014), (.052, 0), (.036, .014)], (0, 0, z), mat=rope, seg=20)
     for a, l, mt in ((.15, .2, gold), (-.25, .27, coral)): e = (.05 + l * .9, a * .6 - .03, .25 - l * .5); cable([(.03, a * .1, .305), (.09, a * .4, .3), (.05 + l * .6, a * .6, .24), e], .008, rope, 12); place(ball(.032, mt, seg=14), e, (0, 0, 0), (1.3, .8, 1))
+    # in the light mesh the triangles go to the lip; everything else is thinned out here
+    if LOW[0]:
+        for o in light: n = sum(len(p.vertices) - 2 for p in o.data.polygons) if o.type == 'MESH' else 0; d = o.modifiers.new('d', 'DECIMATE') if n > 60 else None; d and setattr(d, 'ratio', max(.05, min(1, 24 / n if n < 2000 else 950 / n)))
 
 def siren():
     m = mecha(); ol, tan, dk, gun, hz, cy, rub, rust = (m[k] for k in ('ol', 'tan', 'dk', 'gun', 'hz', 'cy', 'rub', 'rust')); amb = mat('beacon', '#ff8a10', 'glow', strength=2.2, game='#ff9d1c'); hole = mat('hole', '#0e1214', 'rubber')
@@ -126,4 +130,4 @@ def siren():
     both(lambda s: cable([(-.2, s * .05, -.1), (-.32, s * .1, -.06), (-.42, s * .1, .08), (-.42, s * .06, .2)], .013, rub, 16)); cable([(-.24, .02, -.13), (-.42, .03, -.12), (-.7, .03, .02), (-.79, .02, .15)], .011, hz, 18)
     both(lambda s: bolts([(-.68, s * .056, .22), (-.42, s * .056, .15), (-.42, s * .056, .26), (-.12, s * .056, .05), (-.12, s * .056, .29)], (0, s, 0), .011, gun))
 
-if __name__ == '__main__': go({'airhorn_a': (marine, SIDE_ON), 'airhorn_b': (conch, {'hero': (-.42, -1, .75), 'roll': 48}), 'airhorn_c': (siren, SIDE_ON)})
+if __name__ == '__main__': go({'airhorn_a': (marine, SIDE_ON), 'airhorn_b': (conch, {'hero': (-.42, -1, .75), 'roll': 48, 'budget': 2950}), 'airhorn_c': (siren, SIDE_ON)})

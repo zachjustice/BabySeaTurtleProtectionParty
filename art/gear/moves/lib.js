@@ -11,3 +11,5 @@ export function chop(t0, t1, { ang, a0 = [-.05, 1.42, .1], a1 = [0, .95, .38], n
 }
 export const READY = { a: [.18, .96, .26], d: [-.42, .8, .22], e: [-.6, 0, .8] };
 export const STEP = { footL: [.16, 0, .3], footR: [-.18, 0, -.26], toeL: .1, toeR: -.6, pitchR: .35 }; // left foot forward
+// The round B of Bagel Fat One reads as an 8, so every B gets a straight, square-cornered back. f: draws a rectangle (x.strokeRect or x.fillRect); call it next to strokeText and fillText.
+export function backs(x, s, left, y, f) { [...s].forEach((c, i) => { if (c !== 'B') return; const m = x.measureText('B'), l = left + x.measureText(s.slice(0, i + 1)).width - m.width - m.actualBoundingBoxLeft, h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent; f.call(x, l, y - m.actualBoundingBoxAscent, h * .3, h); }); }
