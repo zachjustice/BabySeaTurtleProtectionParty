@@ -24,7 +24,15 @@ test('with full slots the player picks which one comes out', () => {
 test('moving an equipped weapon takes nothing out', () => { const { f } = open(full()), r = f.equip('ball', 0); assert.equal(r.out, null); assert.equal(r.moved, 'broom'); assert.deepEqual(f.player.slots, ['ball', 'shovel', 'broom']); assert.equal(f.equip('ball', 0).out, null); assert.equal(f.equip('rocket', 0).ok, false); });
 test('another level and automatic items ask nothing', () => {
   const { f } = open({ money: 5000 }); f.buy('shovel'); f.skip(); assert.equal(f.question, null); f.buy('shovel'); assert.equal(f.player.owned.shovel, 2); assert.equal(f.question, null); f.buy('run'); assert.equal(f.question, null);
-  f.buy('ball'); f.buy('run'); assert.equal(f.question.id, 'ball'); f.undo(); assert.equal(f.question.id, 'ball');
+  f.buy('ball'); assert.equal(f.buy('mecha').ok, false); assert.equal(f.question.id, 'ball');
+});
+test('leaving the question hangs the weapon on the free hook, or keeps the three when all are full', () => {
+  const { f, same } = open({ money: 5000 }); f.buy('shovel'); assert.deepEqual(f.leave(), { id: 'shovel', slot: 1 }); assert.equal(f.question, null); assert.deepEqual(f.player.slots, ['broom', 'shovel', null]); same(); assert.equal(f.leave(), null);
+  assert.equal(f.undo(), true); assert.deepEqual(f.player.slots, ['broom', null, null]); assert.equal(f.player.money, 5000); same();
+  f.buy('shovel'); f.skip(); assert.deepEqual(f.start().slots, ['broom', null, null]); // "Not now"
+  f.buy('ball'); f.buy('run'); assert.deepEqual(f.player.slots, ['broom', 'ball', null]); f.undo(); assert.deepEqual(f.player.slots, ['broom', 'ball', null]); // another purchase
+  f.buy('airhorn'); assert.deepEqual(f.start().slots, ['broom', 'ball', 'airhorn']); same();
+  f.buy('paintgun'); assert.equal(f.leave(), null); assert.equal(f.question, null); f.buy('spear'); assert.deepEqual(f.start().slots, ['broom', 'ball', 'airhorn']); same();
 });
 test('undo takes back one purchase with its money, level, pick and slot', () => {
   const { f, same } = open({ ...full(), money: 2000 }), start = f.player; f.buy('fireball'); f.equip('fireball', 0); assert.deepEqual(f.lastBuy, { id: 'fireball', name: 'Fireball', price: 250 }); assert.equal(f.undo(), true); assert.deepEqual(f.player, start); assert.equal(f.lastBuy, null); assert.equal(f.undo(), false); same();

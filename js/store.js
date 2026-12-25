@@ -49,7 +49,7 @@ export function createStore(flow, { mode, begin }) {
     for (const id in goods) {
       const i = flow.item(id), b = goods[id], locked = i.state === 'locked', done = i.state === 'complete', poor = i.state === 'short', big = HOME[id] !== 'weapons', text = i.nextText || i.text;
       const dots = i.max > 1 ? `<span class="dots">${Array.from({ length: i.max }, (_, k) => `<i${k < i.level ? ' class="on"' : ''}></i>`).join('')}</span>` : '';
-      const line = done ? `<span class="ln yours">${TICK}${where(i)}</span>` : `<span class="ln">${locked ? LOCK : ''}<span class="cost">${money(i.price)}</span>${dots}</span>`, why = locked ? `Needs ${list(i.needs.map(n => n.name))}.` : poor ? `${money(i.short)} short.` : i.level ? `${where(i)}.` : '';
+      const line = done ? `<span class="ln yours">${TICK}${where(i)}</span>` : `<span class="ln">${locked ? LOCK : ''}${i.level ? `<span class="lvl">Level ${i.level + 1}</span>` : ''}<span class="cost">${money(i.price)}</span>${i.level ? '' : dots}</span>`, why = locked ? `Needs ${list(i.needs.map(n => n.name))}.` : poor ? `${money(i.short)} short.` : i.level ? `${where(i)}.` : '';
       b.className = `item s-${done ? 'done' : locked ? 'lock' : i.level ? 'up' : poor ? 'poor' : 'buy'}${poor ? ' poor' : ''} b-${HOME[id]}${big ? ' wide' : ''}`; b.hidden = HOME[id] !== spot;
       b.innerHTML = `<span class="tag"><b>${i.name}</b>${big ? `<span class="txt">${text}</span>` : ''}${line}<span class="more">${big ? '' : text}${!big && why ? '<br>' : ''}${why ? `<em>${why}</em>` : ''}</span></span>`;
       b.setAttribute('aria-label', `${i.name}. ${text}. ${i.max > 1 ? `Level ${i.level} of ${i.max}. ` : ''}${done ? where(i) : `${i.level ? 'Next level ' : ''}${money(i.price)}. ${locked ? 'Locked. ' : ''}${why}`}`);
@@ -93,9 +93,14 @@ export function createStore(flow, { mode, begin }) {
     on('[data-kind]', b => { kind = b.dataset.kind; look(); truck?.show(id => { const i = flow.item(id); return { lock: i.state === 'locked' ? 1 : 0, mine: i.level ? 1 : 0 }; }, id => id === 'demon' ? 'demon-' + kind : pictureOf(id), id => flow.item(id).level > 0, flow.player.slots); drawCard(); });
   }
   const focusCard = () => focus(['.best', '[data-hang]', '[data-k=buy]:not([aria-disabled=true])', '[data-kind]', '[data-go]', '[data-k=later]', '.x'].map(s => s === '[data-hang]' && flow.question?.id !== open ? null : card.querySelector(s)).find(Boolean));
-  function show(id) { if (truck?.flipping) return; kit = null; sold = false; kind = null; open = id; flow.select(id); if (flow.question && flow.question.id !== id) flow.skip(); truck?.open(id); play('open'); drawHooks(); drawCard(); drawKit(); layout(); focusCard(); }
-  function shut(quietly) { if (open && !quietly) play('close'); const redo = !!kind; if (flow.question) flow.skip(); open = kit = kind = null; sold = false; point(null); truck?.open(null); if (!quietly) { if (redo) look(); drawHooks(); } drawCard(); drawKit(); }
-  function shutKey() { const id = open; shut(); if (id) focus(goods[id]); }
+  function show(id) { if (truck?.flipping) return; if (flow.question?.id !== id && settle()) draw(); kit = null; sold = false; kind = null; open = id; flow.select(id); truck?.open(id); play('open'); drawHooks(); drawCard(); drawKit(); layout(); focusCard(); }
+  // Going on to something else while "Hang it up?" is showing: js/flow.js hangs the weapon if a hook is free.
+  function settle() {
+    const Q = flow.question; if (!Q) return false; const from = truck?.spot(Q.id), size = truck?.size(Q.id), r = flow.leave(); if (!r) return false;
+    play('hang'); truck?.fly(r.id, from, size, r.slot); say(`${short(r.id)} is on hook ${r.slot + 1}.`); return true;
+  }
+  function shut(quietly) { if (open && !quietly) play('close'); const hung = settle(), redo = !!kind || hung; open = kit = kind = null; sold = false; point(null); truck?.open(null); if (!quietly) { if (redo) look(); drawHooks(); if (hung) drawFoot(), drawGoods(); } drawCard(); drawKit(); }
+  function shutKey(leave) { const id = open; if (!leave) flow.skip(); shut(); if (id) focus(goods[id]); }
   function jump(id) { if (HOME[id] === spot) show(id); else flipTo(HOME[id], () => show(id)); }
 
   // ---- buying ----
@@ -113,8 +118,8 @@ export function createStore(flow, { mode, begin }) {
 
   // ---- hooks ----
   function hang(id, slot, from, size) {
-    const was = flow.slots[slot].id, src = flow.item(id).slot; if (was === id) return say(`${short(id)} is already on hook ${slot + 1}.`); const asked = flow.question?.id === id && open === id, seen = truck && truck.home(id) === spot, start = truck && (from || (src >= 0 ? truck.hookAt(src) : seen ? truck.spot(id) : truck.hookAt(slot).add({ x: -1.2, y: .3, z: 0 }))), big = size || (src >= 0 ? .76 : truck && seen ? truck.size(id) : .6), back = truck?.hookAt(slot);
-    const r = flow.equip(id, slot); if (!r.ok) return; play('hang'); kit = null; if (asked) shut(true); draw(); if (truck) { truck.fly(id, start, big, slot); if (r.moved) truck.fly(r.moved, back, .76, src); }
+    const was = flow.slots[slot].id, src = flow.item(id).slot; if (was === id) return say(`${short(id)} is already on hook ${slot + 1}.`); const asked = flow.question?.id === id && open === id, seen = truck && truck.home(id) === spot, start = truck && (from || (src >= 0 ? truck.hookAt(src) : seen ? truck.spot(id) : truck.hookAt(slot).add({ x: -1.2, y: .3, z: 0 }))), big = size || (src >= 0 ? .74 : truck && seen ? truck.size(id) : .6), back = truck?.hookAt(slot);
+    const r = flow.equip(id, slot); if (!r.ok) return; play('hang'); kit = null; if (asked) shut(true); draw(); if (truck) { truck.fly(id, start, big, slot); if (r.moved) truck.fly(r.moved, back, .74, src); }
     say(`${short(id)} is on hook ${slot + 1}.${r.out ? ` ${short(r.out)} is out.` : r.moved ? ` ${short(r.moved)} moved to hook ${src + 1}.` : ''}`); if (open) focusCard(); else focus(asked ? goods[id] : hooks.children[slot]);
   }
   function pick(slot) { if (open) shut(true); kit = kit === slot ? null : slot; if (kit !== null) play('open'); drawKit(); drawCard(); drawHooks(); layout(); if (kit !== null) focus($('kit').querySelector('.cur') || $('kit').querySelector('.g button')); }
@@ -160,12 +165,12 @@ export function createStore(flow, { mode, begin }) {
     const r = lens.board(), f = $('flat'), d = i => lens.px ? lens.point(...i).map((v, k) => (v - (k ? r.y : r.x)).toFixed(1)).join() : ''; put(f, r); f.style.backgroundColor = BOARDS[spot].color; f.innerHTML = `<svg width="100%" height="100%"><defs><marker id="tip" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0l6 3-6 3z" fill="#ffd98a"/></marker></defs>${ARROWS.filter(a => HOME[a.from] === spot).map(a => `<path d="M${d(a.a)}L${d(a.b)}" stroke="#ffd98a" stroke-width="5" marker-end="url(#tip)" opacity="${flow.item(a.from).level ? 1 : .45}"/>`).join('')}</svg>`;
     for (const id in goods) goods[id].style.backgroundImage = `url(pictures/${pictureOf(id)}.webp)`;
   }
-  function flat(e) { if (dead) return; if (e) console.error(e); dead = true; truck = null; document.body.classList.add('flat'); document.body.classList.remove('waiting'); if (then || goodsBox.classList.contains('turn')) land.done(); if (now() === 'store') draw(true); if (leaving) openStore(); layout(); }
+  function flat(e) { if (dead) return; if (e) console.error(e); dead = true; truck = null; lens.turn = lens.drop = 0; document.body.classList.add('flat'); document.body.classList.remove('waiting'); if (then || goodsBox.classList.contains('turn')) land.done(); if (now() === 'store') draw(true); if (leaving) openStore(); layout(); }
   function frame(dt) { if (truck?.frame(dt)) layout(); }
 
   // ---- keys ----
   $('toStore').onclick = toStore; $('undo').onclick = undo; $('next').onclick = () => { shut(true); begin(); };
-  end.addEventListener('click', e => { if (!e.target.closest('button')) finishPaper(); }); shop.addEventListener('click', e => { if (e.target !== shop && e.target !== goodsBox && e.target !== $('flat')) return; if (kit !== null) closeKit(); else if (open) shutKey(); });
+  end.addEventListener('click', e => { if (!e.target.closest('button')) finishPaper(); }); shop.addEventListener('click', e => { if (e.target !== shop && e.target !== goodsBox && e.target !== $('flat')) return; if (kit !== null) closeKit(); else if (open) shutKey(true); });
   addEventListener('pointerdown', () => { keys = false; }, true);
   // Runs before the game's own keys and keeps them out, except M for mute.
   addEventListener('keydown', e => {

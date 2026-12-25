@@ -26,6 +26,12 @@ export function createFlow({ load = P.load, save = P.save, player = load() } = {
     };
   }
 
+  // Leaving the question without an answer: the weapon goes on the free hook. With all hooks full the three stay.
+  function settle() {
+    const id = asking, slot = P.freeSlot(player); asking = null; if (!id || slot < 0) return null;
+    commit(P.equip(player, id, slot)); return { id, slot };
+  }
+
   return {
     get player() { return player; },
     set player(p) { player = p; last = asking = null; }, // tests only: nothing is saved
@@ -50,7 +56,7 @@ export function createFlow({ load = P.load, save = P.save, player = load() } = {
     select(id) { if (Object.hasOwn(ITEM, id)) selected = id; },
     // same answer as buy() in player.js, without the player
     buy(id, option) {
-      sync(); const before = player, had = P.owned(player, id), { player: after, ...answer } = P.buy(player, id, option); if (!answer.ok) return answer;
+      sync(); if (P.canBuy(player, id, option).ok) settle(); const before = player, had = P.owned(player, id), { player: after, ...answer } = P.buy(player, id, option); if (!answer.ok) return answer;
       commit(after); selected = id; last = { id, price: answer.price, before, out: null }; if (isWeapon(id) && !had) asking = id; return answer;
     },
     // Takes back the last purchase. Later slot changes stay. A weapon that is no longer owned comes out, and the one it replaced goes back in.
@@ -65,8 +71,9 @@ export function createFlow({ load = P.load, save = P.save, player = load() } = {
       const out = old[slot] && !player.slots.includes(old[slot]) ? old[slot] : null; if (out && last?.id === id) last.out = { id: out, slot };
       return { ok: true, id, slot, out, moved: old[slot] && old[slot] !== id && player.slots.includes(old[slot]) ? old[slot] : null };
     },
-    skip() { asking = null; }, // "Not now"
+    skip() { asking = null; }, // "Not now": the weapon stays off
+    leave() { sync(); return settle(); }, // going on to something else. Returns { id, slot } when a weapon was hung up, or null.
     // the player to start the next level with. No undo after this.
-    start() { sync(); playing = true; last = asking = null; return player; },
+    start() { sync(); settle(); playing = true; last = asking = null; return player; },
   };
 }
