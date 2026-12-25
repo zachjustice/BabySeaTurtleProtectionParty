@@ -31,6 +31,29 @@ s *= texture(live, vL) * texture(fixed_, vF);
 float up = n.y * .5 + .5; vec3 k = mix(mix(${gain(LOW)}, ${gain(HIGH)}, up), mix(${gain(plus(LOW))}, ${gain(plus(HIGH))}, up), s); gl_FragColor = vec4(vC * mix(vec3(1.), k, vK), 1.); }`.replaceAll('fixed_', 'still');
 const mat = (o, defines = {}) => new THREE.ShaderMaterial({ uniforms: { live: uni.live, still: uni.fixed, liveM: uni.liveM, fixedM: uni.fixedM }, vertexShader: VERT, fragmentShader: SHADE, defines, ...o });
 export const TOON = mat({}, { SHADOWED: 1 }), GRASS = mat({ side: THREE.DoubleSide }), FLASH = mat({ fragmentShader: 'void main() { gl_FragColor = vec4(1., .973, .91, 1.); }' });
+// Realistic look for the turtle god and the mecha. c: colour, alpha glows. n: red and green normal, blue roughness, alpha metal.
+// opt: wet 0..1, gain (brightness), glow (strength of the glowing parts)
+export function real(c, n, opt = {}) {
+  return new THREE.ShaderMaterial({ uniforms: { live: uni.live, still: uni.fixed, liveM: uni.liveM, fixedM: uni.fixedM, tc: { value: c }, tn: { value: n }, wet: { value: opt.wet ?? 0 }, gain: { value: opt.gain ?? 1 }, glow: { value: opt.glow ?? 1 }, flash: { value: 0 }, waterY: { value: opt.waterY ?? -99 } },
+    vertexShader: `varying vec2 vU; varying vec3 vN, vW, vL, vF; uniform mat4 liveM, fixedM;
+#include <skinning_pars_vertex>
+void main() { vec3 transformed = position, objectNormal = normal;
+#include <skinbase_vertex>
+#include <skinnormal_vertex>
+#include <skinning_vertex>
+vec4 w = modelMatrix * vec4(transformed, 1.); vN = normalize(mat3(modelMatrix) * objectNormal); vW = w.xyz; vU = uv; vec4 s = vec4(w.xyz + vN * .06, 1.); vL = (liveM * s).xyz; vF = (fixedM * s).xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform sampler2D tc, tn; uniform highp sampler2DShadow live, still; uniform float wet, gain, glow, flash, waterY; varying vec2 vU; varying vec3 vN, vW, vL, vF;
+vec3 env(vec3 r, float a) { float h = r.y; vec3 sky = mix(vec3(.85, .80, .68), vec3(.30, .52, .72), smoothstep(-.05, .75, h)), land = vec3(.34, .27, .17); return mix(land, sky, smoothstep(-.12 - a * .6, .12 + a * .6, h)); }
+void main() { vec4 C = texture2D(tc, vU), M = texture2D(tn, vU); vec3 col = pow(C.rgb, vec3(2.2)) * gain, g = normalize(vN), V = normalize(cameraPosition - vW);
+vec3 px = dFdx(vW), py = dFdy(vW); vec2 ux = dFdx(vU), uy = dFdy(vU); vec3 a = cross(py, g), b = cross(g, px), T = a * ux.x + b * uy.x, B = a * ux.y + b * uy.y; float k = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
+vec2 q = M.xy * 2. - 1.; vec3 n = normalize(T * k * q.x + B * k * q.y * float(FLIP) + g * sqrt(max(.04, 1. - dot(q, q))));
+float under = smoothstep(.5, -.1, vW.y - waterY), W = clamp(wet + under, 0., 1.), rough = clamp(M.z * mix(1., .55, W), .12, 1.), metal = M.w; col *= mix(1., .72, W * (1. - metal));
+col *= mix(1., .12, C.a * (1. - min(glow, 1.))); vec3 L = vec3(${DIR}), H = normalize(L + V); float s = texture(live, vL) * texture(still, vF), nl = max(dot(n, L), 0.) * s, nv = max(dot(n, V), .03), nh = max(dot(n, H), 0.), al = rough * rough, a2 = al * al, D = a2 / (3.1416 * pow(nh * nh * (a2 - 1.) + 1., 2.)), kk = al * .5, G = .25 / ((nv * (1. - kk) + kk) * (max(dot(n, L), .03) * (1. - kk) + kk));
+vec3 F0 = mix(vec3(.04 + .03 * W), col, metal), F = F0 + (1. - F0) * pow(1. - max(dot(V, H), 0.), 5.), Fe = F0 + (max(vec3(1. - rough), F0) - F0) * pow(1. - nv, 5.);
+vec3 amb = mix(vec3(.36, .29, .20), vec3(.62, .70, .74), n.y * .5 + .5), sun = vec3(3.3, 2.95, 2.4);
+vec3 o = col * (1. - metal) * (amb * .8 + sun * nl * .42) + min(D * G, 9.) * F * sun * nl * .8 + env(reflect(-V, n), rough) * Fe * mix(.9, .55, rough);
+o = o * (2.51 * o + .03) / (o * (2.43 * o + .59) + .14); o = pow(clamp(o, 0., 1.), vec3(1. / 2.2)); o = mix(o, min(C.rgb * (1. + .8 * glow), 1.), C.a * min(glow, 1.)); gl_FragColor = vec4(mix(o, vec3(1., .97, .91), flash), 1.); }`.replace('float(FLIP)', opt.flip ? '-1.' : '1.') });
+}
 // Sand and sea have light and fixed shadows baked in. Alpha: how much sun is left to block.
 export function baked(map, x, z, w, d, dark) {
   return new THREE.ShaderMaterial({ uniforms: { map: { value: map }, live: uni.live, liveM: uni.liveM }, vertexShader: `varying vec2 u; varying vec3 vL; uniform mat4 liveM;
