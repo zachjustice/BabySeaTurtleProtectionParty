@@ -9,13 +9,16 @@ Static site: plain JS modules, no build step. Pushing `main` deploys to GitHub P
 
 ## Where things are
 - `js/sim.js`: rules. All balance numbers are in `CFG`. No DOM.
+- `docs/CONTRACT.md`: items, saved player, starting a level, events, model slots. Read it before adding an upgrade, a level or a model.
 - `js/view.js`: drawing, animals, effects, markers, camera.
+- `js/gear.js`: weapons in the hands, shots, turtle gear, demons, god, mecha, and loading their models. `js/effects.js`: weapon and power effects. `js/fx.js`: smoke and spray for the god and the mecha. `js/hud.js`: weapon bar and ability buttons.
 - `js/people.js`: ranger and teen movement. `js/pose.js`: bones.
 - `js/paint.js`: shaders, shadows, model loading.
 - `js/main.js`: input, screens, prompts. `index.html`: all other text and CSS.
 
 ## Check your work
-- Balance: `node tools/tune.mjs 100`. Threats at once: `node tools/one.mjs`.
+- Rules: `npm test`.
+- Upgrades and later levels: `node tools/career.mjs` (`levels`, `worth 5`). Level 1 balance: `node tools/tune.mjs 100`. Threats at once: `node tools/one.mjs`.
 - Browser: open `index.html#test`. The game stops running by itself and exposes `window.game`. Call `game.begin()`, then `game.tick(1/60)` per frame. The random seed is fixed.
 - To time drawing, call `readPixels` after each frame. `finish()` returns too early.
 
