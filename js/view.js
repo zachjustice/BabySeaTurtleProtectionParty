@@ -7,7 +7,7 @@ import { TOON, GRASS, FLASH, PAINTED, SLOWED, SICK, baked, shadowMap, loadModel,
 import { h, shore } from './terrain.js';
 import { createGear, styleOf } from './gear.js';
 import { createFx, SWING } from './effects.js';
-import { createGod } from './god.js';
+import { createGod, wideView } from './god.js';
 import { createMecha } from './mecha.js';
 const S = Math.sin, K = Math.cos, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, mixA = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
 const ground = (x, z) => Math.max(h(x, z), -.04);
@@ -85,9 +85,9 @@ export async function createView(canvas, over, onProgress) {
   let move = new RangerMotion(SCALE.ranger), faceHold = 0;
   let under = false; // in the mecha
   // js/god.js and js/mecha.js, loaded once the player owns one. Until then they draw a stand-in.
-  const god = createGod(scene), suit = createMecha(scene), suitAt = {}, fetched = {};
+  const god = createGod(scene, { gl, cam }), suit = createMecha(scene, { gl, cam }), suitAt = {}, fetched = {};
   const fetchFor = (id, m) => { if (fetched[id] || !game.powers?.lv(id)) return; fetched[id] = true; m.load().then(() => { m.o.traverse(o => { for (const u of Object.values(o.material?.uniforms || {})) if (u.value?.isTexture && u.value.image) gl.initTexture(u.value); }); return gl.compileAsync(m.o, cam, scene); }).catch(() => { fetched[id] = false; }); };
-  function drawSuit(m, dt, time) { under = !!m; if (m) { Object.assign(suitAt, m); suitAt.aim = Math.atan2(m.aim[0] - m.x, m.aim[1] - m.z); suitAt.gun = game.t - m.gun < .15; suitAt.rocketT = game.t - m.rocketT; } suit.update(m ? suitAt : null, dt, time); }
+  function drawSuit(m, dt, time) { under = !!m; if (m) { Object.assign(suitAt, m); suitAt.aim = Math.atan2(m.aim[0] - m.x, m.aim[1] - m.z); suitAt.range = Math.hypot(m.aim[0] - m.x, m.aim[1] - m.z); suitAt.gun = game.t - m.gun < .15; suitAt.rocketT = game.t - m.rocketT; } suit.update(m ? suitAt : null, dt, time); }
   function poseRanger(p, dt, t, C, won) {
     const G = gear.grip(game), m = move.pose(p, dt, t, C, G), bar = m.bar; if (m.shout) faceHold = .25; else faceHold -= dt; ranger.face(faceHold > 0 ? 'shout' : won ? 'happy' : 'smile');
     posePerson(ranger.ch, m.pose, bar); const len = Math.hypot(...bar.d); broom.position.set(...bar.a); broom.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(...bar.d).divideScalar(len));
@@ -163,7 +163,7 @@ export async function createView(canvas, over, onProgress) {
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), ndc = new THREE.Vector2();
   function aim(mx, my) { ndc.set(mx / W * 2 - 1, 1 - my / H * 2); ray.setFromCamera(ndc, cam); plane.constant = -.75; return ray.ray.intersectPlane(plane, hit) ? [hit.x, hit.z] : [0, 0]; }
   function camera(s, dt, snap) {
-    const p = s.ranger, tx = clamp(p.x * .6 - 3.4, -12.8, -4.2), tz = clamp(p.z * .42 - .2, -2.4, 2.4), k = snap ? 1 : 1 - Math.exp(-3.2 * dt), G = s.powers?.god, wide = G && G.state !== 'leave' ? 1.55 : s.powers?.mecha ? 1.12 : 1; far = snap ? 1 : far + (wide - far) * (1 - Math.exp(-2 * dt)); eye.x += ((wide > 1.3 ? clamp(p.x * .15 - 3.4, -6, -3.4) : tx) - eye.x) * k; /* room for the god and the ranger */ eye.z += (tz - eye.z) * k;
+    const p = s.ranger, tx = clamp(p.x * .6 - 3.4, -12.8, -4.2), tz = clamp(p.z * .42 - .2, -2.4, 2.4), k = snap ? 1 : 1 - Math.exp(-3.2 * dt), G = s.powers?.god, wide = wideView(G) ? 1.55 : s.powers?.mecha ? 1.12 : 1; far = snap ? 1 : far + (wide - far) * (1 - Math.exp(-2 * dt)); eye.x += ((wide > 1.3 ? clamp(p.x * .15 - 3.4, -6, -3.4) - .4 * Math.max(0, p.z) * clamp((-p.x - 12) / 7, 0, 1) : tx) - eye.x) * k; /* room for the god and the ranger, also in the near corner, where less fits */ eye.z += (tz - eye.z) * k;
     const dist = 25 * far * Math.max(1, 1.5 / cam.aspect), yaw = .14, pit = .78; shake *= Math.exp(-9 * dt); const jolt = shake + (god.o.visible ? god.focus.shake : 0) + (under ? suit.focus.shake : 0) * .6; const sx = (Math.random() - .5) * jolt, sy = (Math.random() - .5) * jolt;
     cam.position.set(eye.x + S(yaw) * K(pit) * dist + sx, S(pit) * dist + sy, eye.z + K(yaw) * K(pit) * dist); cam.lookAt(eye.x + sx, .2 + sy, eye.z); cam.updateMatrixWorld();
   }
@@ -192,7 +192,7 @@ export async function createView(canvas, over, onProgress) {
   // frame
   let clock = 0, fresh = true;
   const rest = (f, a) => { a.o.visible = false; a.flash(false); spare[kindKey(f)].push(a); }; // keeps the model for the next one of its kind
-  function reset(s) { game = s; fetchFor('god', god); fetchFor('mecha', suit); god.update(null, 0, 0); suit.update(null, 0, 0); suit.drawRockets(null); fx.reset(); gear.reset(s); move = new RangerMotion(SCALE.ranger); for (const a of turtles) { scene.remove(a.o); a.meshes.forEach(m => m.skeleton?.dispose()); } turtles = s.turtles.map(t => { const a = actor('turtle', T_RIG, SCALE.turtle); recolor(a, t.id % 4); return a; }); for (const [f, a] of foes) rest(f, a); foes = new Map(); notes.length = 0; under = false; mi = marks.count = 0; fresh = true; for (const b of bursts) { b.life = 0; b.visible = false; } for (const m of rings) { m.life = 0; m.visible = false; } for (const q of P) q.life = 0; }
+  function reset(s) { game = s; fetchFor('god', god); fetchFor('mecha', suit); god.clear(); suit.clear(); suit.drawRockets(null); fx.reset(); gear.reset(s); move = new RangerMotion(SCALE.ranger); for (const a of turtles) { scene.remove(a.o); a.meshes.forEach(m => m.skeleton?.dispose()); } turtles = s.turtles.map(t => { const a = actor('turtle', T_RIG, SCALE.turtle); recolor(a, t.id % 4); return a; }); for (const [f, a] of foes) rest(f, a); foes = new Map(); notes.length = 0; under = false; mi = marks.count = 0; fresh = true; for (const b of bursts) { b.life = 0; b.visible = false; } for (const m of rings) { m.life = 0; m.visible = false; } for (const q of P) q.life = 0; }
   function frame(s, dt, m, ui) {
     clock += dt; const time = clock; game = s; p0.x = s.ranger.x; p0.z = s.ranger.z; for (const n of notes) n.dt = dt; while (notes.length && notes[0].t <= 0) notes.shift(); camera(s, dt, fresh); fresh = false; drawSuit(s.powers?.mecha || null, dt, time); const bar = poseRanger(s.ranger, dt, time, s.arms.moves(), ui.won); for (const f of s.foes) { let a = foes.get(f); if (!a) { a = spare[kindKey(f)].pop() || make(f); a.o.visible = true; a.g = a.m = null; foes.set(f, a); } drawFoe(f, a, dt, time, s.C[f.kind]); } for (const [f, a] of foes) if (!s.foes.includes(f)) { rest(f, a); foes.delete(f); }
     s.turtles.forEach((t, i) => drawTurtle(t, turtles[i], dt, time));
