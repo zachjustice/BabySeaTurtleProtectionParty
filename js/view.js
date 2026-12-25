@@ -38,13 +38,13 @@ export async function createView(canvas, over, onProgress) {
   const level = src.level, sea = level.getObjectByName('sea'); sea.renderOrder = 1; sea.material = baked(pic.sea, -3, -26, 24, 41, '.64, .694, .74');
   level.traverse(o => { if (o.isMesh && o !== sea) { if (o.material.map) o.material = new THREE.MeshBasicMaterial({ map: o.material.map, transparent: true }); else { o.material = TOON; o.layers.set(STILL); } } }); scene.add(level, grass());
   const live = shadowMap(gl, soft ? 1024 : 2048, 14, LIVE, 'live'); scene.updateMatrixWorld(true); shadowMap(gl, Math.min(4096, gl.capabilities.maxTextureSize), 20, STILL, 'fixed')(scene, -13, -3);
-  function actor(name, rig, s) {
+  function actor(name, rig, s, home = scene) {
     const o = clone(src[name]), bones = {}, faces = {}; let body = null; const meshes = [];
     let skin = null; o.traverse(q => { if (q.isBone) bones[q.name] = q; if (q.isMesh) { q.frustumCulled = false; q.layers.set(LIVE); q.material = TOON; meshes.push(q); if (q.isSkinnedMesh) { if (skin && skin.bones.length === q.skeleton.bones.length) q.skeleton = skin; else skin = q.skeleton; } } });
     o.traverse(q => { const m = /^face_([a-z]+)$/.exec(q.name); if (m) faces[m[1]] = q; if (q.name === 'body' && !q.isBone) body = q; });
     const a = { o: new THREE.Group(), ch: o, faces, meshes, body, look: null }; o.position.set(0, 0, 0); a.o.add(o); a.o.scale.setScalar(s); o.userData = { rig, bones, world: {} };
     a.face = f => { if (a.look === f) return; a.look = f; for (const k in faces) faces[k].visible = k === f; }; a.flash = (on, look = TOON) => { const M = on ? FLASH : look; if (a.lit === M) return; a.lit = M; for (const m of meshes) m.material = M; };
-    a.face(Object.keys(faces)[0]); scene.add(a.o); return a;
+    a.face(Object.keys(faces)[0]); home.add(a.o); return a;
   }
   const shade = {}, RGB = PALETTES.map(p => p.map(c => new THREE.Color(c).getHex())); function recolor(a, v) {
     if (!v) return; for (const m of a.meshes) { const key = m.geometry.uuid + v; if (!shade[key]) { const g = m.geometry.clone(), C = g.attributes.color.array; for (let i = 0; i < C.length; i += 4) { const t = RGB[0].findIndex(e => Math.abs((e >> 16) - C[i]) + Math.abs((e >> 8 & 255) - C[i + 1]) + Math.abs((e & 255) - C[i + 2]) < 5); if (t >= 0) { const e = RGB[v][t]; C[i] = e >> 16; C[i + 1] = e >> 8 & 255; C[i + 2] = e & 255; } } shade[key] = g; } m.geometry = shade[key]; }
@@ -214,5 +214,5 @@ export async function createView(canvas, over, onProgress) {
   { const kinds = [['gull', 0], ['raccoon', 0], ['teen', 0], ['teen', 1]].map(([kind, look]) => { const a = make({ kind, look }); spare[kindKey({ kind, look })].push(a); return a; }), t = actor('turtle', T_RIG, 1), was = new Map(); for (let v = 0; v < 4; v++) { t.meshes.forEach(m => { m.geometry = src.turtle.getObjectByName(m.name)?.geometry || m.geometry; }); recolor(t, v); } bitsM.count = marks.count = 1; gear.warm(true); fx.warm(true); sig.warm(true);
     for (const look of [TOON, FLASH, PAINTED, SLOWED, SICK]) { for (const a of [...kinds, ranger]) a.flash(false, look); scene.traverse(o => { if (!was.has(o)) was.set(o, o.visible); o.visible = true; }); scene.updateMatrixWorld(); live(scene, -9, 0); gl.render(scene, cam); }
     for (const [o, v] of was) o.visible = v; for (const a of [...kinds, ranger]) a.flash(false); for (const a of kinds) a.o.visible = false; scene.remove(t.o); bitsM.count = marks.count = 0; gear.warm(false); fx.warm(false); sig.warm(false); }
-  return { frame, reset, event, aim, project, resize, pace, gl, scene, cam, ranger, soft, get scale() { return scale; }, get W() { return W; }, get H() { return H; } };
+  return { actor, frame, reset, event, aim, project, resize, pace, gl, scene, cam, ranger, soft, get scale() { return scale; }, get W() { return W; }, get H() { return H; } };
 }

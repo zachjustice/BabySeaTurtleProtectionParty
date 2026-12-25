@@ -10,6 +10,9 @@ Static site: plain JS modules, no build step. Pushing `main` deploys to GitHub P
 ## Where things are
 - `js/sim.js`: rules. All balance numbers are in `CFG`. No DOM.
 - `docs/CONTRACT.md`: items, saved player, starting a level, events, model slots. Read it before adding an upgrade, a level or a model.
+- `js/flow.js`: what happens between levels (result, store, equip, undo). No DOM. Tests: `tests/flow.test.mjs`.
+- `js/store.js`, `css/store.css`: the result clipboard and the pegboard store: buttons, tags, keys. They only draw `flow.js`.
+- `js/truck.js`: the 3D scene behind them. `BOARDS` says where each item hangs. A new item needs a place there and `pictures/<id>.webp` (512 by 512, see-through).
 - `js/view.js`: drawing, animals, effects, markers, camera.
 - `js/gear.js`: weapons in the hands, shots, turtle gear, demons, god, mecha, and loading their models. `js/effects.js`: weapon and power effects. `js/signature.js`: the ninja sword's copies and the Buster Sword's fangs. `js/fx.js`: smoke and spray for the god and the mecha. `js/hud.js`: weapon bar and ability buttons.
 - `js/people.js`: ranger and teen movement. `js/pose.js`: bones.
@@ -20,6 +23,7 @@ Static site: plain JS modules, no build step. Pushing `main` deploys to GitHub P
 - Rules: `npm test`.
 - Upgrades and later levels: `node tools/career.mjs` (`levels`, `worth 5`). Level 1 balance: `node tools/tune.mjs 100`. Threats at once: `node tools/one.mjs`.
 - Browser: open `index.html#test`. The game stops running by itself and exposes `window.game`. Call `game.begin()`, then `game.tick(1/60)` per frame. The random seed is fixed.
+- Result and store screens: `node tests/browser/flow.mjs [folder for screenshots]`. Needs Playwright on the machine.
 - To time drawing, call `readPixels` after each frame. `finish()` returns too early.
 
 ## Keep
@@ -32,7 +36,7 @@ Static site: plain JS modules, no build step. Pushing `main` deploys to GitHub P
 - Things that move go on layer `LIVE`, things that don't go on `STILL`. `STILL` shadows are drawn once, at load.
 
 ## Change a weapon model
-`models/shovel`, `hammer`, `ninja` and `buster` come from `art/gear/`. See its README, then run `python3 art/gear/pack.py`.
+`models/shovel`, `hammer`, `ninja` and `buster` come from `art/gear/`. See its README, then run `python3 art/gear/pack.py`, and `python3 art/gear/picture.py` for the store pictures.
 
 ## Change models or the beach
 Never edit `models/` by hand. Edit `art/src/`, then:

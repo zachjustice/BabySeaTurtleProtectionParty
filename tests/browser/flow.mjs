@@ -1,0 +1,121 @@
+// Clicks through the result clipboard, the pegboard store, hooks, undo, reload, next level, a failed level, two tabs, and the store without 3D.
+// Usage: node tests/browser/flow.mjs [folder for screenshots] [1, 2 or 3 to run only that part]. Needs Playwright on the machine, not in this project.
+import { createServer } from 'node:http'; import { readFile, mkdir } from 'node:fs/promises'; import { createRequire } from 'node:module'; import { extname, join, normalize } from 'node:path'; import { fileURLToPath } from 'node:url'; import assert from 'node:assert/strict';
+const { chromium } = createRequire('/')('playwright'), root = fileURLToPath(new URL('../../', import.meta.url)), shots = process.argv[2], PORT = 8140;
+const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.png': 'image/png' };
+const server = createServer(async (q, r) => { try { const p = decodeURIComponent(new URL(q.url, 'http://x').pathname), body = await readFile(join(root, normalize(p === '/' ? '/index.html' : p))); r.writeHead(200, { 'content-type': TYPE[extname(p)] || 'text/html' }).end(body); } catch { r.writeHead(404).end(); } });
+await new Promise((ok, no) => server.on('error', no).listen(PORT, ok)); if (shots) await mkdir(shots, { recursive: true });
+// Three parts side by side, each in its own browser with its own save.
+let nth = 0; const only = +process.argv[3] || 0;
+const part = async test => {
+  if (++nth !== only && only) return;
+  const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }); try {
+  const context = await browser.newContext({ viewport: { width: 1024, height: 640 } }), page = await context.newPage(), errors = [], outside = [];
+  page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) errors.push(m.text()); }); page.on('request', q => { if (!/^(http:\/\/localhost:8140|data:|blob:)/.test(q.url())) outside.push(q.url()); });
+  const K = k => page.locator(`#store [data-k="${k}"]`), text = s => page.locator(s).innerText(), mode = () => page.evaluate(() => document.body.dataset.mode), P = () => page.evaluate(() => game.player), rest = () => page.waitForTimeout(650), set = o => page.evaluate(o => { game.player = { ...game.player, ...o }; }, o);
+  const redraw = async () => { await page.evaluate(() => game.store.open()); await page.waitForTimeout(400); await run(.5); };
+  const run = s => page.evaluate(s => { for (let i = 0; i < s * 30; i++) game.store.frame(1 / 30); }, s), said = async t => assert.equal(await text('#said'), t), focusOn = s => page.waitForFunction(s => document.activeElement?.matches(s), s, { timeout: 5000 });
+  const load = async () => { await page.goto(`http://localhost:${PORT}/index.html#test`); await page.reload(); await page.waitForFunction(() => window.game?.store.ready, null, { timeout: 90000 }); };
+  const shot = async name => { if (shots) await page.screenshot({ path: join(shots, name + '.png') }); };
+  const flip = async c => { await K('sign-' + c).click(); await run(1.2); assert.equal(await K('sign-' + c).getAttribute('aria-pressed'), 'true'); };
+  // every size: nothing cut off, nothing off the screen, no two tags on top of each other, the page never scrolls
+  const fits = async (name, sizes = [[1024, 640], [1280, 720], [1920, 1080]]) => {
+    await page.waitForTimeout(500);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height }); await page.waitForTimeout(80); await run(.1); await shot(`${name}-${width}`);
+      const bad = await page.evaluate(() => {
+        const out = [], W = innerWidth, H = innerHeight, box = e => e.getBoundingClientRect(), hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2; if (scrollY || document.scrollingElement.scrollTop || document.body.scrollTop) out.push('page scrolled');
+        for (const e of document.querySelectorAll('#store *, #end *, #title button')) { const r = box(e), s = getComputedStyle(e); if (!r.width || e.closest('svg, #flat, .more, #final') || e.matches('#paper header') /* stamps are tilted */ || s.visibility === 'hidden') continue; if (e.scrollWidth > e.clientWidth + 1 && s.display !== 'inline' && !e.matches('.item, #goods, #store')) out.push('cut off sideways: ' + (e.dataset.k || e.id || e.className || e.tagName) + ' ' + e.textContent.slice(0, 40)); if (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1) out.push('off screen: ' + (e.dataset.k || e.id || e.className || e.tagName)); }
+        if (document.body.dataset.mode === 'store') { const T = [...document.querySelectorAll('.item:not([hidden]):not(:hover):not(:focus-visible) .tag')]; for (const a of T) for (const b of T) if (a !== b && hit(box(a), box(b))) out.push('tags overlap: ' + a.textContent.slice(0, 20) + ' / ' + b.textContent.slice(0, 20)); }
+        const p = document.querySelector('#paper'); if (document.body.dataset.mode === 'end' && p.scrollHeight > p.clientHeight + 1) out.push('paper is too long'); return out;
+      }); assert.deepEqual(bad, [], `${name} at ${width}x${height}`);
+    } await page.setViewportSize({ width: 1280, height: 720 }); await run(.1);
+  };
+  const idle = () => page.evaluate(() => { const s = game.sim; while (!s.done) { s.ev.length = 0; s.step(1 / 60, { mx: 0, mz: 0, ax: 0, az: 0 }); } game.tick(1 / 60); });
+  const win = () => page.evaluate(async () => { globalThis.process ??= { argv: [] }; const { play, BOTS } = await import('/tools/bots.mjs'); play(1, BOTS.strong, null, game.sim); game.sim.ev.push({ k: 'done' }); game.tick(1 / 60); });
+  const toStore = async () => { await focusOn('#toStore'); await page.keyboard.press('Enter'); await run(1.5); assert.equal(await mode(), 'store'); await page.waitForTimeout(400); };
+  const buy = async id => { await K('item-' + id).click(); await K('buy').click(); await run(.2); await rest(); };
+
+  // a saved game after one passed level, in the store
+  const fresh = async (money = 600) => { await page.goto(`http://localhost:${PORT}/docs/CONTRACT.md`); await page.evaluate(m => localStorage.setItem('turtle-party.player', JSON.stringify({ v: 1, money: m, level: 2, rounds: 1, owned: { broom: 1 }, picks: {}, slots: ['broom', null, null] })), money); await load(); await page.click('#shop'); await run(.5); assert.equal(await mode(), 'store'); };
+  await test({ errors, context, page, K, text, mode, P, rest, set, redraw, run, said, focusOn, load, shot, flip, fits, idle, win, toStore, buy, fresh });
+  assert.deepEqual(errors, []); assert.deepEqual(outside, []);
+  } finally { await browser.close(); }
+};
+const results = await Promise.allSettled([
+  // results, big saves, starting levels, two tabs, no 3D
+  part(async ({ context, page, K, text, mode, P, rest, set, redraw, run, said, focusOn, load, shot, flip, fits, idle, win, toStore, buy, fresh }) => {
+    // first visit: no store on the title. Level 1 is lost.
+    await page.setViewportSize({ width: 1280, height: 720 }); await load(); assert.equal(await page.locator('#shop').isVisible(), false); await page.click('#start'); assert.equal(await mode(), 'play');
+    await idle(); assert.equal(await mode(), 'end'); assert.equal(await text('#verdict'), 'Failed'); assert.match(await text('#score'), /Save 6 to pass/); await run(.5); await page.waitForTimeout(2600); await fits('failed'); const first = await P(); assert.equal(await text('#have'), '$' + first.money);
+    await page.keyboard.press('Escape'); assert.equal(await mode(), 'end'); await focusOn('#toStore'); await page.waitForTimeout(1300);
+    // still tapping dash as the level ends must not skip the clipboard; a fresh Space does press the button
+    await page.evaluate(() => { dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' })); }); for (let i = 0; i < 3; i++) { await page.waitForTimeout(150); await page.keyboard.press('Space'); assert.equal(await mode(), 'end'); }
+    await page.waitForTimeout(1300); await page.keyboard.press('Space'); await run(1.5); assert.equal(await mode(), 'store'); await page.waitForTimeout(400); assert.equal(await text('#next'), 'Try level 1 again'); await page.click('#next'); assert.equal(await mode(), 'play');
+    // passed level
+    await win(); assert.equal(await text('#verdict'), 'Passed'); assert.equal(await page.locator('#final i').count(), 12); await page.waitForTimeout(3000); await fits('passed'); const paid = await P(); assert.equal(paid.level, 2); assert.equal(paid.money - first.money, +(await text('#tot')).slice(1));
+    await toStore(); await focusOn('[data-k=sign-weapons]'); await shot('opened-by-key'); assert.equal(await text('#next'), 'Start level 2'); await fits('weapons-early');
+    // nearly everything, long names, big money
+    const all = await page.evaluate(async () => { const c = await import('/js/catalog.js'); return Object.fromEntries(c.ITEMS.map(i => [i.id, c.maxLevel(i.id)])); });
+    await set({ money: 987654, level: 12, owned: { ...all, mecha: 0, god: 0, jets: 0, demon: 2, faster: 2 }, picks: { demon: ['melee', 'ranged'] }, slots: ['buster', 'spear', 'rocket'] }); await redraw(); await flip('sorcery'); await fits('sorcery-late'); await flip('weapons'); await fits('weapons-late'); await K('hook0').click(); await fits('hook-list-late'); await page.keyboard.press('Escape');
+    await buy('mecha'); assert.equal((await P()).owned.mecha, 1); await fits('mecha'); await page.keyboard.press('Escape');
+    // empty hooks: you carry the broom
+    for (const n of [0, 1, 2]) { await K('hook' + n).click(); await page.click('#kit [data-none]'); } assert.match(await text('#next'), /Start level 12\s+You will carry the broom/); await fits('no-weapon'); await page.click('#next'); assert.equal(await mode(), 'play'); assert.deepEqual(await page.evaluate(() => game.sim.arms.list.map(w => w.id)), ['broom']); await page.evaluate(() => { for (let i = 0; i < 20; i++) game.tick(1 / 30); }); await shot('level');
+    await idle(); await toStore(); await K('hook0').click(); await page.click('#kit [data-id=hammer]');
+    // store keys stay out of the level
+    for (const k of ['Escape', 'KeyP', 'KeyW', 'KeyE', 'KeyR', 'KeyF']) await page.keyboard.press(k); assert.equal(await mode(), 'store'); await page.keyboard.down('KeyW'); await page.focus('#next'); await rest(); await page.keyboard.press('Enter'); assert.equal(await mode(), 'play');
+    const g = await page.evaluate(() => ({ keys: game.keys.size, down: game.inp.down, press: game.inp.press, other: ['slot', 'dash', 'slam', 'mecha', 'god'].filter(k => game.inp[k]), arms: game.sim.arms.list.map(w => w.id), focus: document.activeElement.id })); assert.deepEqual(g, { keys: 0, down: false, press: false, other: [], arms: ['hammer'], focus: 'view' }); await page.keyboard.up('KeyW');
+    // two tabs: the open store follows what the other tab saved
+    await idle(); await toStore(); const other = await context.newPage(), save = o => other.evaluate(o => { const k = 'turtle-party.player'; localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), ...o })); }, o); await other.goto(`http://localhost:${PORT}/docs/CONTRACT.md`);
+    await save({ money: 4321, rounds: 50 }); await page.waitForFunction(() => document.querySelector('#money').dataset.now === '4321'); await said('Updated from your other tab.'); await other.close();
+    // less motion: the board changes without turning
+    await page.emulateMedia({ reducedMotion: 'reduce' }); await K('sign-turtles').click(); assert.equal(await K('item-bite').isVisible(), true); await page.emulateMedia({ reducedMotion: 'no-preference' });
+    // no 3D: the same boards still sell
+    await page.evaluate(() => game.store.flat()); await K('sign-beach').click(); await fits('flat', [[1280, 720]]); await save2(); async function save2() { await set({ money: 5000, owned: { broom: 1 }, picks: {}, slots: ['broom', null, null] }); await redraw(); await K('sign-beach').click(); await K('item-snack').click(); assert.ok(await page.locator('#card > img').evaluate(async e => { await e.decode(); return e.naturalWidth > 0; })); await page.waitForTimeout(400); await shot('flat-card'); await K('buy').click(); assert.equal((await P()).owned.snack, 1); }
+    await page.evaluate(() => { game.store.results({ pass: 6 }); }); await page.waitForTimeout(600); await shot('flat-result');
+  }),
+  // buying, hooks, the question
+  part(async ({ page, K, mode, P, rest, set, redraw, run, said, focusOn, load, shot, flip, fits, buy, fresh }) => {
+    await fresh(); const paid = await P();
+    // double-click on Buy: one level, one payment, still asks where to hang it
+    await K('item-shovel').click(); await K('buy').dblclick(); let p = await P(); assert.equal(p.owned.shovel, 1); assert.equal(p.money, paid.money - 150); assert.deepEqual(p.slots, ['broom', null, null]); await rest(); await run(.5); await page.waitForTimeout(900); await fits('ask-free'); await focusOn('.best');
+    await page.keyboard.press('Enter'); await run(1); assert.deepEqual((await P()).slots, ['broom', 'shovel', null]); await said('Shovel is on hook 2.');
+    await page.click('#undo'); p = await P(); assert.equal(p.money, paid.money); assert.deepEqual(p.slots, ['broom', null, null]); assert.equal(await page.locator('#undo').isVisible(), false); await rest();
+    // reload in the store keeps it all
+    await buy('shovel'); await K('hang1').click(); p = await P(); await load(); assert.deepEqual(await P(), p); await page.click('#shop'); await run(.5); assert.equal(await page.locator('#undo').isVisible(), false); assert.equal(await page.locator('#money').getAttribute('data-now'), String(p.money));
+    // full hooks: nothing swaps by itself, the player picks what comes out. Keys 1 to 3 too.
+    await set({ money: 4000 }); await redraw(); await buy('ball'); await page.keyboard.press('3'); assert.deepEqual((await P()).slots, ['broom', 'shovel', 'ball']); await K('item-airhorn').click(); await K('buy').dblclick(); await rest(); assert.deepEqual((await P()).slots, ['broom', 'shovel', 'ball']); await run(.5); await page.waitForTimeout(900); await fits('ask-full');
+    await K('hang1').click(); await run(1); assert.deepEqual((await P()).slots, ['broom', 'airhorn', 'ball']); await said('Air horn is on hook 2. Shovel is out.');
+    // change a hook from the list, by drag, and swap two hooks
+    await K('hook0').click(); await fits('hook-list'); await page.click('#kit [data-id=shovel]'); await run(1); assert.deepEqual((await P()).slots, ['shovel', 'airhorn', 'ball']); const mid = async l => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    await page.mouse.move(...await mid(K('hook0'))); await page.mouse.down(); await page.mouse.move(700, 300); await page.mouse.move(...await mid(K('hook2')), { steps: 4 }); await page.mouse.up(); await run(1); assert.deepEqual((await P()).slots, ['ball', 'airhorn', 'shovel']);
+    // leaving "Hang it up?" by the board, a sign, another purchase or Start hangs the weapon on a free hook. "Not now", the X and Escape don't.
+    const ask = async (slots = ['broom', null, null]) => { await set({ money: 5000, owned: { broom: 1, ball: 1, airhorn: 1 }, slots }); await redraw(); await buy('shovel'); assert.equal(await page.locator('.slots').isVisible(), true); }, on2 = ['broom', 'shovel', null], full = ['broom', 'ball', 'airhorn'], now = async want => assert.deepEqual((await P()).slots, want);
+    await ask(); await page.mouse.click(700, 640); await now(on2); await said('Shovel is on hook 2.'); await run(1); await shot('left-question'); await rest(); await page.click('#undo'); await now(['broom', null, null]); assert.equal((await P()).money, 5000);
+    await ask(); await K('sign-legs').click(); await now(on2); await said('Shovel is on hook 2.'); await run(1.2); await page.keyboard.press('KeyZ'); await now(['broom', null, null]); await rest();
+    await flip('weapons'); await ask(full); await K('sign-turtles').click(); await now(full); await run(1.2); await flip('weapons');
+    for (const leave of [() => K('later').click(), () => K('close').click(), () => page.keyboard.press('Escape')]) { await ask(); await leave(); await now(['broom', null, null]); }
+    await ask(); await page.click('#next'); assert.equal(await mode(), 'play'); await now(on2); assert.deepEqual(await page.evaluate(() => game.sim.arms.list.map(w => w.id)), ['broom', 'shovel']);
+  }),
+  // the other boards
+  part(async ({ errors, page, K, P, rest, run, focusOn, shot, flip, fits, buy, fresh }) => {
+    await fresh(4000);
+    // the board turns, both ways, also when another sign is clicked half-way
+    await K('sign-legs').click(); await run(.4); await shot('flip-half'); assert.equal(await page.evaluate(() => game.store.truck.flipping), true); await K('sign-beach').click(); await run(2); assert.equal(await page.evaluate(() => game.store.truck.flipping), false); assert.equal(await K('item-gopro').isVisible(), true); assert.equal(await K('item-run').isVisible(), false); await fits('beach');
+    // the tags pop in after a flip, but the box around them stays put (stepped by hand: drawing is slow here)
+    const still = await page.evaluate(() => {
+      const g = document.querySelector('#goods'), box = () => { const r = g.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }, before = box(), seen = [];
+      document.querySelector('[data-k=sign-legs]').click(); for (let i = 0; i < 90 && game.store.truck.flipping; i++) game.store.frame(1 / 30);
+      const moves = g.getAnimations({ subtree: true }); for (const t of [0, 90, 180, 270, 360, 440]) { for (const m of moves) { m.pause(); m.currentTime = t; } seen.push(box()); } for (const m of moves) m.finish();
+      return { before, seen, flipping: game.store.truck.flipping, name: getComputedStyle(g).animationName, tag: getComputedStyle(g.querySelector('.item:not([hidden]) .tag')).animationName };
+    }); assert.equal(still.flipping, false); for (const b of still.seen) assert.deepEqual(b, still.before); assert.notEqual(still.name, 'pop'); assert.equal(still.tag, 'pop-in'); await flip('beach');
+    await page.keyboard.press('ArrowLeft'); await run(1.2); assert.equal(await K('item-bite').isVisible(), true); await fits('turtles'); await flip('sorcery'); await fits('sorcery'); await flip('legs'); await fits('legs');
+    // auto items never ask. A held Enter buys once.
+    await K('item-run').focus(); await page.keyboard.press('Enter'); await focusOn('[data-k=buy]'); await page.keyboard.down('Enter'); for (let i = 0; i < 3; i++) { await page.waitForTimeout(250); await page.keyboard.down('Enter'); } await page.keyboard.up('Enter'); assert.equal((await P()).owned.run, 1); assert.equal(await page.locator('[data-hang]').count(), 0); await page.keyboard.press('Escape');
+    // locked: names what is missing and goes there, over to another board too. Demon: pick a kind.
+    await flip('sorcery'); await K('item-god').click(); await fits('locked'); await page.click('#card [data-go=demon]'); await run(.3); await page.click('#card [data-go=fireball]'); await K('buy').click(); await rest(); await K('later').click(); await K('item-demon').click(); await fits('demon'); assert.equal(await K('buy').getAttribute('aria-disabled'), 'true'); await K('kind-flying').click(); await K('buy').click(); await rest(); assert.deepEqual((await P()).picks, { demon: ['flying'] }); await page.keyboard.press('Escape');
+    // the graphics are lost while the board turns: the flat store still has its goods at full size
+    await K('sign-weapons').click(); await run(.4); await shot('lost-before'); assert.equal(await page.evaluate(() => game.store.truck.flipping), true); await page.evaluate(() => document.querySelector('#view').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()); await page.waitForFunction(() => document.body.classList.contains('flat')); await page.waitForTimeout(500); await shot('lost-in-turn');
+    const tall = await page.evaluate(() => [...document.querySelectorAll('.item:not([hidden])')].map(b => { const r = b.getBoundingClientRect(); return getComputedStyle(b).visibility === 'visible' && Math.abs(r.height - b.offsetHeight) < 1 && r.top > 60 && r.bottom < 500; })); assert.equal(tall.length, 13); assert.ok(tall.every(Boolean)); errors.splice(0, errors.length, ...errors.filter(e => !/context lost/i.test(e)));
+  }),
+]); server.close(); const bad = results.filter(r => r.status === 'rejected'); for (const r of bad) console.error(r.reason); if (bad.length) process.exitCode = 1; else console.log('ok');
