@@ -76,7 +76,7 @@ export class Arms {
     const k = t => clamp((t - L.from) / (L.to - L.from), 0, 1), go = (k(a.t + dt) - k(a.t)) * L.dist, n = Math.ceil(go / .2), heavy = a.k === 'heavy', B = sim.C.bounds;
     for (let i = 0; i < n; i++) {
       p.x = clamp(p.x + Math.sin(a.yaw) * go / n, B.x0, B.x1); p.z = clamp(p.z + Math.cos(a.yaw) * go / n, B.z0, B.z1);
-      for (const [x, z, r] of sim.C.solids) { const dx = p.x - x, dz = p.z - z, d = hyp(dx, dz), q = r + .3; if (d < q && d > 0) { p.x = x + dx / d * q; p.z = z + dz / d * q; } }
+      sim.clear(p);
       for (const f of sim.foes) if (!a.hit.has(f) && !f.safe && f.y <= 2.5 && hyp(f.x - p.x, f.z - p.z) < L.wide + sim.C[f.kind].r) { a.hit.add(f); sim.hit(f, { dmg: M.dmg, x: a.x, z: a.z, push: M.push, heavy, src: this.now.id }); }
     }
   }

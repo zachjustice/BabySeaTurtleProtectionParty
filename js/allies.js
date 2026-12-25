@@ -1,17 +1,17 @@
 // Demons, the turtle god and the mecha. Numbers are POWERS in js/powers.js. P is sim.powers.
 import { POWERS, clamp, turn, live } from './powers.js';
-const hyp = Math.hypot, away = (x, z, f) => hyp(f.x - x, f.z - z), eating = f => f.state === 'lure' || f.state === 'eat', smooth = u => u * u * (3 - 2 * u);
+const hyp = Math.hypot, away = (x, z, f) => hyp(f.x - x, f.z - z), eating = f => f.state === 'lure' || f.state === 'eat', prey = f => live(f) && !eating(f), smooth = u => u * u * (3 - 2 * u);
 // demons
-export const makeDemons = P => Array.from({ length: P.lv('demon') }, (_, i) => { const type = P.picks?.[i] in POWERS.demon ? P.picks[i] : 'melee', p = P.sim.ranger; return { id: i, type, x: p.x - 1.2, y: type === 'flying' ? POWERS.demon.flying.hover : 0, z: p.z + [1.3, -1.3, 0][i % 3], yaw: Math.PI / 2, vx: 0, vz: 0, state: 'follow', t: 0, wait: 0, foe: null, hit: false }; });
+export const makeDemons = P => Array.from({ length: P.lv('demon') }, (_, i) => { const type = POWERS.demon[P.picks?.[i]]?.speed ? P.picks[i] : 'melee', p = P.sim.ranger; return { id: i, type, x: p.x - 1.2, y: type === 'flying' ? POWERS.demon.flying.hover : 0, z: p.z + [1.3, -1.3, 0][i % 3], yaw: Math.PI / 2, vx: 0, vz: 0, state: 'follow', t: 0, wait: 0, foe: null, hit: false }; });
 export function stepDemons(P, dt) { for (const d of P.demons) stepDemon(P, d, dt); }
-function choose(P, d, D) { // whoever holds a turtle first, then the closest nobody else is on
-  let best = null, b = 1e9; for (const f of P.sim.foes) if (live(f) && (f.y <= D.top || f === d.foe) && Math.abs(f.z) < 9) { const v = away(d.x, d.z, f) - (f.held ? 8 : 0) - (d.type === 'flying' && f.kind === 'gull' ? 6 : 0) + (eating(f) ? 20 : 0) + (P.demons.some(o => o !== d && o.foe === f) ? 4 : 0) - (f === d.foe ? 1.5 : 0); if (v < b) { b = v; best = f; } } return best;
+function choose(P, d, D) { // whoever holds a turtle first, then the closest nobody else is on. Never one at a snack: that would end its meal
+  let best = null, b = 1e9; for (const f of P.sim.foes) if (prey(f) && (f.y <= D.top || f === d.foe) && Math.abs(f.z) < 9 && (f === d.foe || away(P.sim.ranger.x, P.sim.ranger.z, f) < POWERS.demon.leash)) { const v = away(d.x, d.z, f) - (f.held ? 8 : 0) - (d.type === 'flying' && f.kind === 'gull' ? 6 : 0) + (P.demons.some(o => o !== d && o.foe === f) ? 4 : 0) - (f === d.foe ? 1.5 : 0); if (v < b) { b = v; best = f; } } return best;
 }
 function stepDemon(P, d, dt) {
   const s = P.sim, D = POWERS.demon[d.type], fly = d.type === 'flying', dmg = D.dmg[P.lv('demon') - 1]; d.t += dt; d.wait = Math.max(0, d.wait - dt); let f = d.foe, gx, gz, sp = D.speed, y = fly ? D.hover : 0, face = null;
   if (d.state === 'attack') {
-    gx = d.x; gz = d.z; if (f && live(f)) { face = f; if (fly) { gx = f.x; gz = f.z; y = f.y + .3; } }
-    if (!d.hit && d.t >= D.hit) { d.hit = true; if (f && live(f)) { if (D.shot) s.shoot({ kind: 'demon', src: 'demon', x: d.x, z: d.z, y: 1, yaw: Math.atan2(f.x - d.x, f.z - d.z), speed: D.shot, r: .2, life: 1.2, home: 2, dmg, push: D.push }); else if (away(d.x, d.z, f) < D.near + .7 && f.y <= D.top) s.hit(f, { dmg, push: D.push, x: d.x, z: d.z, src: 'demon' }); } }
+    gx = d.x; gz = d.z; if (f && prey(f)) { face = f; if (fly) { gx = f.x; gz = f.z; y = f.y + .3; } }
+    if (!d.hit && d.t >= D.hit) { d.hit = true; if (f && prey(f)) { if (D.shot) s.shoot({ kind: 'demon', src: 'demon', x: d.x, z: d.z, y: 1, yaw: Math.atan2(f.x - d.x, f.z - d.z), speed: D.shot, r: .2, life: 1.2, home: 2, spare: true, dmg, push: D.push }); else if (away(d.x, d.z, f) < D.near + .7 && f.y <= D.top) s.hit(f, { dmg, push: D.push, x: d.x, z: d.z, src: 'demon' }); } }
     if (d.t >= D.time) { d.state = 'chase'; d.t = 0; d.wait = D.wait; }
   } else {
     f = d.foe = choose(P, d, D); const st = f ? 'chase' : 'follow'; if (d.state !== st) { d.state = st; d.t = 0; }
@@ -27,13 +27,13 @@ function stepDemon(P, d, dt) {
 function godTo(P, state) { const G = POWERS.god, g = P.god; g.state = state; g.t = 0; g.dur = G[state]; P.sim.emit('god', { state }); }
 export function castGod(P) { const G = POWERS.god; P.god = { state: 'arrive', t: 0, dur: 0, x: G.x, z: G.z, aim: [-8, 0], wave: G.wave[0], power: P.casts++ % 2 ? 'water' : 'tsunami', done: new Map(), foe: null, next: 0 }; P.spend('god', G.arrive + G.tsunami + G.leave); godTo(P, 'arrive'); }
 export function stepGod(P, dt) {
-  const s = P.sim, G = POWERS.god, g = P.god, hit = f => { g.done.set(f, (g.done.get(f) || 0) + 1); s.hit(f, { dmg: G.dmg, push: G.push, heavy: true, x: g.state === 'water' ? g.x : f.x + 1, z: g.state === 'water' ? g.z : f.z, src: 'god' }); }; g.t += dt;
+  const s = P.sim, G = POWERS.god, g = P.god, hit = f => { g.done.set(f, (g.done.get(f) || 0) + 1); s.hit(f, { dmg: f.hp, push: G.push, heavy: true, x: g.state === 'water' ? g.x : f.x + 1, z: g.state === 'water' ? g.z : f.z, src: 'god' }); }; g.t += dt;
   if (g.state === 'tsunami') { const was = g.wave; g.wave = G.wave[0] + (G.wave[1] - G.wave[0]) * Math.min(1, g.t / g.dur); for (const f of [...s.foes]) if (live(f) && !g.done.has(f) && f.x >= g.wave && f.x <= was + .6) hit(f); }
   if (g.state === 'water') { // one enemy after another, danger first
-    if (!g.foe || !live(g.foe)) { let b = 1e9; g.foe = null; for (const f of s.foes) if (live(f) && Math.abs(f.z) < G.beach) { const v = (g.done.get(f) || 0) * 9 - (f.held ? 1 + f.held.danger : 0) + away(...g.aim, f) * .03; if (v < b) { b = v; g.foe = f; } } g.next = G.each; }
+    if (!g.foe || !live(g.foe)) { let b = 1e9; g.foe = null; for (const f of s.foes) if (live(f)) { const v = (Math.abs(f.z) < G.beach ? 0 : 5) - (f.held ? 1 + f.held.danger : 0) + away(...g.aim, f) * .03; if (v < b) { b = v; g.foe = f; } } g.next = G.each; }
     if (g.foe) { const k = Math.min(1, dt / Math.max(dt, g.next)); g.aim[0] += (g.foe.x - g.aim[0]) * k; g.aim[1] += (g.foe.z - g.aim[1]) * k; if ((g.next -= dt) <= 1e-6) { hit(g.foe); g.foe = null; } }
   }
-  P.dials.god.on = Math.max(0, P.dials.god.on - dt); if (g.t >= g.dur) { if (g.state === 'arrive') godTo(P, g.power); else if (g.state === 'leave') { P.god = null; P.dials.god.on = 0; } else { s.next = Math.max(s.next, s.t + G.calm); godTo(P, 'leave'); } }
+  P.dials.god.on = Math.max(0, P.dials.god.on - dt); if (g.t >= g.dur) { if (g.state === 'arrive') godTo(P, g.power); else if (g.state === 'leave') { P.god = null; P.dials.god.on = 0; } else { for (const f of [...s.foes]) if (live(f)) hit(f); s.next = Math.max(s.next, s.t + G.calm); godTo(P, 'leave'); } }
 }
 // mecha
 function mechaTo(P, state) { const m = P.mecha; m.state = state; m.t = 0; m.dur = POWERS.mecha[state]; P.sim.emit('mecha', { state }); }

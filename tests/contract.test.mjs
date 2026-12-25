@@ -45,3 +45,8 @@ test('shots pierce, bounce, blast and come home', () => {
   const s = mk(); assert.deepEqual(run(s, { dmg: 1, back: true, out: .6 }, 200), [1, 1, 1]); assert.equal(s.shots.length, 0);
 });
 test('the stats screen rates match the amounts', () => { const s = startLevel({ ...everything(), level: 2 }, 1); s.turtles.forEach(t => { t.state = 'sea'; }); s.gone = 7; for (const l of s.pay().lines) { const [, rate, n] = /\$(\d+) (?:per (turtle|heavy))?/.exec(l.note); if (n) assert.equal(l.amount, rate * (n === 'turtle' ? 12 : 7), l.id); } });
+test('blocked browser storage: the game still loads and keeps the player in memory', () => {
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'localStorage'), p = { ...newPlayer(), money: 40 }; Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('blocked'); } });
+  try { erase(); assert.deepEqual(load(), newPlayer()); assert.equal(save(p), false); assert.deepEqual(load(), p); assert.deepEqual(erase(), newPlayer()); } finally { if (was) Object.defineProperty(globalThis, 'localStorage', was); else delete globalThis.localStorage; }
+});
+test('the mecha needs both the Buster Sword and the rocket launcher', () => { const no = o => canBuy({ ...rich(), owned: { broom: 1, ...o } }, 'mecha'); assert.deepEqual(no({ buster: 1 }).needs, ['rocket']); assert.deepEqual(no({ rocket: 1 }).needs, ['buster']); assert.ok(no({ buster: 1, rocket: 1 }).ok); });

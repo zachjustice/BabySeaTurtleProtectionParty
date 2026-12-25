@@ -47,7 +47,8 @@ test('snacks hold raccoons, then gulls, never a thief, and refill', () => {
   const h = still(make({ snack: 1 })), S = h.powers.traps[1], e = foe(h, 'raccoon', S.x, S.z); run(h, 1); assert.equal(e.state, 'eat'); assert.ok(h.hit(e, { dmg: 1, x: e.x + 1, z: e.z, src: 'broom' })); run(h, .1); assert.equal(S.eater, null); assert.equal(e.hp, 8);
 });
 test('demons: one per level, every type frees a turtle', () => {
-  for (const type of ['melee', 'ranged', 'flying']) for (const kind of ['raccoon', 'gull']) { const s = make({ demon: 1 }, [type]), t = walker(s), f = thief(s, kind, t, { y: kind === 'gull' ? .55 : 0, hp: 1 }); Object.assign(s.powers.demons[0], { x: -9.5, z: 1 }); run(s, 6, input({ ax: -13, az: 5 })); assert.equal(s.stats.by.demon, 1, type + kind); assert.notEqual(t.state, 'lost'); }
+  for (const type of ['melee', 'ranged', 'flying']) for (const kind of ['raccoon', 'gull']) { const s = make({ demon: 1 }, [type]), t = walker(s), f = thief(s, kind, t, { y: kind === 'gull' ? .55 : 0, hp: 1 }); Object.assign(s.powers.demons[0], { x: -9.5, z: 1 }); s.ranger.x = -10; run(s, 6, input({ ax: -13, az: 5 })); assert.equal(s.stats.by.demon, 1, type + kind); assert.notEqual(t.state, 'lost'); }
+  const far = make({ demon: 1 }, ['flying']), g = foe(far, 'teen', far.ranger.x + 8, 0, { state: 'none' }); run(far, 5); assert.equal(g.hp, 9, 'only near the ranger'); far.ranger.x += 5; run(far, 5); assert.ok(g.hp < 9);
   const s = make({ demon: 3 }, ['melee', 'flying']); assert.deepEqual(s.powers.demons.map(d => d.type), ['melee', 'flying', 'melee']);
 });
 test('god: tsunami then water, both reach everyone, turtles are safe', () => {
@@ -80,4 +81,30 @@ test('everything at once with wild input: finite, in bounds, and the same every 
 test('powers do not change who visits, and help without winning a hard level alone', () => {
   const who = P => { const s = startLevel({ ...newPlayer(), level: 4, owned: { broom: 1, ...P } }, 2), L = []; run(s, 20, input(), () => {}).forEach(e => e.k === 'visit' && L.push(e.kind)); return L; }; const a = who({}), b = who({ turret: 3 }), n = Math.min(a.length, b.length); assert.ok(n > 3); assert.deepEqual(a.slice(0, n), b.slice(0, n));
   const av = (P, bot, f = playPowers) => { let n = 0; for (let i = 1; i <= 8; i++) n += f({ ...newPlayer(), level: 5, owned: { broom: 1, ...P }, picks: { demon: ['melee', 'ranged', 'flying'].slice(0, P.demon) } }, i, BOTS[bot]).saved / 8; return n; }, base = av({}, 'average', playLevel); for (const P of [{ demon: 3 }, { turret: 3 }, { slam: 1 }, { heavier: 3 }, { god: 1 }, { mecha: 1 }, { snack: 2, poison: 2 }]) assert.ok(av(P, 'average') > base, JSON.stringify(P)); for (const P of [{ demon: 3 }, { turret: 3 }]) assert.ok(av(P, 'idle') < 6, JSON.stringify(P));
+});
+test('jets: one blast, one more when the ranger frees the turtle, then the dash', () => {
+  const s = make({ jets: 1, sprint: 1, faster: 3 }), t = walker(s, -14); foe(s, 'teen', -9, 2, { state: 'none' }); let blasts = 0, was = 0; const go = sec => run(s, sec, input(), () => { if (t.jetT > was) blasts++; was = t.jetT; if (t.x > -9) t.x = -9; }); go(9); assert.equal(blasts, 1); assert.ok(t.sprintT > 0 || t.restT > 0);
+  for (const [src, n] of [['broom', 2], ['bite', 2], ['demon', 2], ['slam', 3]]) { t.state = 'crawl'; t.y = 0; const f = foe(s, 'raccoon', t.x, t.z, { hp: 1 }); s.grab(f, t); s.hit(f, { dmg: 1, x: f.x + 1, z: f.z, src }); go(4); assert.equal(blasts, n, src); }
+  const pace = P => { const s = make(P), t = walker(s); t.jetT = 1; return s.powers.turtlePace(t); }; assert.equal(pace({ jets: 1, faster: 3 }), pace({ jets: 1 }));
+});
+test('nobody can stand still and win later levels', () => {
+  const passes = (owned, level, seeds = 12) => { let n = 0; for (let i = 0; i < seeds; i++) n += playLevel({ ...newPlayer(), level, owned: { broom: 1, ...owned }, picks: { demon: ['melee', 'ranged', 'flying'] } }, i, BOTS.idle).passed; return n; }, kit = { faster: 3, heavier: 1, bite: 1, turret: 1, jets: 1 };
+  assert.ok(passes(kit, 5) <= 2); for (const l of [6, 12]) assert.equal(passes(kit, l), 0); for (const l of [8, 12]) assert.ok(passes(auto, l) <= 5, 'everything, level ' + l);
+});
+test('god: nobody new comes, nobody gets away, everybody goes at any level', () => {
+  for (const level of [3, 7, 30]) for (const casts of [0, 1]) for (let seed = 1; seed < 9; seed++) {
+    const s = startLevel({ ...newPlayer(), level, owned: { broom: 1, god: 1 } }, seed), inp = input(); s.powers.casts = casts; while (s.t < 11 || !s.foes.some(f => f.held && !f.safe)) run(s, DT, inp); const L = s.foes.filter(f => !f.safe), lost = s.lost, n = s.n; inp.god = true; run(s, DT, inp); while (s.powers.awe) run(s, DT, inp);
+    assert.equal(s.n, n); assert.equal(s.lost, lost); assert.ok(L.every(f => f.safe)); assert.ok(s.foes.every(f => f.safe)); assert.ok(L.filter(f => f.hp > 0).every(f => f.calm)); }
+});
+test('demons leave an enemy at a snack alone', () => {
+  for (const type of ['melee', 'ranged', 'flying']) { const s = still(make({ snack: 1, demon: 3 }, [type, type, type])), T = s.powers.traps[1], f = foe(s, 'raccoon', T.x, T.z, { state: 'in' }); Object.assign(s.ranger, { x: T.x - 2, z: T.z - 2 }); let ate = 0; run(s, 6.2, input(), () => { if (f.state === 'eat') ate += DT; }); near(ate, POWERS.snack.eat, .1, type); assert.equal(f.hp, 9); }
+  const s = still(make({ snack: 1 })), T = s.powers.traps[1], f = foe(s, 'raccoon', T.x, T.z); run(s, .5); s.shoot({ kind: 'demon', src: 'demon', x: T.x - 3, z: T.z, yaw: Math.PI / 2, spare: true }); run(s, 1); assert.equal(f.hp, 9);
+});
+test('a tap in the air or stepping out of the mecha is kept for the landing', () => {
+  const count = (id, P, before, s = new Sim(3, { first: 1e9 }, { weapons: [{ id, level: 1 }], powers: P, demons: [] })) => { let n = 0; const inp = input(), go = sec => { n += run(s, sec, inp).filter(e => ['fire', 'swing'].includes(e.k) && e.src !== 'mecha').length; }; for (const d of Object.values(s.powers.dials)) d.cool = 0; before(inp, go); go(1); return n; };
+  for (const id of ['broom', 'gun']) {
+    for (const lead of [.45, .2, .03]) assert.equal(count(id, { slam: 1 }, (inp, go) => { inp.slam = true; go(.5 - lead); inp.press = true; }), 1, `${id} ${lead}`);
+    assert.equal(count(id, { slam: 1 }, (inp, go) => { inp.slam = true; go(.6); }), 0); assert.equal(count(id, { mecha: 1 }, (inp, go) => { inp.mecha = true; go(15.2); inp.press = true; }), 1); assert.equal(count(id, { mecha: 1 }, (inp, go) => { inp.mecha = true; go(8); inp.press = true; go(7.5); }), 0, 'a shot of the mecha is not kept');
+  }
+  assert.equal(count('gun', { slam: 1 }, (inp, go) => { inp.down = inp.press = true; go(.1); inp.slam = true; go(.1); inp.down = false; go(.1); inp.down = true; }), 2, 'pressed again in the air and held'); assert.equal(count('gun', { mecha: 1 }, (inp, go) => { inp.mecha = true; inp.down = true; go(15.5); }), 1, 'held through the mecha');
 });

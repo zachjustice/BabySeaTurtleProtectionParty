@@ -82,3 +82,24 @@ test('whole rounds: no NaN, always end, repeat exactly', () => {
   }
 });
 test('gear luck does not change who visits', () => { const who = id => { const s = new Sim(3, { clock: 3, active: 9 }, { weapons: [{ id, level: 1 }], powers: {}, demons: [] }), L = [], inp = { mx: 0, mz: 0, ax: 5, az: 9, down: true }; for (let i = 0; i < 1200; i++) { s.step(1 / 60, inp); L.push(...s.ev.splice(0).filter(e => e.k === 'visit').map(e => e.kind)); } return L; }; assert.deepEqual(who('paintgun'), who('spear')); });
+test('stun holds an enemy still, slow makes a thief late', () => {
+  const g = rig(['broom'], [[4, 0, 'raccoon']]), f = g.all[0]; f.state = 'flee'; g.s.hit(f, { dmg: 1, push: 0, stun: 1, x: 0, z: 0, src: 'airhorn' }); f.state = 'flee'; const x = f.x; g.run(.9); assert.equal(f.x, x); g.run(.5); assert.notEqual(f.x, x);
+  const away = slow => { const g = rig(['broom'], [[4, 0, 'gull']]), f = g.all[0], t = g.s.turtles[0]; Object.assign(t, { state: 'crawl', x: f.x, z: 0 }); g.s.grab(f, t); if (slow) g.s.hit(f, { light: true, slow: [.5, 99], src: 'turret' }); let n = 0; while (t.state === 'held') { g.run(1 / 60); n++; } return n; }; assert.ok(Math.abs(away(true) / away(false) - 2) < .05);
+});
+test('a slow teen walks slower but blocks no longer', () => {
+  const go = slow => { const s = new Sim(1, { first: 1e9 }); s.turtles.forEach(t => { t.wait = 1e9; }); const t = s.turtles[0], f = { id: 0, kind: 'teen', look: 0, slot: 0, x: -5, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, t: 0, state: 'walk', hp: 9, target: null, held: null, flash: 0, dist: 0 }; Object.assign(t, { state: 'crawl', x: -10, z: 0, lane: 0 }); s.foes.push(f); let b = 0, at = 0; for (let i = 0; i < 1800; i++) { if (slow) { f.slow = .4; f.slowT = 1; } s.step(1 / 60, { mx: 0, mz: 0, ax: 0, az: 0 }); if (t.state === 'block') b += 1 / 60; if (i === 30) at = f.x; } return [b, at]; };
+  const [a, x] = go(false), [b, y] = go(true); assert.ok(a > 7.5 && b < a + .5, `${a} ${b}`); assert.ok(y > x + .3);
+});
+test('a weaker slow does not make a stronger one last, and a full stomach is on its own', () => {
+  const g = rig(['broom'], [[4, 0]]), f = g.all[0], h = (p, t) => g.s.hit(f, { light: true, slow: [p, t], src: 'turret' }); h(.4, 1); h(.7, 9); assert.deepEqual([f.slow, f.slowT], [.4, 1]); h(.4, 2); assert.equal(f.slowT, 2); g.run(2.1); h(.7, 1); assert.equal(f.slow, .7); h(.4, .5); assert.deepEqual([f.slow, f.slowT], [.4, .5]);
+  const k = rig(['paintgun'], [[4, 0, 'raccoon']]), r = k.all[0]; r.state = 'gone'; Object.assign(r, { state: 'stand', full: .6, fullT: 9 }); k.inp.down = true; k.run(.6); k.inp.down = false; assert.equal(r.slow, .4); k.run(3); assert.ok(!(r.slowT > 0) && r.fullT > 4);
+});
+test('paint does not flash or count as a hit, other light hits flash little, in real time', () => {
+  const g = rig(['paintgun'], [[4, 0]]); g.inp.down = true; let on = 0; for (let i = 0; i < 60; i++) { g.run(1 / 60); on += g.all[0].flash > 0; } assert.equal(on, 0);
+  const s = rig(['broom'], [[4, 0]]), f = s.all[0]; s.s.hit(f, { light: true, dmg: 0, slow: [.7, 1], paint: true, src: 'turret' }); assert.equal(s.s.stats.hits, 0); s.s.hit(f, { light: true, dmg: .1, src: 'turret' }); assert.equal(s.s.stats.hits, 1);
+  let lit = 0; for (let i = 0; i < 120; i++) { s.s.hit(f, { light: true, dmg: .1, slow: [.1, 9], src: 'turret' }); s.run(1 / 60); lit += f.flash > 0; } assert.ok(lit > 5 && lit <= 24, 'frames lit ' + lit);
+});
+test('nothing pushes the ranger off the beach or traps them at the edge', () => {
+  const B = CFG.bounds, moves = p => Math.max(...Array.from({ length: 16 }, (_, a) => { const g = rig(['broom']); Object.assign(g.s.ranger, { x: p.x, z: p.z }); g.inp.mx = Math.sin(a * Math.PI / 8); g.inp.mz = Math.cos(a * Math.PI / 8); g.run(1); return Math.hypot(g.s.ranger.x - p.x, g.s.ranger.z - p.z); }));
+  for (const [x, z, r] of CFG.solids) for (let i = 0; i < 24; i++) for (const heavy of [0, 1]) { const a = i / 12 * Math.PI, g = rig(['ninja']), p = g.s.ranger; p.x = x - Math.sin(a) * 1.6; p.z = z - Math.cos(a) * 1.6; if (Math.abs(p.z) > 6.1) continue; Object.assign(g.inp, { ax: x + Math.sin(a) * 5, az: z + Math.cos(a) * 5, down: !!heavy, press: !heavy, mx: Math.sin(a), mz: Math.cos(a) }); for (let k = 0; k < 80; k++) { if (k > 28) g.inp.down = false; g.run(1 / 60); assert.ok(p.z >= B.z0 && p.z <= B.z1 && p.x >= B.x0 && p.x <= B.x1, `${p.x} ${p.z}`); } assert.ok(moves(p) > 1.5, `stuck at ${p.x} ${p.z}`); }
+});
