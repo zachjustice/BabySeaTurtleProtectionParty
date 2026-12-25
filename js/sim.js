@@ -38,8 +38,8 @@ export class Sim {
   get saved() { return this.turtles.filter(t => t.state === 'sea').length; }
   get lost() { return this.turtles.filter(t => t.state === 'lost').length; }
   pay() { // lines: what the stats screen lists
-    const s = this.saved, P = this.C.pay, k = v => Math.round(v * P.scale), federal = k(s * P.turtle), state = k(s >= P.bonusAt ? P.bonus : 0), priv = k(this.gone * P.heavy), stream = k(this.powers.bonus(s)), L = [{ id: 'federal', label: 'Federal grant', note: `$${k(P.turtle)} per turtle`, amount: federal }, { id: 'state', label: 'State grant', note: `$${k(P.bonus)} for ${P.bonusAt} or more`, amount: state }, { id: 'private', label: 'Private donors', note: `$${k(P.heavy)} per heavy hit`, amount: priv }];
-    if (this.powers.lv('gopro')) L.push({ id: 'stream', label: 'Live-stream', note: `$${s ? Math.round(stream / s) : 0} per turtle`, amount: stream }); return { federal, state, private: priv, stream, lines: L, total: federal + state + priv + stream };
+    const s = this.saved, P = this.C.pay, k = v => Math.round(v * P.scale), federal = s * k(P.turtle), state = k(s >= P.bonusAt ? P.bonus : 0), priv = this.gone * k(P.heavy), live = k(this.powers.bonus(1)), stream = s * live, L = [{ id: 'federal', label: 'Federal grant', note: `$${k(P.turtle)} per turtle`, amount: federal }, { id: 'state', label: 'State grant', note: `$${k(P.bonus)} for ${P.bonusAt} or more`, amount: state }, { id: 'private', label: 'Private donors', note: `$${k(P.heavy)} per heavy hit`, amount: priv }];
+    if (this.powers.lv('gopro')) L.push({ id: 'stream', label: 'Live-stream', note: `$${live} per turtle`, amount: stream }); return { federal, state, private: priv, stream, lines: L, total: federal + state + priv + stream };
   }
   // what a level hands back. finishLevel() in player.js takes it.
   result() { const s = this.saved; return { round: this.round, level: this.level, passed: s >= this.C.pass, turtles: this.turtles.length, saved: s, lost: this.lost, time: this.t, hits: this.stats.hits, defeated: this.stats.defeated, by: { ...this.stats.by }, pay: this.pay() }; }
@@ -53,15 +53,21 @@ export class Sim {
     if (!this.done && this.turtles.every(t => t.state === 'sea' || t.state === 'lost')) { this.over += dt; if (this.over > 1.4) { this.done = true; this.emit('done'); } }
   }
   think(f, dt) {
-    if (f.stunT > 0) { f.stunT -= dt; this.slide(f, dt); return; } let k = f.safe ? 1 : this.powers.foePace(f); if (f.slowT > 0) { f.slowT -= dt; if (!f.safe) k *= f.slow; } this['do_' + f.kind](f, dt * k);
+    if (f.flash > 0) f.flash -= dt; if (f.stunT > 0) { f.stunT -= dt; this.slide(f, dt); return; }
+    let slow = 1; if (f.slowT > 0) { f.slowT -= dt; slow = f.slow; } if (f.fullT > 0) { f.fullT -= dt; slow = Math.min(slow, f.full); } const k = f.safe ? 1 : this.powers.foePace(f) * slow;
+    if (f.kind === 'teen') this.do_teen(f, dt, k); else if (this.powers.eats(f)) this.powers.eat(f, dt * k); else this['do_' + f.kind](f, dt * k); // a slow thief is late in everything, a slow teen only walks slower
   }
   // ranger
   move(dt, inp) {
     const p = this.ranger, C = this.C, L = hyp(inp.mx, inp.mz) || 1, heavy = p.act?.k === 'heavy', top = heavy ? 1.2 : p.hold > .16 ? C.runCharging : C.run, m = hyp(inp.mx, inp.mz) > .01 ? 1 : 0;
     const wx = inp.mx / L * top * m, wz = inp.mz / L * top * m, k = 1 - Math.exp(-C.accel * dt); p.vx += (wx - p.vx) * k; p.vz += (wz - p.vz) * k;
     p.x = clamp(p.x + p.vx * dt, C.bounds.x0, C.bounds.x1); p.z = clamp(p.z + p.vz * dt, C.bounds.z0, C.bounds.z1); p.moved += hyp(p.vx, p.vz) * dt;
-    for (const [x, z, r] of C.solids) { const dx = p.x - x, dz = p.z - z, d = hyp(dx, dz), q = r + .3; if (d < q && d > 0) { p.x = x + dx / d * q; p.z = z + dz / d * q; } }
+    this.clear(p);
     const ax = inp.ax - p.x, az = inp.az - p.z; if (hyp(ax, az) > .15) p.yaw = p.act ? turn(p.yaw, Math.atan2(ax, az), 7 * dt) : turn(p.yaw, Math.atan2(ax, az), 22 * dt);
+  }
+  clear(p) { // out of solid things. Where that would leave the beach, stop beside them on the edge
+    const { solids, bounds: B } = this.C; for (const [x, z, r] of solids) { const dx = p.x - x, dz = p.z - z, d = hyp(dx, dz), q = r + .3; if (d < q && d > 0) { p.x = x + dx / d * q; p.z = z + dz / d * q; } }
+    if (p.z >= B.z0 && p.z <= B.z1) return; p.z = clamp(p.z, B.z0, B.z1); for (const [x, z, r] of solids) { const dx = p.x - x, dz = p.z - z, q = r + .3; if (hyp(dx, dz) < q) p.x = x + (dx < 0 ? -1 : 1) * Math.sqrt(q * q - dz * dz); }
   }
   swing(dt, inp) {
     const p = this.ranger, C = this.arms.moves();
@@ -69,7 +75,7 @@ export class Sim {
     if (inp.down) { if (p.hold < 0) p.hold = 0; else { const was = p.hold; p.hold += dt; if (was < C.heavy.charge && p.hold >= C.heavy.charge) this.emit('charged'); } }
     else if (p.hold >= 0) { p.next = p.hold >= C.heavy.charge ? 'heavy' : 'swat'; p.hold = -1; }
     if (p.act) { p.act.t += dt; const a = p.act, S = C[a.k]; if (a.k === 'swat' ? a.t >= S.from && a.t <= S.to : a.t >= S.hit && !a.fired) { if (a.k === 'heavy') { a.fired = true; this.emit('slam', { x: p.x + Math.sin(p.yaw) * S.ahead, z: p.z + Math.cos(p.yaw) * S.ahead }); } this.strike(a); } if (a.t >= S.time) p.act = null; }
-    if (!p.act && p.next) { p.side = -p.side; p.act = { k: p.next, t: 0, hit: new Set(), side: p.side }; this.emit(p.next === 'heavy' ? 'heavyswing' : 'swing'); p.next = null; }
+    if (!p.act && p.next && this.arms.want == null) { p.side = -p.side; p.act = { k: p.next, t: 0, hit: new Set(), side: p.side, id: this.arms.now.id }; this.arms.begin(p.act); this.emit(p.next === 'heavy' ? 'heavyswing' : 'swing'); p.next = null; }
   }
   sweep(t) { const S = this.arms.moves().swat, u = clamp((t - S.from) / S.sweep, 0, 1); return S.half * (2 * u * u * (3 - 2 * u) - 1); } // broom angle from facing
   strike(a) {
@@ -82,11 +88,11 @@ export class Sim {
     }
   }
   // Every way to hurt an enemy ends here. dmg, x and z (where it came from), src (item id).
-  // push: m/s. heavy: counts as a heavy hit. light: no flinch, keeps its turtle. slow: [pace, seconds]. stun: seconds.
+  // push: m/s. heavy: counts as a heavy hit. light: no flinch, keeps its turtle. slow: [pace, seconds], a weaker one is ignored. stun: seconds. paint: no flash.
   hit(f, o) {
-    if (f.safe || f.dead) return false; const heavy = !!o.heavy; if (o.slow) { f.slow = f.slowT > 0 ? Math.min(f.slow, o.slow[0]) : o.slow[0]; f.slowT = Math.max(f.slowT || 0, o.slow[1]); }
-    f.hp -= o.dmg || 0; f.flash = .09; this.stats.hits++; const out = f.hp <= 1e-6;
-    if (out || !o.light) { const dx = f.x - o.x, dz = f.z - o.z, d = hyp(dx, dz) || 1, push = o.push ?? (heavy ? 11 : 5.5); f.vx = dx / d * push; f.vz = dz / d * push; this.release(f); f.most = 0; f.t = 0; f.state = out ? 'stun' : 'flinch'; }
+    if (f.safe || f.dead) return false; const heavy = !!o.heavy; if (o.slow) { const [k, t] = o.slow, on = f.slowT > 0; if (!on || k < f.slow) { f.slow = k; f.slowT = t; } else if (k === f.slow) f.slowT = Math.max(f.slowT, t); }
+    f.hp -= o.dmg || 0; if (o.dmg > 0) this.stats.hits++; if (!o.light) f.flash = .09; else if (!o.paint && !(this.t < f.lit)) { f.flash = .04; f.lit = this.t + .25; } const out = f.hp <= 1e-6;
+    if (out || !o.light) { const dx = f.x - o.x, dz = f.z - o.z, d = hyp(dx, dz) || 1, push = o.push ?? (heavy ? 11 : 5.5), t = f.held; f.vx = dx / d * push; f.vz = dz / d * push; this.release(f); if (t) this.powers.freed(t, o.src); f.most = 0; f.t = 0; f.state = out ? 'stun' : 'flinch'; }
     if (out) { f.safe = true; f.stunT = 0; this.rest(heavy); if (heavy) this.gone++; this.stats.defeated++; this.stats.by[o.src] = (this.stats.by[o.src] || 0) + 1; this.emit('defeat', { x: f.x, y: f.y, z: f.z, kind: f.kind, src: o.src }); } else if (o.stun) f.stunT = Math.max(f.stunT || 0, o.stun);
     this.emit('hit', { x: f.x, y: f.y, z: f.z, heavy, light: !!o.light, kind: f.kind, src: o.src, out }); return true;
   }
@@ -112,7 +118,7 @@ export class Sim {
   }
   // visitors
   spawn() {
-    const onSand = this.turtles.some(t => t.state === 'crawl' || t.state === 'block' || t.state === 'nest'); if (!onSand) return;
+    const onSand = this.turtles.some(t => t.state === 'crawl' || t.state === 'block' || t.state === 'nest'); if (!onSand || this.powers.awe) return;
     const active = this.foes.filter(f => !f.safe || f.calm && f.z > -6).length; if (active >= this.C.active || this.t < this.next) return;
     const kind = this.C.order[this.n % this.C.order.length]; if (!this.turtles.some(t => this.free(t) && t.x > this.C.nest[0] + 1.2)) return;
     const f = { id: this.n++, kind, look: 0, slot: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, t: 0, state: 'in', hp: this.C[kind].hp, target: null, held: null, flash: 0, dist: 0 };
@@ -123,7 +129,7 @@ export class Sim {
   }
   pick(f, w) { let best = null, b = -1e9; for (const t of this.turtles) if (this.free(t)) { const v = w(t) + this.r() * 2; if (v > b) { b = v; best = t; } } return best; }
   go(f, x, z, sp, dt, lim = 9) { const dx = x - f.x, dz = z - f.z, d = hyp(dx, dz); if (d > .02) { f.yaw = turn(f.yaw, Math.atan2(dx, dz), lim * dt); const s = Math.min(sp * dt, d); f.x += dx / d * s; f.z += dz / d * s; f.dist += s; } return d; }
-  slide(f, dt) { f.x += f.vx * dt; f.z += f.vz * dt; const k = Math.exp(-6 * dt); f.vx *= k; f.vz *= k; if (f.flash > 0) f.flash -= dt; }
+  slide(f, dt) { f.x += f.vx * dt; f.z += f.vz * dt; const k = Math.exp(-6 * dt); f.vx *= k; f.vz *= k; }
   leave(f) { f.dead = true; if (f.held) f.held.by = null; f.held = null; }
   // 0..1, turtle is lost at 1
   fuse(f, left) { const t = f.held; f.most = Math.max(f.most || 0, left); t.danger = Math.max(t.danger, clamp(1 - left / f.most, 0, 1)); }
@@ -151,12 +157,12 @@ export class Sim {
     else if (f.state === 'stun') { if (f.t > .4) { f.state = 'flee'; f.t = 0; } }
     else if (f.state === 'flee') { this.go(f, f.x < -13 ? -23 : f.x - 1, f.x < -13 ? f.z : (f.z > 0 ? 10 : -10), 5, dt); if (f.x < -21.5 || Math.abs(f.z) > 8.6) this.leave(f); }
   }
-  do_teen(f, dt) {
-    const K = this.C.teen; f.t += dt; if (f.state === 'block' && (f.shown = (f.shown || 0) + dt) > K.bored) { f.state = 'flee'; f.calm = true; f.safe = true; f.t = 0; this.rest(false); } this.slide(f, dt); const near = t => t.state === 'crawl' || t.state === 'block';
+  do_teen(f, dt, k = 1) { // k: walking pace
+    const K = this.C.teen, wait = this.powers.awe ? 0 : dt; f.t += dt; if (f.state === 'block' && (f.shown = (f.shown || 0) + wait) > K.bored) { f.state = 'flee'; f.calm = true; f.safe = true; f.t = 0; this.rest(false); } this.slide(f, dt); const near = t => t.state === 'crawl' || t.state === 'block';
     if (f.state === 'walk' || f.state === 'block') {
       let T = f.target; if (!T || !near(T) || T.x > shore(T.z) - 2.2) { T = null; let b = 1e9; for (const t of this.turtles) if (near(t) && t.x < shore(t.z) - 3 && !this.foes.some(o => o !== f && o.kind === 'teen' && o.target === t)) { const d = hyp(t.x + 1 - f.x, t.z - f.z) + (this.foes.some(o => o !== f && o.kind === 'teen' && o.target && hyp(o.target.x - t.x, o.target.z - t.z) < 1.3) ? 6 : 0); if (d < b) { b = d; T = t; } } f.target = T; if (f.state === 'block') { f.state = 'walk'; f.t = 0; } }
-      if (!T) { const [x, z] = K.spots[f.slot % 3]; this.go(f, x, z, K.walk, dt); this.apart(f, dt); if ((f.idle = (f.idle || 0) + dt) > 2.5) { f.state = 'flee'; f.calm = true; f.safe = true; f.t = 0; this.rest(false); } return; }
-      const d = this.go(f, T.x + 1.05, T.z, f.state === 'block' ? 1 : K.walk, dt); this.apart(f, dt); if (d < .25 || (d < .95 && this.foes.some(o => o !== f && o.kind === 'teen' && o.state === 'block' && hyp(o.x - f.x, o.z - f.z) < 1.05))) { if (f.state === 'walk') { f.state = 'block'; f.t = 0; } f.yaw = turn(f.yaw, Math.atan2(T.x - f.x, T.z - f.z), 10 * dt); }
+      if (!T) { const [x, z] = K.spots[f.slot % 3]; this.go(f, x, z, K.walk * k, dt); this.apart(f, dt); if ((f.idle = (f.idle || 0) + wait) > 2.5) { f.state = 'flee'; f.calm = true; f.safe = true; f.t = 0; this.rest(false); } return; }
+      const d = this.go(f, T.x + 1.05, T.z, (f.state === 'block' ? 1 : K.walk) * k, dt); this.apart(f, dt); if (d < .25 || (d < .95 && this.foes.some(o => o !== f && o.kind === 'teen' && o.state === 'block' && hyp(o.x - f.x, o.z - f.z) < 1.05))) { if (f.state === 'walk') { f.state = 'block'; f.t = 0; } f.yaw = turn(f.yaw, Math.atan2(T.x - f.x, T.z - f.z), 10 * dt); }
     } else if (f.state === 'flinch') { if (f.t > .8) { f.state = 'walk'; f.t = 0; } }
     else if (f.state === 'stun') { if (f.t > .5) { f.state = 'flee'; f.t = 0; } }
     else if (f.state === 'flee') { this.go(f, -4.6, -9, f.calm ? 3.4 : 4.4, dt); if (f.z < -8.3) this.leave(f); }
