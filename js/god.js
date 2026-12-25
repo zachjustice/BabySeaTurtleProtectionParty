@@ -25,6 +25,11 @@ export const headTurn = (x, z, ax, az) => clamp(Math.atan2(az - z, x - ax) - .42
 export const part = g => g.dur > 0 ? clamp((g.t || 0) / g.dur) : 1;
 // How far the wave has grown (u of the tsunami). It comes up after the arms have hit the water.
 export const swell = u => step(SLAM + .01, .42, u) * (1 - step(.86, 1, u));
+// The water gun: how much of its way the jet has gone, t seconds into a state of length dur. Over 1 before the rules' first hit (`spout` and `each` in powers.js).
+const SPRAY = .17, END = .88;
+export const jetFront = (t, dur) => Math.max(0, t - SPRAY * dur) * 4;
+// True while the camera stands back to show him: until he is under.
+export const wideView = g => !!g && !(g.state === 'leave' && part(g) >= .7);
 let files = null;
 export const loadGod = () => files ??= Promise.all([loadModel('models/god.gltf.json'), loadPicture('models/god_c.webp'), loadPicture('models/god_n.webp')]).catch(e => { files = null; throw e; });
 // The wave: a curling sheet that runs along z. Local x is ahead of the crest line (toward the dunes is minus).
@@ -67,7 +72,7 @@ export function createGod(scene, { gl, cam } = {}) {
     if (!g) { hide(); return fx.update(dt); } last = g; const s = g.state, u = part(g), T = time, fresh = s !== was || u < at; at = u; if (fresh) { was = s; slam = false; since = 0; } since += dt;
     const p = blend.step(godPose(s, u, T), dt, fresh), rise = p.rise, gx = g.x - p.push, bed = Math.min(-.35, h(gx, g.z)), breathe = .012 * S(T * 1.6);
     // water gun: the aim glides from one target to the next, the head follows it
-    const to = g.aim && Number.isFinite(g.aim[0] + g.aim[1]) ? g.aim : [g.x - 14, g.z], wet = s === 'water'; if (wet) { const k = aim ? 1 - Math.exp(-9 * dt) : 1; aim ??= [...to]; aim[0] += (to[0] - aim[0]) * k; aim[1] += (to[1] - aim[1]) * k; high += ((g.aimY || 0) - high) * k; }
+    const to = g.aim && Number.isFinite(g.aim[0] + g.aim[1]) ? g.aim : [g.x - 14, g.z], wet = s === 'water'; if (wet) { const k = aim ? 1 - Math.exp(-60 * dt) : 1; aim ??= [...to]; aim[0] += (to[0] - aim[0]) * k; aim[1] += (to[1] - aim[1]) * k; high += ((g.aimY || 0) - high) * k; }
     let off = -turned; if (wet && bones) { q.copy(place('head', 0, 0, 4)); place('head', 0, 0, 0); off = headTurn(v.x, v.z, ...aim) - headTurn(v.x, v.z, q.x, q.z); } turned = clamp(turned + off * (1 - Math.exp(-(wet ? 9 : 5) * ease(since / .35) * dt)), -1.5, 1.1); // measured on the head itself, because tilting it also swings the beak
     o.visible = true; o.position.set(gx, bed + (rise - 1) * 7 * SIZE + .05 * S(T * 1.1), g.z); o.rotation.set(0, FACE, 0);
     if (bones) { turn('body', -p.lean + breathe, .02 * S(T * .7), .025 * S(T * .8)); turn('neck', p.x * .4, (p.y + turned) * .5, p.roll * .3); turn('head', p.x * .6 + p.lean * .6 - .03 * S(T * 2.1), (p.y + turned) * .5, p.roll * .7); turn('jaw', -.62 * (1 - p.jaw) + .03 * S(T * 31) * step(1.1, 1.3, p.jaw), 0, 0);
@@ -80,7 +85,7 @@ export function createGod(scene, { gl, cam } = {}) {
     // tsunami
     const on = s === 'tsunami' && u > SLAM; W.visible = A.visible = on; if (on) { const x = g.wave ?? mix(2, -19, clamp((u - .25) / .6)), k = swell(u); W.position.set(x, Math.max(0, h(x, 0)) - .05, 0); W.material.uniforms.up.value = k; W.material.uniforms.curl.value = step(.34, .5, u); A.material.uniforms.front.value = x - .6; A.material.uniforms.k.value = 1 - step(.84, 1, u); const w = Math.max(2, 7 - x); A.position.set((x + 7) / 2, 0, 0); A.scale.set(w + 3, 1, WIDE * 2); const p = A.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, Math.max(.02, h(A.position.x + p.getX(i) * A.scale.x, p.getZ(i) * A.scale.z) + .06)); p.needsUpdate = true; if (beat) for (let i = 0; i < 5; i++) { const z = (Math.random() * 2 - 1) * WIDE * .8; fx.emit(x - .9, HIGH * k * .8 + .1, z, 1, { color: '#f2fbfa', size: .34, grow: 2, life: .6, spread: .4, speed: 1.4, v: [-3.2, 1.6, 0], g: 7, alpha: .8 }); fx.emit(x - 1.2, .25, z, 1, { color: '#e6f4f2', size: .32, grow: 1.8, life: .5, spread: .4, v: [-3, 1.2, 0], g: 5, alpha: .8 }); } }
     // the jet: it shoots out, holds, and its tail runs out by itself whatever comes next
-    const shoot = wet && u > .19 && u < .88; if (shoot && back > 0) { front = back = 0; } if (shoot) front += dt * 3.4; else if (front) back += dt * 3.2; if (back > 1.3) { front = 0; back = 1; } J.visible = front > 0 && !!aim;
+    const shoot = wet && u > SPRAY && u < END; if (shoot && back > 0) { front = back = 0; } if (shoot) front = jetFront(g.t, g.dur); else if (front) back += dt * 3.2; if (back > 1.3) { front = 0; back = 1; } J.visible = front > 0 && !!aim;
     if (J.visible) { if (bones) place('head', .1, -.8, 1.7); else v.set(g.x - 2.6, 2, g.z); q.set(aim[0], Math.max(0, h(aim[0], aim[1])) + .3 + high, aim[1]); J.position.copy(v); J.lookAt(q); const L = v.distanceTo(q), U = J.material.uniforms; U.len.value = L; U.front.value = front * 1.15; U.back.value = back > 0 ? back : -1; dir.subVectors(q, v).divideScalar(L);
       if (beat) { for (let i = 0; i < 2; i++) { const t = back + Math.random() * (Math.min(1, front) - back); if (t < 1 && t > .06) fx.emit(v.x + dir.x * L * t, v.y + (dir.y + bow(t)) * L, v.z + dir.z * L * t, 1, { color: '#eefafa', size: .13 + .16 * t, grow: 2.2, life: .4, spread: .16 + .2 * t, speed: .9, v: [dir.x * 7, 1.2 - 2 * t, dir.z * 7], g: 6, alpha: .7 }); }
         if (front > 1 && back < 1) { fx.emit(q.x, q.y, q.z, 3, { color: '#f1fbfa', size: .3, grow: 2.4, life: .5, spread: .35, speed: 3, v: [-1.4, 3, 0], g: 9, alpha: .85 }); fx.emit(q.x, q.y, q.z, 2, { color: '#d5efee', size: .16, grow: 1, life: .6, speed: 4, v: [0, 3.4, 0], g: 11 }); } } }

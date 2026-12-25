@@ -18,6 +18,12 @@ test('every tracer crosses the aim line at chest height, and the barrels point t
     const muzzle = m.muzzle().clone(), want = at.sub(muzzle).normalize(), barrel = muzzle.sub(V().setFromMatrixPosition(m.o.getObjectByName('barrels').matrixWorld)).normalize(); assert.ok(barrel.angleTo(want) < .1, 'barrels ' + barrel.angleTo(want));
   }
 });
+test('without the model file the stand-in still fires, from its gun', () => {
+  const scene = new THREE.Scene(), m = createMecha(scene), tracers = scene.getObjectByName('tracers'), M = new THREE.Matrix4(), p = V(), q = new THREE.Quaternion(), k = V(), s = state({ y: 1, yaw: 1, aim: 1 }); m.update(s, 1 / 60, 0); assert.ok(!m.ready && !tracers.visible); s.gun = true; let flashed = false; const burst = []; m.o.traverse(o => { if (o.material?.uniforms?.seed) burst.push(o); }); assert.equal(burst.length, 1);
+  for (let i = 1; i < 30; i++) { m.update(s, 1 / 60, i / 60); flashed ||= burst[0].visible; } assert.ok(flashed && tracers.visible && tracers.count > 0); assert.ok(burst[0].getWorldPosition(V()).distanceTo(m.muzzle()) < 1e-6);
+  for (let i = 0; i < tracers.count; i++) { tracers.getMatrixAt(i, M); M.decompose(p, q, k); assert.ok(m.muzzle().clone().sub(p).cross(V(0, 0, 1).applyQuaternion(q)).length() < .35, 'starts at the gun'); }
+  s.gun = false; for (let i = 0; i < 30; i++) m.update(s, 1 / 60, 1); assert.ok(!burst[0].visible && !tracers.visible);
+});
 test('the point the bullets go to keeps to sensible distances', () => {
   for (const [range, d] of [[undefined, 6], [0, 6], [NaN, 6], [.5, 3.5], [8, 8], [99, 20]]) assert.ok(Math.abs(target({ x: 0, z: 0, range }, Math.PI / 2, V()).x - d) < 1e-9);
 });
