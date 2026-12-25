@@ -206,8 +206,8 @@ def reef_gun(n):
             Cable([(s * .02, Y - .13, .4), (s * .05, Y - .17, .47), (s * .1, Y - .1, .55), (s * .15, Y + .02, .565)], .0035, te, 18); Rod((s * .028, Y - .105, .42), (s * .036, Y - .12, .455), .009, mat=sk, n=8)
         eyes(m, (.037, Y - .125, .468), .023, (0, -1, 0), .45, out=.45)
         # the claw that does the work; the other one is tiny
-        X = .0; Z = .4; Cable([(.045, Y - .085, .36), (.075, Y - .13, .335), (.05, Y - .16, .35)], .02, sk, 10)
-        with at(T(.055, Y - .17, .36, rx=-.0)):
+        X = .0; Z = .4; Cable([(.045, Y - .085, .36), (.08, Y - .13, .355), (.055, Y - .175, .388)], .024, sk, 10)
+        with at(T(.055, Y - .165, .392, k=1.4)):
             def f(P): d = kit.ell(P, (0, -.075, 0), (.05, .1, .062)); lo = kit.limb(P, [(0, -.1, -.03), (0, -.17, -.04), (0, -.215, -.012)], [.036, .026, .006], 12)[0]; d = kit.smin(d, lo, .03); return np.maximum(d, -kit.limb(P, [(0, -.105, .012), (0, -.17, .008), (0, -.26, .03)], [.012, .026, .05], 8)[0])
             carve('claw', f, (-.07, -.25, -.09), (.07, .04, .08), fine(200, 60), [sk, bl, te], lambda P: np.where((P[:, 2] < -.03) & (P[:, 1] < -.09), 1, np.where(kit.cells(P, 24, 3)[0] < .3, 2, 0)))
             def g(P): return kit.limb(P, [(0, -.075, .045), (0, -.13, .078), (0, -.185, .072), (0, -.225, .035)], [.03, .034, .024, .006], 14)[0]
@@ -219,12 +219,19 @@ def reef_gun(n):
         def f(P):
             d, u = kit.limb(P, B, rad, 72); up = kit.ell(P, (0, Y - .085, .535), (.049, .085, .035), (-.12, 0, 0)); lo = kit.ell(P, (0, Y - .075, .492), (.044, .078, .02), (.3, 0, 0)); d = kit.union([d, up, lo], .016); return np.maximum(d, -kit.cap(P, (0, Y - .07, .508), (0, Y - .2, .5), .017, .032))
         def pick(P):
-            d, u = kit.limb(P, B, rad, 48); q = P[:, 2]; band = (np.abs((u * 17) % 1 - .5) < .1) & (u < .9); inside = kit.cap(P, (0, Y - .07, .508), (0, Y - .2, .5), .017, .032) < .004; jaw = (P[:, 1] < Y - .02) & (q < .505); return np.where(inside & (P[:, 1] < Y - .03), 3, np.where(band, 2, np.where(jaw, 1, 0)))
+            d, u = kit.limb(P, B, rad, 48); q = P[:, 2]; band = (np.abs((u * 17) % 1 - .5) < .1) & (u < .9) & (LOW[0] == 0); inside = kit.cap(P, (0, Y - .07, .508), (0, Y - .2, .5), .017, .032) < .004; jaw = (P[:, 1] < Y - .02) & (q < .505); return np.where(inside & (P[:, 1] < Y - .03), 3, np.where(band, 2, np.where(jaw, 1, 0)))
+        if LOW[0]: # the browser's eel wears its bands as rings: painted ones come out ragged on so few triangles
+            c = [Vector(p) for p in kit.spline(B, 171)]
+            for i in range(25, 150, 14): r_ = float(np.interp(i / 170, np.linspace(0, 1, 17), rad)) * 1.2; d = (c[i + 1] - c[i - 1]).normalized(); lathe([(r_ * .75, -.009), (r_, -.009), (r_, .009), (r_ * .75, .009)], mat=m['glow'], seg=9).matrix_world = Matrix.Translation(c[i]) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4()
         carve('eel', f, (-.13, Y - .19, .225), (.13, Y + .13, .6), fine(320, 92), [sk, bl, m['glow'], m['mouth']], pick)
         eyes(m, (.037, Y - .085, .563), .021, (0, -1, 0), .45, out=.8)
-        for i in range(5): # teeth
-            for s in (-1, 1): 
-                y = Y - .162 + i * .021; x = s * .044 * math.sqrt(max(.03, 1 - ((y - Y + .085) / .088) ** 2)); Rod((x, y, .522), (x * .93, y - .002, .503), .0055, .001, m['wht'], 6)
+        r, z = np.linspace(.0, .13, 131), np.linspace(.56, .495, 66) # teeth: each one is rooted in the upper lip, found by looking outward from the middle of the mouth
+        for s in (-1, 1):
+            for a in (.16, .5, .85, 1.2, 1.5):
+                d = Vector((s * S(a), -C(a), 0)); R_, Z_ = np.meshgrid(r, z, indexing='ij'); solid = f(np.c_[R_.ravel() * d.x, Y - .085 + R_.ravel() * d.y, Z_.ravel()].astype(np.float32)).reshape(R_.shape) < 0
+                lip = r[solid[:, 25]].max() - .009; col = solid[np.abs(r - lip).argmin()]; k = 25 + int(np.argmin(col[25:])) if not col[25:].all() else 65; zl = z[k]
+                if zl < .512: zl = .52; lip = r[solid[:, 40]].max() - .003 # mouth shut here: the tooth hangs over the lower lip
+                p = Vector((0, Y - .085, 0)) + d * lip; Rod(p + Vector((0, 0, zl + .008)), p + d * .001 + Vector((0, 0, zl - .02)), .0068, .001, m['wht'], 8)
         Ball(.021, m['glow'], (0, Y - .105, .507), n=14)
         # crest along the neck, and a sparking tail
         c = kit.spline([(Y + .098, .37), (Y + .108, .43), (Y + .093, .5), (Y + .03, .558), (Y - .03, .572)], 12); e = kit.spline([(Y + .115, .355), (Y + .16, .45), (Y + .13, .55), (Y + .045, .615), (Y - .035, .58)], 12); k = [(p - (.0 if i % 2 else .012)) if 0 else p for i, p in enumerate(e)]; z = [p if i % 2 else p * .55 + c[i] * .45 for i, p in enumerate(k)]

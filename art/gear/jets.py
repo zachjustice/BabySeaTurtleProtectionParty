@@ -7,11 +7,12 @@ from gear import _fit
 AXLE = {'a': (0, .1, .335), 'b': (0, .1, .27), 'c': (0, .13, .33)}  # pivots of the moving parts
 def flame(name, c, strength, alpha):
     m = Mat(name, lin(c), .5); m.glow(lin(c), strength); m.p['Alpha'].default_value = alpha; q = m.mat; q['game'] = c; q['glow'] = 1; return q
-def plume(M, L, r, cols, wob=0):
-    """Flame for the big pictures only: nested see-through shells along +z of M."""
-    with at(M):
-        for i, (c, s, a, k, l) in enumerate(cols): lathe([(r * k * w, L * l * u) for u, w in ((0, .82), (.08, 1.05), (.2, 1.0), (.4, .72), (.65, .4), (.85, .17), (1, .0))], mat=flame(f'fl{i}{c}', c, s, a), seg=24)
-FIRE = [('#0fb9ff', 1.6, .30, 1, 1), ('#6fe8ff', 2.4, .5, .7, .78), ('#ffffff', 5, .95, .4, .5)]
+EYE = [Vector((0, 0, 0))]  # toward the camera, in the turtle's space
+def plume(M, L, r, cols):
+    """Flame for the big pictures only, the same as in moves/jets.js: solid layers from dark to white, each pulled toward the camera so it shows inside the last."""
+    for i, (c, s, k, l, up) in enumerate(cols):
+        with at(Matrix.Translation(EYE[0] * up * r) @ M): lathe([(r * k * w, L * l * u) for u, w in ((0, 0), (0, .8), (.1, 1.06), (.24, 1), (.45, .74), (.7, .42), (.9, .16), (1, 0))], mat=flame(f'fl{i}{c}', c, s, 1), seg=40)
+FIRE = [('#0a4fa8', .9, 1.2, 1.08, -.75), ('#12b4f5', 1.0, 1, 1, 0), ('#7deaff', 1.3, .62, .74, .75), ('#ffffff', 2.2, .34, .5, 1.25)]
 AFT = Matrix(((0, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 0), (0, 0, 0, 1)))  # +z of a part to +y (backward), x to up
 
 def mecha_base(n):
@@ -40,23 +41,32 @@ def mecha_pods(n, fire=False):
         hull([(X + a, y + b, z + c) for a, b, c in ((-.045, -.09, .062), (.045, -.09, .062), (-.05, .045, .062), (.05, .045, .062), (-.026, -.07, .088), (.026, -.07, .088), (-.03, .03, .09), (.03, .03, .09))], tan, .004); block((.012, .06, .006), (X, y - .02, z + .091), mat=cy, bevel=.001)
         with at(T(X + s * .066, y, z, ry=-s * .3)): o = hull([(0, -.05, -.006), (0, -.05, .006), (0, .06, -.006), (0, .06, .006), (s * .1, .06, -.004), (s * .1, .06, .004), (s * .1, .11, -.004), (s * .1, .11, .004)], ol, .002); hull([(s * .078, .046, -.008), (s * .078, .046, .008), (s * .078, .1, -.008), (s * .078, .1, .008), (s * .103, .064, -.007), (s * .103, .064, .007), (s * .103, .112, -.007), (s * .103, .112, .007)], hz, .002)
         o = plate(star(.022), .004, mat=wht, bevel=0); o.matrix_world = Matrix.Translation((X + s * .0755, y - .035, z)) @ Euler((0, 0, PI / 2)).to_matrix().to_4x4()
-        if fire: plume(T(X, y, z) @ AFT @ T(z=.19), .34, .058, FIRE)
+        if fire: plume(T(X, y, z) @ AFT @ T(z=.2), .44, .066, FIRE)
 
 def soda_pal():
     G = lambda n, c, **k: mat(n, c, 'plastic', **{'rough': .22, **k}); return dict(cola=G('cola', '#5a2412', rough=.08), red=G('label red', '#e8242b'), wht=G('label white', '#fff8ea'), yel=G('label yellow', '#ffc21c'), clear=G('neck', '#8fd8c8', rough=.1), cap=G('cap', '#ff7a1a'), tape=mat('duct tape', '#a9b2b8', 'steel', rough=.45), rope=mat('rope', '#d8b77c', 'cloth'), wood=mat('driftwood', '#a8794a', 'wood'), card=mat('cardboard', '#c99b62', 'cloth'), foam=mat('foam', '#fff3dc', 'cloth'), blue=G('crayon blue', '#1f7fe0'), ink=G('ink', '#26201c'))
+ROPES = (-.02, .05)
 BOT = [(-.098, .1, .325, 0), (.098, .1, .325, 0), (0, .115, .452, 0)]  # x, y, z of each bottle's middle
 def soda_base(n):
     m = soda_pal(); wood, rope, tape = m['wood'], m['rope'], m['tape']
     for y in (-.01, .085, .18): # driftwood cradle on the shell
         z = min(skin(0, y)[0].z, .23); w = .15 if y < .1 else .14; block((w * 2, .036, .026), (0, y, z + .012), mat=wood, bevel=.006)
         for s in (-1, 1): p, _ = skin(s * .13, y); block((.026, .034, .235 - p.z + .012), (s * .13, y, (p.z + .245) / 2 - .008), mat=wood, bevel=.005)
-    for y in (.015, .15): Cable([(s * a, y + dy, b) for s, a, b, dy in ((-1, .195, .112 + .02, 0), (-1, .186, .19, 0), (-1, .182, .3, 0), (-1, .16, .385, 0), (-1, .092, .47, 0), (-1, .04, .53, .0), (1, .04, .53, 0), (1, .092, .47, 0), (1, .16, .385, 0), (1, .182, .3, 0), (1, .186, .19, 0), (1, .195, .132, 0))], .008, rope, 60)
+    from scipy.spatial import ConvexHull as CH; steel = mat('hook steel', '#7d878e', 'steel', rough=.35)
+    for y in ROPES: # each rope runs tight over the bottles and down to a steel hook that grips under the rim of the shell
+        rim = []
+        for a in (-.1, -.3, -.42, -.55, -.7, -.85): d = Vector((C(a), 0, S(a))); h, nn, _, _ = _BVH.ray_cast(Vector((0, y, .13)) + d, -d); rim.append(h + nn * .009)
+        top = [(x + .087 * C(a), z + .087 * S(a)) for x, _, z, _ in BOT for a in np.linspace(0, 2 * PI, 40, False)]; k = rim[1]; q = np.array(top + [(k.x, k.z), (-k.x, k.z)]); H = q[CH(q).vertices]; H = H[H[:, 1] >= k.z - 1e-6]; H = H[np.argsort(np.arctan2(H[:, 0], H[:, 1] - k.z + .001))]; P = [(a, y, b) for a, b in H]
+        n = 90; g = np.linspace(0, 1, n); p = np.array(P); l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; p = np.c_[[np.interp(g * l[-1], l, p[:, i]) for i in range(3)]].T; Cable([tuple(v) for v in p], .009, rope, 60)
+        for s in (-1, 1):
+            e = Vector((s * k.x, y, k.z)); u = (Vector((s * p[-4][0] if p[-4][0] > 0 else -s * p[-4][0], y, p[-4][2])) - e).normalized(); Cable([e + u * .03] + [Vector((s * v.x, y, v.z)) for v in rim[1:]], .0075, steel, 14)
+            Rod(e + u * .012, e + u * .05, .0135, mat=rope, n=14, bevel=.003); [Rod(e + u * v, e + u * (v + .007), .0155, mat=rope, n=14, bevel=.002) for v in (.018, .031, .044)]
 def soda_bottles(n, fire=False):
     m = soda_pal()
     for i, (x, y, z, _) in enumerate(BOT):
         lab = (m['red'], m['red'], m['yel'])[i]
         with at(T(x, y, z) @ AFT):
-            foot = [(0, -.185), (.03, -.18), (.045, -.193), (.066, -.19), (.076, -.17), (.079, -.14)]; lathe(foot + [(.079, -.09)], mat=m['cola'], seg=seg(36)); lathe([(.0775, -.09), (.0795, -.088), (.0795, .042), (.0775, .044)], mat=lab, seg=seg(36)); lathe([(.079, .044), (.078, .07), (.068, .115), (.046, .155), (.028, .175)], mat=m['cola'], seg=seg(36)); lathe([(.028, .175), (.024, .182), (.024, .2), (.031, .202), (.031, .21), (.022, .212), (.022, .232), (.016, .232), (.016, .215), (0, .215)], mat=m['clear'], seg=seg(24)); [ring(.079, a, .014, .0018, m['wht'], seg=seg(36)) for a in (-.076, .03)]
+            foot = [(0, -.18), (.045, -.193), (.066, -.19), (.079, -.15)] if LOW[0] else [(0, -.185), (.03, -.18), (.045, -.193), (.066, -.19), (.076, -.17), (.079, -.14)]; lathe(foot + [(.079, -.09)], mat=m['cola'], seg=seg(36)); lathe([(.0775, -.09), (.0795, -.088), (.0795, .042), (.0775, .044)], mat=lab, seg=seg(36)); lathe([(.079, .044), (.078, .07), (.068, .115), (.046, .155), (.028, .175)], mat=m['cola'], seg=seg(36)); lathe([(.028, .175), (.024, .2), (.032, .202), (.03, .212), (.021, .212), (.021, .235)] if LOW[0] else [(.028, .175), (.024, .182), (.024, .2), (.031, .202), (.031, .21), (.022, .212), (.022, .232), (.016, .232), (.016, .215), (0, .215)], mat=m['clear'], seg=seg(24)); [lathe([(.081, a - .007), (.081, a + .007)], mat=m['wht'], seg=seg(36)) if LOW[0] else ring(.079, a, .014, .0018, m['wht'], seg=seg(36)) for a in (-.076, .03)]
         for s in (-1, 1): # a star on each side of the label, and one on top
             if x * s < 0: continue
             o = plate(star(.04), .005, mat=m['wht'], bevel=0); o.matrix_world = Matrix.Translation((x + s * .0795, y - .023, z)) @ Euler((0, 0, PI / 2)).to_matrix().to_4x4()
@@ -65,9 +75,11 @@ def soda_bottles(n, fire=False):
         if fire:
             R = np.random.RandomState(i)
             for k in range(70): u = (k + 1) / 70; a = R.rand() * 6.28; r = (.012 + .085 * u) * math.sqrt(R.rand()); ball(.012 + .03 * u * (1.2 - u) * (.6 + .8 * R.rand()), m['foam'] if R.rand() > .16 else mat('foam brown', '#c98a52', 'cloth'), (x + r * C(a), y + .24 + .36 * u, z + r * S(a) - .1 * u * u), seg=12)
-    # cardboard fins with crayon flames
-    for s in (-1, 1): plate([(.02, 0), (.2, 0), (.27, .11), (.21, .13), (.1, .075)], .007, (s * .183, 0, .32), (0, s * .75, PI / 2), m['card'], .001); plate([(.13, .018), (.2, .018), (.236, .085), (.205, .07), (.19, .09), (.165, .05)], .01, (s * .183, 0, .32), (0, s * .75, PI / 2), m['blue'], 0)
-    for y in (.08,): # one more band of tape round all three
+    # cardboard fins, taped on like a rocket's, with a crayon star
+    for s in (-1, 1):
+        d, a = Vector((s * C(1.15), 0, S(1.15))), Vector((0, 1, 0)); M = Matrix.Translation(Vector((s * (.098 + .076 * C(.5)), .1, .325 + .076 * S(.5)))) @ Matrix((a, d.cross(a), d)).transposed().to_4x4()
+        with at(M): plate([(-.015, 0), (.105, -.012), (.158, .1), (.158, .117), (.148, .125), (.092, .125), (.08, .119)], .009, mat=m['card'], bevel=.0015); plate([(.085 + u * 1, .062 + v) for u, v in star(.034)], .013, mat=m['blue'], bevel=0); block((.09, .03, .006), (.035, 0, .004), mat=m['tape'], bevel=.001)
+    for y in (.015,): # one more band of tape round all three
         pts = [(x + .083 * C(a), z + .083 * S(a)) for x, _, z, _ in BOT for a in np.linspace(0, 2 * PI, 24, False)]; from scipy.spatial import ConvexHull as CH
         H = CH(pts).vertices; q = [pts[i] for i in H]; bm = bmesh.new(); L = [[bm.verts.new((a, y + d, b)) for d in (-.014, .014)] for a, b in q]; [bm.faces.new((A[0], A[1], B[1], B[0])) for A, B in zip(L, L[1:] + L[:1])]; bmesh.ops.recalc_face_normals(bm, faces=bm.faces); o = kit._obj(bm, 'band', m['tape'], smooth_angle=60); w = o.modifiers.new('s', 'SOLIDIFY'); w.thickness = .003; w.offset = 1
 
@@ -111,7 +123,7 @@ def shots_(id, views, draft):
             with at(T(-p[0], -p[1], -p[2])): f(1)
             turret.gear_game(f'{id}_{nm}1', bud); LOW[0] = 0
     if 'hero' in views:
-        kit.reset()
+        kit.reset(); EYE[0] = (T(rx=o['pitch']) @ T(rz=o['yaw']) @ T(rx=o['tilt'])).to_3x3().inverted() @ Vector((0, -1, 0))
         with at(T(rx=o['pitch']) @ T(rz=o['yaw']) @ T(rx=o['tilt'])): turtle('happy'); b(1); g(1, True)
         studio(.55, 65); _fit((0, -1, 0), 1000, 900, fov=9, pad=.96); kit.render(f'{OUT}/{id}_hero.png', int(1000 * q), int(900 * q), S_, True)
     if 'turn' in views:

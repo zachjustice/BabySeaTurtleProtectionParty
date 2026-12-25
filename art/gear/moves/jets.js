@@ -5,8 +5,8 @@ import { TS, FIX, AY, AX, BACK, turtle, gear, clean, stick, blob, chase, line } 
 G.flame ??= new THREE.LatheGeometry([[0, 0], [.8, .0], [1.06, .1], [1, .24], [.74, .45], [.42, .7], [.16, .9], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y)), 14);
 
 // ------------------------------------------------------------------ the run, worked out from the time alone
-const T0 = .66, YAW = 1.17, D = [S(YAW), C(YAW)], WALK = .62, S0 = -1.12, S1 = S0 + WALK * .54, LEAP = 2.4, OFF = T0 + .52, END = 1.42;
-const along = t => t < .54 ? S0 + WALK * t : t < T0 ? S1 - .07 * ease((t - .54) / (T0 - .54)) : S1 - .07 + LEAP * (1 - Math.exp(-4.2 * (t - T0))) + .5 * Math.max(0, t - 1.2) * clamp((t - 1.2) / .3);
+const T0 = .66, YAW = 1.17, D = [S(YAW), C(YAW)], WALK = .62, S0 = -1.12, S1 = S0 + WALK * .54, LEAP = 1.95, OFF = T0 + .52, END = 1.42;
+const along = t => t < .54 ? S0 + WALK * t : t < T0 ? S1 - .07 * ease((t - .54) / (T0 - .54)) : S1 - .07 + LEAP * (1 - Math.exp(-4.2 * (t - T0))) + .35 * Math.max(0, t - 1.2) * clamp((t - 1.2) / .3);
 const power = t => t < T0 ? 0 : clamp((t - T0) / .05) * (1 - ease((t - OFF) / (END - OFF)));
 const squat = t => ease((t - .5) / .14) * (1 - ease((t - T0) / .05)), pitchAt = t => t < T0 ? .13 * squat(t) : -.34 * ease((t - T0) / .07) * (1 - ease((t - 1.02) / .22)) + .1 * S(PI * clamp((t - 1.2) / .22)), hop = t => t < T0 ? 0 : .26 * S(PI * clamp((t - T0) / .5)) ** .8 + .05 * S(PI * clamp((t - 1.2) / .16));
 // i-th cartoon cloud ball with a darker back
@@ -14,7 +14,7 @@ const puff = (K, p, r, c, dark, a = 1) => { if (r < .008) return; K.put(G.ball, 
 
 function design(id, L) {
   const AXLE = L.axle, M = { ally: true, len: 2, foes: [{ a: YAW + PI, r: 2.4 }], parts: null,
-    cams: { near: { pit: .46, dist: 10.3, fov: 23, yaw: .06, up: .5, dx: .0, dz: -.42 }, hold: { pit: .36, dist: 5.6, fov: 20, yaw: .1, up: .33, dx: .0, dz: -.05 } },
+    cams: { near: { pit: .46, dist: 10.9, fov: 23, yaw: .06, up: .5, dx: .0, dz: -.42 }, hold: { pit: .36, dist: 5.6, fov: 20, yaw: .1, up: .33, dx: .0, dz: -.05 } },
     load: async get => { clean(); M.parts = [await get(`${id}_base1`), await get(`${id}_gun1`)]; },
     extra: X => { const K = kit(X, FIX), { t } = X, A = X.at, hold = X.cam === 'hold', at = q => [A[0] + D[0] * along(q), A[1] + D[1] * along(q)];
       const wear = (i, o) => { const a = turtle(X, i, o), g = gear(a, () => { const g = new THREE.Group(), p = new THREE.Group(); g.add(M.parts[0].clone(), p); p.add(M.parts[1].clone()); p.position.set(...AXLE); g.pivot = p; return g; }); return [a, g.pivot]; };
@@ -29,7 +29,7 @@ function design(id, L) {
       L.jet(K, X, { t, pw, world, u, F, f, old });
       if (old > 0 && pw > .05) for (let i = 0; i < 9; i++) { const w = (t * 3.4 + rnd(i)) % 1, s = [(rnd(i * 3) - .5) * 1.1, .1 + .75 * rnd(i * 7), -.35 - 1.5 * w], b = [s[0], s[1], s[2] - .5]; line(K, world(s), world(b), .013 * pw * S(PI * w), i % 2 ? L.speed : '#ffffff'); }
       // the sand it kicks up: a big cloud round the raccoon and small ones along the track
-      if (old > 0) { const g = V([A[0] + D[0] * (S1 - .5), 0, A[1] + D[1] * (S1 - .5)]); for (let i = 0; i < 30; i++) { const b = i * .011, w = (old - b) / (.62 + .45 * rnd(i * 3)); if (w <= 0 || w >= 1) continue; const an = i * 2.4, R = (.25 + .62 * rnd(i * 5)) * out(w * 1.6), px = g.x + S(an) * R - D[0] * .75 * out(w * 1.3), pz = g.z + C(an) * R * .8 - D[1] * .75 * out(w * 1.3); puff(K, V([px, X.h(px, pz) + .1 + (.2 + .75 * rnd(i * 11)) * out(w) , pz]), (.13 + .15 * rnd(i * 7)) * S(PI * w ** .62), L.sand[i % 3], L.sandDark, 1); }
+      if (old > 0) { const g = V([A[0] + D[0] * (S1 - .5), 0, A[1] + D[1] * (S1 - .5)]); for (let i = 0; i < 15; i++) { const b = i * .016, w = (old - b) / (.36 + .24 * rnd(i * 3)); if (w <= 0 || w >= 1) continue; const an = i * 2.4, R = (.25 + .62 * rnd(i * 5)) * out(w * 1.6), px = g.x + S(an) * R - D[0] * .75 * out(w * 1.3), pz = g.z + C(an) * R * .8 - D[1] * .75 * out(w * 1.3); puff(K, V([px, X.h(px, pz) + .06 + (.1 + .22 * rnd(i * 11)) * out(w) , pz]), (.1 + .1 * rnd(i * 7)) * S(PI * w ** .62), L.sand[i % 3], L.sandDark, 1); }
         for (let i = 0; i < 16; i++) { const q = T0 + .02 + i * .034, w = (t - q) / .5; if (w <= 0 || w >= 1) continue; const [px, pz] = at(q), s = i % 2 ? 1 : -1, r = .2 + .35 * w; const X2 = px + D[1] * s * r - D[0] * .4, Z2 = pz - D[0] * s * r - D[1] * .4; puff(K, V([X2, X.h(X2, Z2) + .06 + .28 * out(w), Z2]), .1 * S(PI * w ** .6) * (1 - i / 28), L.sand[i % 3], L.sandDark); }
         for (let i = 0; i < 16; i++) { const w = old / .55; if (w >= 1) continue; const an = YAW + PI + (rnd(i) - .5) * 2.4, v = 1.4 + 2.2 * rnd(i * 3), px = g.x + S(an) * v * old, pz = g.z + C(an) * v * old, y = (1.5 + 2.4 * rnd(i * 9)) * old - 6.5 * old * old; if (y > 0) K.put(G.chunk, L.sandDark, V([px, X.h(px, pz) + y, pz]), .035 * (1 - w * .5)); } }
       if (u > 0) { if (u < .32) { f.fig.rotation.set(-.3 * S(PI * u / .32), .12 * S(u * 60), .1 * S(u * 48)); f.fig.position.set(0, .1 * S(PI * u / .32), 0); } else K.sway(0, u - .2, .9); K.stars(0, u - .42, 4, L.stars);
