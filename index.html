@@ -48,6 +48,7 @@ body:not([data-mode=play]) #hint{display:none}
 body[data-mode=load] #mute{display:none}
 #mute svg{width:24px;height:24px}#mute[aria-pressed=true] .on{display:none}#mute:not([aria-pressed=true]) .off{display:none}
 .card{background:var(--paper);border-radius:22px;box-shadow:0 9px 0 var(--edge);padding:1.6em 2em 1.7em;display:flex;flex-direction:column;align-items:center;gap:1.1em;max-width:94vw}
+#gone{max-width:26em;text-align:center}
 #pause,#end{background:rgba(38,53,47,.34)}
 h2{font:400 clamp(28px,5vh,50px)/1.05 'Bagel Fat One','Grandstander',sans-serif;text-align:center}
 #final{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
@@ -69,7 +70,7 @@ td{padding:.42em 0 .3em;border-bottom:3px dotted #cdbf9f}td:last-child{text-alig
 <section id="title" class="screen"><h1><img src="title.jpg" alt="Baby Sea Turtle Protection Party"></h1>
 <div id="menu"><div id="load" role="progressbar" aria-label="Loading"><div id="bar"></div></div><div id="go"><button id="start">Play</button><button id="shop" hidden>Store</button></div></div>
 <p id="slow" hidden>This browser isn't using your graphics card, so the game will be slow. Turn on hardware acceleration in its settings.</p><p id="need" hidden>You need a keyboard and mouse to play.</p><p id="fail" hidden>The game didn't load. Refresh to try again.</p></section>
-<section id="pause" class="screen"><div class="card"><h2>Paused</h2><button id="resume">Continue</button></div></section>
+<section id="pause" class="screen"><div class="card"><h2>Paused</h2><p id="gone" role="status" hidden>Your browser stopped drawing the game. If it doesn't come back, refresh to try again.</p><button id="resume">Continue</button></div></section>
 <section id="end" class="screen"></section>
 <section id="store" class="screen" aria-label="Store"></section>
 <script>
