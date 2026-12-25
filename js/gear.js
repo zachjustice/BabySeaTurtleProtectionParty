@@ -93,6 +93,7 @@ const MAT = new THREE.Matrix4(), ONE = new THREE.Matrix4(), M1 = new THREE.Matri
 // drawGod may return [x, y, z] of the mouth, where the water jet starts. The wave, the jet, the camera and the sounds stay here.
 let godBy = null, mechaBy = null;
 export const setGod = f => { godBy = f; }, setMecha = f => { mechaBy = f; };
+// drawMecha may return { gun: [x, y, z], pods: [[x, y, z], ...], covers } in world space. gun: the muzzle that fires now (state.side). covers: true while it hides the ranger.
 export const drawGod = (state, dt, time) => godBy?.(state, dt, time), drawMecha = (state, dt, time) => mechaBy?.(state, dt, time);
 function standGod({ scene, puff }) {
   const b = new Body('god', scene), mouth = [0, 0, 0]; let yaw = -PI / 2;
@@ -105,13 +106,14 @@ function standGod({ scene, puff }) {
   };
 }
 function standMecha({ scene, puff, ringAt, ground, fire }) {
-  const b = new Body('mecha', scene); let was = null, lx = 0, lz = 0, shot = -9, busy = 0;
+  const b = new Body('mecha', scene); const out = { gun: [0, 0, 0], pods: [[0, 0, 0], [0, 0, 0]], covers: false }; let was = null, lx = 0, lz = 0, shot = -9, busy = 0;
   return (m, dt, time) => {
-    b.o.visible = !!m; if (!m) { was = null; return; } b.sync(); const u = clamp(m.t / (m.dur || 1), 0, 1), gy = ground(m.x, m.z), hover = m.y || 0, y = m.state === 'start' ? mix(13, hover, ease(u * 1.15) ** 2) : m.state === 'out' ? hover + 15 * u * u : hover, yaw = m.aim != null && !Array.isArray(m.aim) ? m.aim : m.yaw || 0, k = 1 - Math.exp(-8 * dt);
+    b.o.visible = !!m; if (!m) { was = null; return null; } b.sync(); const u = clamp(m.t / (m.dur || 1), 0, 1), gy = ground(m.x, m.z), hover = m.y || 0, y = m.state === 'start' ? mix(13, hover, ease(u * 1.15) ** 2) : m.state === 'out' ? hover + 15 * u * u : hover, yaw = m.aim != null && !Array.isArray(m.aim) ? m.aim : m.yaw || 0, k = 1 - Math.exp(-8 * dt);
     if (was === 'start' && m.state === 'on') { ringAt(m.x, gy + .06, m.z, 2.6, .4); puff(m.x, gy + .1, m.z, 16, { sp: 4, up: 1.4, r: .12, life: .5, c: ['#f1e3c2', '#e6d2a4'] }); } was = m.state;
     const vx = m.vx || 0, vz = m.vz || 0; lx += ((vx * K(yaw) - vz * S(yaw)) * .035 - lx) * k; lz += ((vx * S(yaw) + vz * K(yaw)) * .035 - lz) * k; if (m.gun !== shot) { shot = m.gun; busy = m.t > .1 ? .3 : 0; } busy -= dt; const clip = b.play(busy > 0 ? 'attack' : Math.hypot(vx, vz) > .5 ? 'move' : 'idle', dt);
     b.o.position.set(m.x, gy + y + (clip ? 0 : .05 * S(time * 5)), m.z); b.o.rotation.set(clip ? 0 : clamp(lz, -.3, .3), m.state === 'on' ? yaw : m.yaw || 0, clip ? 0 : -clamp(lx, -.3, .3), 'YXZ'); b.o.updateMatrixWorld(true);
     if (y > .15 || m.state !== 'on') for (const s of [1, -1]) { V1.set(s * .32, 1.78, -.62).applyMatrix4(b.o.matrixWorld); fire(V1, V2.set(0, -1, -.36).transformDirection(b.o.matrixWorld), .15, .75); }
+    V1.set(.85 * (m.side || 1), 1.72, 1.3).applyMatrix4(b.o.matrixWorld).toArray(out.gun); [1, -1].forEach((s, i) => V1.set(s * .5, 3, .12).applyMatrix4(b.o.matrixWorld).toArray(out.pods[i])); out.covers = m.state === 'on' || y < (m.state === 'start' ? 2.6 : 3.3); return out;
   };
 }
 
@@ -143,11 +145,13 @@ export function createGear({ scene, gl, cam, ground, puff, ringAt, fx, ranger, b
     const x = V3.crossVectors(up, d); M1.makeBasis(x, up, d); hand.quaternion.setFromRotationMatrix(M1); hand.position.set(...bar.a); hand.scale.setScalar(ease(pop) * (g.id === 'fireball' ? 1 + .08 * S(performance.now() * .02) : 1) / scale);
   }
   const tip = v => { hand.updateWorldMatrix(true, false); return v.set(...muzzle).applyMatrix4(hand.matrixWorld); };
-  function shots(s, dt, time) {
+  // rockets take turns between the pods. Returns null when the mecha gave no such point.
+  let podN = 0; const muzzleOf = (m, kind) => kind === 'rocket' && m.pods?.length ? m.pods[podN++ % m.pods.length] : m.gun || null;
+  function shots(s, dt, time, guns) {
     for (const n of SHOTS) flocks[n]?.open();
     for (const b of s.shots || []) {
       const n = 'shot_' + b.kind; if (!MODEL[n]) continue; const own = b.src && b.src === s.arms?.now?.id && !s.powers?.mecha; let o = off.get(b.id); const y = ground(b.x, b.z) + (b.y ?? 1);
-      if (!o) { o = [0, 0, 0, 0]; off.set(b.id, o); if (own && b.t < .1) { tip(V1); const L = Math.hypot(V1.x - b.x, V1.z - b.z); if (L < 2.5) { o[0] = V1.x - b.x; o[1] = V1.y - y; o[2] = V1.z - b.z; } } } else { const k = Math.exp(-14 * dt); o[0] *= k; o[1] *= k; o[2] *= k; } o[3] = time;
+      if (!o) { o = [0, 0, 0, 0]; off.set(b.id, o); const from = b.src === 'mecha' && guns ? muzzleOf(guns, b.kind) : null; if ((own || from) && b.t < .1) { if (from) V1.set(...from); else tip(V1); const L = Math.hypot(V1.x - b.x, V1.z - b.z); if (L < (from ? 4 : 2.5)) { o[0] = V1.x - b.x; o[1] = V1.y - y; o[2] = V1.z - b.z; } } } else { const k = Math.exp((b.src === 'mecha' ? -8 : -14) * dt); o[0] *= k; o[1] *= k; o[2] *= k; } o[3] = time;
       V1.set(b.x + o[0], y + o[1], b.z + o[2]); const yaw = b.yaw || 0; if (b.kind === 'ball') EUL.set(b.t * 11, yaw, 0, 'YXZ'); else if (b.kind === 'boomerang') EUL.set(.18, time * 22, .12, 'YXZ'); else EUL.set(0, yaw, 0, 'YXZ'); flock(n, 64).put(M1.compose(V1, Q1.setFromEuler(EUL), UNIT));
       if (b.kind === 'rocket' && Math.random() < dt * 60) puff(V1.x - S(yaw) * .35, V1.y, V1.z - K(yaw) * .35, 1, { sp: .5, up: .4, g: -.6, life: .55, r: .12, c: ['#fff6dc', '#dcd3c0', '#f7a23b'] }); else if ((b.kind === 'fireball' || b.kind === 'demon') && Math.random() < dt * 45) puff(V1.x, V1.y, V1.z, 1, { sp: .6, up: .7, g: -1, life: .35, r: .09, c: b.kind === 'demon' ? ['#c58cff', '#7b3fc4'] : ['#f7a23b', '#e4572e', '#fff2b0'] });
     }
@@ -170,8 +174,13 @@ export function createGear({ scene, gl, cam, ground, puff, ringAt, fx, ranger, b
   }
   function traps(s) { const L = s.powers?.traps; if (!L?.length) { flocks.snack?.open(); flocks.snack?.close(); flocks.snack_poison?.open(); flocks.snack_poison?.close(); return; } flocks.snack?.open(); flocks.snack_poison?.open(); for (const t of L) flock(t.poison ? 'snack_poison' : 'snack', 8).put(M1.makeRotationY(t.x * 3).setPosition(t.x, ground(t.x, t.z), t.z), t.full !== false); flocks.snack?.close(); flocks.snack_poison?.close(); }
   return {
-    grip, hold, late, tip, get muzzle() { return hand.visible; }, horn(t) { hornAt = t; },
-    draw(s, dt, time) { shots(s, dt, time); drawDemons(s, dt, time); traps(s); },
+    grip, hold, late, tip,
+    // where the blade starts and ends now, from js/slots.js
+    blade(g, a, b) { const s = MODEL[g.name]; hand.updateWorldMatrix(true, false); a.set(0, 0, s.grip.right + .16).applyMatrix4(hand.matrixWorld); b.set(0, 0, s.size).applyMatrix4(hand.matrixWorld); },
+    get muzzle() { return hand.visible; }, horn(t) { hornAt = t; },
+    muzzleOf: (m, kind) => kind === 'rocket' && m?.pods?.length ? m.pods[podN % m.pods.length] : m?.gun || null,
+    // guns: what drawMecha returned
+    draw(s, dt, time, guns) { shots(s, dt, time, guns); drawDemons(s, dt, time); traps(s); },
     // starts loading what this player has
     reset(s) { off.clear(); hornAt = was = -9; for (const [, a] of demons) { a.o.visible = false; idle[a.name].push(a); } demons.clear(); for (const w of s.arms?.list || []) if (w.id !== 'broom') get(heldModel(w.id, w.level)); const own = s.powers?.own || {}; for (const [id, n] of [['turret', TURRET[(own.turret || 1) - 1]], ['jets', 'jets'], ['gopro', 'gopro'], ['snack', 'snack'], ['poison', 'snack_poison'], ['mecha', 'mecha'], ['god', 'god']]) if (own[id]) get(n); if (own.demon) for (const t of s.powers.picks || []) if (MODEL['demon_' + t]) get('demon_' + t); for (const w of s.arms?.list || []) { const n = 'shot_' + ({ paintgun: 'paint', gun: 'bullet' }[w.id] || w.id); if (MODEL[n]) get(n); } if (own.turret) get('shot_' + ['paint', 'pellet', 'laser'][own.turret - 1]); },
     // one of each kind of draw call, for the first draw

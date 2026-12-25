@@ -10,6 +10,37 @@ const starShape = (n, R, r) => { const s = new THREE.Shape(); for (let i = 0; i 
 // how each weapon's swing looks: colour of the arc, inner glow, width
 export const SWING = { broom: ['#fffaf0', null, 1], shovel: ['#f2f7f4', null, 1], hammer: ['#fff1c9', '#ecc05a', 1.1], ninja: ['#eafcff', '#7fdcea', .45], buster: ['#fff4d2', '#ff8a4a', 1.5] };
 
+// The trail of a blade. add() stores where the blade is this frame, draw() joins the last ones.
+// Each row runs from the handle to the tip, then on to the real reach. Steps: [part, colour, strength]. Part 1 is the tip, 2 the reach.
+const ROWS = [[0, '#fff4d2', 0], [.5, '#fff4d2', .4], [1, '#ffffff', .95], [1, '#ffd48a', .8], [1.5, '#ff9a4e', .55], [1.93, '#ff7a35', .42], [1.93, '#fffaf0', .85], [2, '#fffaf0', .85]];
+function createRibbon(scene) {
+  const CAP = 40, SUB = 6, M = ROWS.length, N = CAP * SUB + 1, pos = new Float32Array(N * M * 3), col = new Float32Array(N * M * 4), ix = [], c = new THREE.Color(), tone = ROWS.map(r => c.set(r[1]).toArray()), g = new THREE.BufferGeometry();
+  for (let i = 0; i < N - 1; i++) for (let j = 0; j < M - 1; j++) { const a = i * M + j, b = a + M; ix.push(a, a + 1, b, a + 1, b + 1, b); } g.setIndex(ix); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.frustumCulled = false; m.visible = false; m.renderOrder = 4; scene.add(m);
+  // v: angle, distance and height of the handle and the tip, seen from the ranger at x, z. Arcs stay round between frames that way.
+  const L = Array.from({ length: CAP }, () => ({ v: new Float32Array(6), t: -9, life: 1, act: null, reach: 0, x: 0, z: 0 })), P = new Float32Array(6); let head = 0, n = 0; const at = i => L[(head - n + i + CAP * 2) % CAP], turn = d => d - 2 * PI * Math.round(d / (2 * PI));
+  const near = (a, b, k) => k % 3 ? b.v[k] - a.v[k] : turn(b.v[k] - a.v[k]);
+  const row = (r, o, v, age, cx, cz, ground) => { // one row across the trail
+    const x0 = cx + S(v[0]) * v[1], z0 = cz + K(v[0]) * v[1], x1 = cx + S(v[3]) * v[4], z1 = cz + K(v[3]) * v[4], dx = x1 - x0, dy = v[5] - v[2], dz = z1 - z0, f = 1 - age ** 1.6, more = clamp((o.reach - v[4]) / (Math.hypot(dx, dz) || 1), 0, .85) * mix(1, .35, age), in0 = mix(.3, .97, age ** .8), floor = ground(x1, z1) + .07;
+    for (let j = 0; j < M; j++) { const k = ROWS[j][0], q = k <= 1 ? mix(in0, 1, k) : 1 + more * (k - 1), i = (r * M + j) * 3, c = (r * M + j) * 4; pos[i] = x0 + dx * q; pos[i + 1] = Math.max(v[2] + dy * q, floor); pos[i + 2] = z0 + dz * q; col[c] = tone[j][0]; col[c + 1] = tone[j][1]; col[c + 2] = tone[j][2]; col[c + 3] = ROWS[j][2] * f; }
+  };
+  const hide = r => { for (let j = 0; j < M; j++) col[(r * M + j) * 4 + 3] = 0; };
+  return {
+    add(a, b, t, life, act, reach, x, z) { const o = L[head]; head = (head + 1) % CAP; n = Math.min(CAP, n + 1); o.v[0] = Math.atan2(a.x - x, a.z - z); o.v[1] = Math.hypot(a.x - x, a.z - z); o.v[2] = a.y; o.v[3] = Math.atan2(b.x - x, b.z - z); o.v[4] = Math.hypot(b.x - x, b.z - z); o.v[5] = b.y; o.t = t; o.life = life; o.act = act; o.reach = reach; o.x = x; o.z = z; },
+    draw(t, ground) {
+      while (n && t - at(0).t > at(0).life) n--; let r = 0; for (let i = 0; i < n - 1; i++) {
+        const a = at(i), b = at(i + 1); if (a.act !== b.act) { if (r) hide(r - 1); continue; } const p = i && at(i - 1).act === a.act ? at(i - 1) : null, q = i + 2 < n && at(i + 2).act === a.act ? at(i + 2) : null;
+        for (let s = p ? 1 : 0; s <= SUB && r < N; s++) {
+          const u = s / SUB, u2 = u * u, u3 = u2 * u; for (let k = 0; k < 6; k++) { const d = near(a, b, k), m0 = p ? (d + near(p, a, k)) / 2 : d, m1 = q ? (d + near(b, q, k)) / 2 : d; P[k] = a.v[k] + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * d + (u3 - u2) * m1; }
+          row(r, a, P, clamp((t - mix(a.t, b.t, u)) / a.life, 0, 1), mix(a.x, b.x, u), mix(a.z, b.z, u), ground); if (!p && !s && r) hide(r); r++;
+        }
+      }
+      m.visible = r > 1; if (r > 1) { g.setDrawRange(0, (r - 1) * (M - 1) * 6); g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; }
+    },
+    clear() { n = 0; m.visible = false; },
+  };
+}
+
 export function createFx({ scene, cam, ground, puff, ringAt }) {
   const O = new THREE.Object3D(), Z = new THREE.Vector3(0, 0, 1), V = new THREE.Vector3(), basic = o => new THREE.MeshBasicMaterial(o), all = [], alone = [];
   const many = (geo, mat, n, order = 0) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.count = 0; m.visible = false; m.renderOrder = order; scene.add(m); all.push(m); return m; };
@@ -31,8 +62,9 @@ export function createFx({ scene, cam, ground, puff, ringAt }) {
   const wave = one(wg, GRASS), foamM = many(new THREE.IcosahedronGeometry(1, 1), basic({ color: '#ffffff' }), 90); let waveX = null, wayX = -1;
   // water jet
   const tube = new THREE.CylinderGeometry(1, .7, 1, 12, 1, true).rotateX(PI / 2).translate(0, 0, .5), jetA = one(tube, basic({ color: '#7cc8d4', transparent: true, opacity: .75, depthWrite: false, side: THREE.DoubleSide }), 4), jetB = one(tube, basic({ color: '#f2fdff', transparent: true, opacity: .9, depthWrite: false }), 5);
-  let sprayT = 0;
+  const ribbon = createRibbon(scene); let sprayT = 0, jetY = 0;
   const fx = {
+    ribbon,
     // at: position. dir: which way it blows. Call once a frame while it burns.
     flame(at, dir, r, l) { if (flames >= 32) return; const j = .8 + Math.random() * .4; O.position.copy(at); O.quaternion.setFromUnitVectors(Z, dir); O.scale.set(r, r, l * j); O.updateMatrix(); flameM.setMatrixAt(flames++, O.matrix); },
     flash(x, y, z, k = 1) { const p = pops[pi = (pi + 1) % pops.length]; p.t = .06; p.x = x; p.y = y; p.z = z; p.k = k; },
@@ -46,7 +78,7 @@ export function createFx({ scene, cam, ground, puff, ringAt }) {
     crack(x, z, r) { const c = cracks[0].t <= cracks[1].t ? cracks[0] : cracks[1]; c.t = 1.4; c.position.set(x, ground(x, z) + .03, z); c.rotation.y = Math.random() * 6; c.scale.set(r * .62, 1, r * .62); },
     dust: (x, z, n, k = 1) => puff(x, ground(x, z) + .06, z, n, { sp: 1.5 * k, up: 1 * k, r: .07 * k, life: .4, c: SAND }),
     paint: (x, y, z, n) => puff(x, y, z, n, { sp: 2.2, up: 1.8, r: .06, life: .45, c: PAINTS }), water: (x, y, z, n, k = 1) => puff(x, y, z, n, { sp: 3 * k, up: 3 * k, r: .13 * k, life: .6, c: SPLASH }),
-    reset() { for (const b of booms) { b.life = 0; b.a.visible = b.b.visible = b.c.visible = false; } for (const L of [splats, pops, lines]) for (const q of L) q.t = 0; for (const c of cracks) { c.t = 0; c.visible = false; } waveX = null; },
+    reset() { ribbon.clear(); for (const b of booms) { b.life = 0; b.a.visible = b.b.visible = b.c.visible = false; } for (const L of [splats, pops, lines]) for (const q of L) q.t = 0; for (const c of cracks) { c.t = 0; c.visible = false; } waveX = null; },
     // foes: [x, y of the head, z] for every stunned one, three numbers each
     step(s, dt, time, stunned, count, mouth) {
       for (const b of booms) if (b.life > 0) { b.life -= dt; const u = 1 - Math.max(0, b.life) / b.max, on = b.life > 0, k = b.r * ease(Math.min(1, u * 2.6 + .25)); b.a.visible = b.b.visible = b.c.visible = on; for (const [m, q, end] of [[b.a, .95, .72], [b.b, .8, .66], [b.c, .55, .45]]) { m.position.set(b.x, b.y + k * .22, b.z); m.scale.set(k * q, k * q * .72, k * q); m.rotation.y = u * 2; m.material.opacity = (m === b.a ? .75 : 1) * (1 - ease((u - end * .35) / (end * .65))); } }
@@ -62,9 +94,9 @@ export function createFx({ scene, cam, ground, puff, ringAt }) {
         if (Math.random() < dt * 50) fx.water(wx + wayX * 1, .3, (Math.random() - .5) * 20, 3, .9);
       } else { waveX = null; wave.visible = false; show(foamM, 0); }
       const jet = g?.state === 'water' && g.aim && mouth; jetA.visible = jetB.visible = !!jet; if (jet) {
-        const [ax, az] = g.aim, ay = ground(ax, az); V.set(ax - mouth[0], ay - mouth[1], az - mouth[2]); const L = V.length(); V.divideScalar(L || 1); for (const [m, r] of [[jetA, .46], [jetB, .24]]) { m.position.set(mouth[0], mouth[1], mouth[2]); m.quaternion.setFromUnitVectors(Z, V); const w = r * (1 + .12 * S(time * 31 + r * 20)); m.scale.set(w, w, L); }
-        if (Math.random() < dt * 60) fx.water(ax, ay + .2, az, 5, 1.1); sprayT -= dt; if (sprayT <= 0) { sprayT = .14; ringAt(ax, ay + .06, az, 1.7, .4, '#e9f6f3'); }
-      }
+        const [ax, az] = g.aim, gy = ground(ax, az); if (g.foe) jetY += ((g.foe.y || 0) + (g.foe.kind === 'gull' ? 0 : .7) - jetY) * (1 - Math.exp(-16 * dt)); const ay = gy + jetY; V.set(ax - mouth[0], ay - mouth[1], az - mouth[2]); const L = V.length(); V.divideScalar(L || 1); for (const [m, r] of [[jetA, .46], [jetB, .24]]) { m.position.set(mouth[0], mouth[1], mouth[2]); m.quaternion.setFromUnitVectors(Z, V); const w = r * (1 + .12 * S(time * 31 + r * 20)); m.scale.set(w, w, L); }
+        if (Math.random() < dt * 60) fx.water(ax, ay + .2, az, 5, 1.1); sprayT -= dt; if (sprayT <= 0) { sprayT = .14; ringAt(ax, (jetY < 1.2 ? gy : ay) + .06, az, 1.7, .4, '#e9f6f3'); }
+      } else jetY = 0;
       for (const m of alone) if (m.visible) m.updateMatrixWorld(true);
     },
     warm(on) { for (const m of all) { m.count = on ? 1 : 0; m.visible = false; } },
