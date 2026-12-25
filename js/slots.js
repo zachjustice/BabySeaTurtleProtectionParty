@@ -11,6 +11,7 @@ export const MODEL = {
   // thrown: also drawn in the hands until thrown
   ball: held(.55, 0, 0), spear: held(1.7, .5, .8), boomerang: held(.6, .05, .1), fireball: held(.4, 0, 0),
   shot_paint: shot(.16), shot_bullet: shot(.3), shot_rocket: shot(.6), shot_ball: shot(.55), shot_spear: shot(1.7), shot_boomerang: shot(.6), shot_fireball: shot(.5), shot_pellet: shot(.12), shot_laser: shot(.7), shot_demon: shot(.3),
+  // js/god.js and js/mecha.js draw these two
   mecha: body(3.4, { look: 'own' }), god: body(9, { look: 'own' }), demon_melee: body(1.7), demon_ranged: body(1.5), demon_flying: body(1.2),
   turret_paint: { kind: 'worn', file: null, look: 'toon', size: .2 }, turret_pellet: { kind: 'worn', file: null, look: 'toon', size: .2 }, turret_laser: { kind: 'worn', file: null, look: 'toon', size: .22 }, jets: { kind: 'worn', file: null, look: 'toon', size: .22 }, gopro: { kind: 'worn', file: null, look: 'toon', size: .1 },
   snack: { kind: 'prop', file: null, look: 'toon', size: .5 }, snack_poison: { kind: 'prop', file: null, look: 'toon', size: .5 },

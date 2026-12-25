@@ -35,7 +35,7 @@ export function play(seed, B, cfg, s = new Sim(seed, cfg || {})) {
       }
       else { press = 0; inp.down = false; const T = s.turtles.filter(t => t.state === 'crawl' || t.state === 'block'); if (T.length) { const cx = T.reduce((a, t) => a + t.x, 0) / T.length, d = Math.hypot(cx - p.x, p.z); inp.ax = cx + 2; inp.az = 0; if (d > 1.5) { inp.mx = (cx - p.x) / d; inp.mz = -p.z / d; } } }
     }
-    L.length ? log.busy += dt : log.idle += dt; s.step(dt, inp); for (const e of s.ev) if (e.k === 'grab') log.grabs++; for (const f of s.foes) if (f.flash > 0) f.hurt = true; s.ev.length = 0;
+    L.length ? log.busy += dt : log.idle += dt; s.step(dt, inp); for (const e of s.ev) if (e.k === 'grab') log.grabs++; for (const f of s.foes) if (f.flash > 0 || f.slowT > 0) f.hurt = true; s.ev.length = 0;
   }
   return { saved: s.saved, t: s.t, pay: s.pay().total, ...log };
 }

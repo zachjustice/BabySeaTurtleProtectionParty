@@ -47,6 +47,7 @@ export function clean(raw) { // repairs anything a saved file can hold
   return p;
 }
 let memory = null;
-export function load(store = globalThis.localStorage) { try { return clean(JSON.parse(store.getItem(KEY)) ?? memory); } catch { return clean(memory); } }
-export function save(p, store = globalThis.localStorage) { memory = p; try { store.setItem(KEY, JSON.stringify(p)); return true; } catch { return false; } }
-export function erase(store = globalThis.localStorage) { memory = null; try { store.removeItem(KEY); } catch {} return newPlayer(); }
+// localStorage itself throws when the browser blocks it, so it is read inside the try
+export function load(store) { try { store ??= globalThis.localStorage; return clean(JSON.parse(store.getItem(KEY)) ?? memory); } catch { return clean(memory); } }
+export function save(p, store) { memory = p; try { store ??= globalThis.localStorage; store.setItem(KEY, JSON.stringify(p)); return true; } catch { return false; } }
+export function erase(store) { memory = null; try { store ??= globalThis.localStorage; store.removeItem(KEY); } catch {} return newPlayer(); }

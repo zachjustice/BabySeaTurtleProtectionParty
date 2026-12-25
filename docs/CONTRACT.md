@@ -35,13 +35,19 @@ All pure. They return a new player and never change the old one.
 
 `inp`: `mx mz` move, `ax az` aim point, `down` attack held, `press` attack tapped. `slot` 0 to 2 changes weapon. `dash slam mecha god` are set true on the key press. The rules set `press`, `slot` and those four back.
 
-Readable: `sim.arms.now`, `sim.arms.list[i]` = `{ id, level, cool, wait, range, area }`. `sim.powers.dials` = `{ dash: { cool, wait, on } }`. `cool` 0 is ready. `sim.powers.god` and `.mecha` are described in `js/powers.js`.
+Readable: `sim.arms.now`, `sim.arms.list[i]` = `{ id, level, cool, wait, range, area, away }`. `away` is true while a thrown weapon is not in the hand. `sim.powers.dials` = `{ dash: { cool, wait, on } }`. `cool` 0 is ready. `sim.powers.god` and `.mecha` are described in `js/powers.js`.
+
+A swing is `sim.ranger.act` = `{ k: 'swat'|'heavy', t, side, id, combo }`, and `sim.arms.moves()` has its timings. `combo` 0 to 2 is only on the Buster Sword. `sim.ranger.shotAt` is `sim.t` at the last shot or horn.
 
 In a script: `playLevel(player, seed, bot)` from `tools/bots.mjs`. In the browser on `#test`: set `game.player`, call `game.begin()`, then `game.tick(1/60)`.
 
 ## Events on `sim.ev`
 
-Old ones stay. New: `defeat {kind, src}`, `hit` has `src light out`, `fire {kind, src, x, y, z, yaw}`, `shotend`, `boom {x, z, r, src}`, `caught`, `equip {id, slot}`. `src` is always the item id.
+Old ones stay. New: `defeat {kind, src}`, `hit` has `src light out`, `fire {kind, src, x, y, z, yaw}`, `shotend`, `boom {x, z, r, src}`, `caught`, `equip {id, slot}`, `crash {x, z}` (hammer), `horn {x, z, r}`. `src` is always the item id.
+
+From powers: `dash {x, z}`, `jump {x, z}`, `land {x, z, r}`, `bite {x, z}`, `eat {x, z, kind, poison}`, `god {state}`, `mecha {state}`. Enemies going to a bait are in state `lure`, then `eat`.
+
+`node tools/powers.mjs` compares each power on its own. `node tools/career.mjs worth 5` does it for every item.
 
 ## Models
 
@@ -55,8 +61,9 @@ Until a slot in `js/slots.js` has a `file`, the game draws a placeholder. To swa
 - `worn`: origin where it touches the shell or head.
 - `prop`: origin on the ground.
 - An empty named `muzzle` sets where shots start on screen.
+- `held`: a blade's cutting edge faces -y. A mesh or group named `food...` in a snack is hidden when the bowl is empty.
 - `look: 'toon'`: vertex colours, 8-bit RGBA. Alpha is how much light and shadow apply (255 normal, 0 glows). No textures. `look: 'own'` keeps the file's materials.
 - Animation clips by name if the model has them: `idle`, `move`, `attack`.
 - Under 3,000 triangles for held, worn, shots and props. Under 8,000 for bodies in toon.
 
-The turtle god and the mecha have their own drawing files, `js/god.js` and `js/mecha.js`. They read `sim.powers.god` and `sim.powers.mecha` and never change them.
+The turtle god and the mecha have their own drawing files, `js/god.js` and `js/mecha.js`, which also draw the wave, the water jet and the mecha's shots. They read `sim.powers.god` and `sim.powers.mecha` and never change them. `js/view.js` loads each when the player owns it.
