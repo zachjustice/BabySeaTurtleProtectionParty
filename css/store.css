@@ -1,0 +1,43 @@
+/* Stand-in look for the result and the store. Drawn by js/store.js. */
+body[data-mode=store] #store{display:grid}
+#verdict{font-size:1.2em;margin-bottom:-.6em}#verdict.good{color:#2f6b45}#verdict.bad{color:#a33b28}
+#end .card{gap:min(1.1em,1.9vh);padding:min(1.6em,3.4vh) 2em min(1.7em,3.8vh)}
+#end .sum td{border:0;font-weight:800;font-size:1.25em}
+#facts{display:flex;gap:2em}#facts b{font-weight:800}
+#store{background:linear-gradient(#a9d0d2,#fbdca6 70%);grid:auto minmax(0,1fr) auto/minmax(0,1fr) clamp(320px,29vw,500px);gap:clamp(10px,1.6vh,18px);padding:clamp(12px,2vh,22px) clamp(16px,2vw,36px) clamp(18px,2.4vh,28px);align-items:stretch;justify-content:stretch;font-size:clamp(15px,1.95vh,20px);overflow:hidden}
+#store header{grid-column:1/-1;display:flex;align-items:center;gap:1em;min-height:50px;padding-right:62px}
+#store h2{font-size:clamp(28px,4.6vh,46px)}
+#said{flex:1;min-width:0;line-height:1.15}
+#purse{display:flex;align-items:center;gap:1em}#purse button{white-space:nowrap}
+#money{font:400 clamp(26px,4.2vh,42px)/1 'Bagel Fat One','Grandstander',sans-serif}
+#store button{font-size:1em;font-weight:700;line-height:1.2;padding:.62em .9em .5em;border-radius:12px;box-shadow:0 4px 0 #7e2f22}
+#store button:active{transform:translateY(2px);box-shadow:0 2px 0 var(--edge)}
+#store button:focus-visible{outline:4px solid var(--ink);outline-offset:2px}
+#store .quiet,#tabs button{background:#fffaf0;color:var(--ink);box-shadow:0 4px 0 var(--edge)}
+#store .quiet:hover,#tabs button:hover{background:#fbeccb}
+#store [aria-disabled=true]{background:#e4d9c0;color:#55564c;box-shadow:none;cursor:default;transform:none}
+#shelf{display:flex;flex-direction:column;min-height:0;gap:10px}
+#tabs{display:flex;gap:10px}#store #tabs [aria-pressed=true]{background:var(--ink);color:#fff8e8}
+#items{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 10px 12px 6px;margin-left:-6px;scrollbar-color:#8a7f6b transparent}
+.branch h3{font:400 1.45em/1.2 'Bagel Fat One','Grandstander',sans-serif;margin:.5em 0 .3em}.branch:first-child h3{margin-top:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(270px,17em,340px),1fr));gap:12px}
+#store .item{display:flex;flex-direction:column;gap:.25em;text-align:left;background:var(--paper);color:var(--ink);box-shadow:0 4px 0 var(--edge);font-weight:500;padding:.65em .8em .5em}
+#store .item{scroll-margin:2.6em 0 12px}
+#store .item:hover{background:#fbeccb}
+#store .item.has{background:#e3efd9}#store .item.locked{background:#e9dcc0;color:#4d4f45}
+#store .item[aria-selected=true]{box-shadow:0 0 0 4px var(--coral)}
+.item .top{display:flex;justify-content:space-between;gap:.6em;font-size:1.1em}.item b,.price{font-weight:800}
+.item small{margin-top:auto;font-size:.88em;font-weight:700;display:flex;flex-wrap:wrap;gap:0 .9em}.item.short small span:last-child{color:#963522}
+#pick{background:var(--paper);border-radius:18px;box-shadow:0 6px 0 var(--edge);padding:1.1em 1.1em 1em;display:flex;flex-direction:column;gap:.6em;overflow-y:auto;min-height:0}
+#pick>h3{font:400 1.7em/1.05 'Bagel Fat One','Grandstander',sans-serif}#pick p{font-weight:500}#pick p b{font-weight:800}#pick .dim{color:#55604f;font-size:.92em;font-weight:700}
+#store #pick .quiet:not([aria-disabled]){background:#fbeccb}#store #pick .quiet:not([aria-disabled]):hover{background:#f3dca8}
+#pick>button{font-size:1.15em}.needs{display:flex;flex-wrap:wrap;gap:10px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#store .three button{padding-inline:.25em;font-size:.94em}
+.equip{margin-top:auto;display:flex;flex-direction:column;gap:.55em;padding-top:.6em;border-top:3px dotted #cdbf9f}.equip h4{font-size:1em;font-weight:800}
+.equip .three b{display:block;font-size:1.15em}
+#kit{grid-column:1/-1;display:flex;gap:clamp(12px,1.6vw,30px);align-items:stretch}
+#slots{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.slot{position:relative;display:flex}#store .slot>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:.6em;text-align:left;padding-right:44px;min-height:clamp(54px,7.4vh,78px)}
+.slot b{translate:0 -.1em;font:400 1.5em/1 'Bagel Fat One','Grandstander',sans-serif}.slot small{display:block;font-size:.85em;font-weight:500}
+#store .slot .x{position:absolute;right:7px;top:50%;translate:0 -50%;width:34px;height:34px;padding:0;background:transparent;color:var(--ink);box-shadow:none;font-size:1.5em;line-height:1}#store .slot .x:hover{background:#f1ddb0}
+#store [data-k=start]{font-size:clamp(20px,2.9vh,31px);font-weight:800;padding-inline:1.1em;border-radius:16px;min-width:9.6em}

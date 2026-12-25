@@ -35,6 +35,7 @@ body[data-mode=load] #title,body[data-mode=title] #title,body[data-mode=paused] 
 @media(min-aspect-ratio:5/2){#title img{object-fit:contain}}
 #menu{position:absolute;left:0;right:0;bottom:4.5vh;display:flex;flex-direction:column;align-items:center;gap:2.2vh}
 body[data-mode=load] #start,body[data-mode=title] #load{display:none}
+#go{display:flex;gap:24px}#shop{background:var(--paper);color:var(--ink);box-shadow:0 7px 0 var(--edge)}#shop:hover{background:#fbeccb}
 #load{width:min(320px,60vw);height:14px;border-radius:7px;background:rgba(38,53,47,.2);overflow:hidden}
 #bar{height:100%;width:0;background:var(--coral)}
 #pips{position:absolute;top:18px;left:50%;transform:translateX(-50%);display:none;gap:6px;padding:9px 14px;border-radius:16px;background:var(--paper);box-shadow:0 5px 0 var(--edge);pointer-events:none}
@@ -51,10 +52,10 @@ h2{font:400 clamp(28px,5vh,50px)/1.05 'Bagel Fat One','Grandstander',sans-serif;
 #final{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 table{border-collapse:collapse;width:100%;min-width:min(420px,80vw)}
 td{padding:.42em 0 .3em;border-bottom:3px dotted #cdbf9f}td:last-child{text-align:right;font-weight:800;font-size:1.15em;padding-left:1.5em}td small{display:block;font-size:.8em;font-weight:500;color:#55604f}
-tr:last-child td{border:0;font-weight:800;font-size:1.25em}
 #need,#fail,#slow{position:absolute;top:76px;left:50%;transform:translateX(-50%);background:var(--paper);padding:.6em 1.1em .4em;border-radius:12px;width:max-content;max-width:92vw}
 @media(max-height:500px){#need,#fail,#slow{top:14px;max-width:calc(100vw - 150px)}}
 </style>
+<link rel="stylesheet" href="css/store.css">
 </head>
 <body data-mode="load">
 <canvas id="view" tabindex="0" aria-label="Game"></canvas>
@@ -63,12 +64,11 @@ tr:last-child td{border:0;font-weight:800;font-size:1.25em}
 <p id="hint" role="status" hidden></p>
 <button id="mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500l5 4v-13l-5 4z"/><path class="on" d="M16 9q2 3 0 6M19 6.500q4 5.500 0 11"/><path class="off" d="M16.500 9.500l5 5M21.500 9.500l-5 5"/></svg></button>
 <section id="title" class="screen"><h1><img src="title.jpg" alt="Baby Sea Turtle Protection Party"></h1>
-<div id="menu"><div id="load" role="progressbar" aria-label="Loading"><div id="bar"></div></div><button id="start">Play</button></div>
+<div id="menu"><div id="load" role="progressbar" aria-label="Loading"><div id="bar"></div></div><div id="go"><button id="start">Play</button><button id="shop" hidden>Store</button></div></div>
 <p id="slow" hidden>This browser isn't using your graphics card, so the game will be slow. Turn on hardware acceleration in its settings.</p><p id="need" hidden>You need a keyboard and mouse to play.</p><p id="fail" hidden>The game didn't load. Refresh to try again.</p></section>
 <section id="pause" class="screen"><div class="card"><h2>Paused</h2><button id="resume">Continue</button></div></section>
-<section id="end" class="screen"><div class="card"><h2 id="score"></h2><div id="final" aria-hidden="true"></div>
-<table><tr><td>Federal grant<small>$25 per turtle</small></td><td id="fed"></td></tr><tr><td>State grant<small>$120 for 11 or more</small></td><td id="sta"></td></tr><tr><td>Private donors<small>$5 per heavy hit</small></td><td id="pri"></td></tr><tr><td>Total</td><td id="tot"></td></tr></table>
-<button id="again">Play again</button></div></section>
+<section id="end" class="screen"></section>
+<section id="store" class="screen" aria-label="Store"></section>
 <script>
 
 addEventListener('error', e => { if (document.body.dataset.mode === 'load') document.getElementById('fail').hidden = false; }, true);

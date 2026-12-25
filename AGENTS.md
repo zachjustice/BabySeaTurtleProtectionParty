@@ -10,6 +10,8 @@ Static site: plain JS modules, no build step. Pushing `main` deploys to GitHub P
 ## Where things are
 - `js/sim.js`: rules. All balance numbers are in `CFG`. No DOM.
 - `docs/CONTRACT.md`: items, saved player, starting a level, events, model slots. Read it before adding an upgrade, a level or a model.
+- `js/flow.js`: what happens between levels (result, store, equip, undo). No DOM. Tests: `tests/flow.test.mjs`.
+- `js/store.js`, `css/store.css`: the result and store screens. They only draw `flow.js`, so a new look replaces these two.
 - `js/view.js`: drawing, animals, effects, markers, camera.
 - `js/people.js`: ranger and teen movement. `js/pose.js`: bones.
 - `js/paint.js`: shaders, shadows, model loading.
@@ -19,6 +21,7 @@ Static site: plain JS modules, no build step. Pushing `main` deploys to GitHub P
 - Rules: `npm test`.
 - Balance: `node tools/tune.mjs 100`. Threats at once: `node tools/one.mjs`.
 - Browser: open `index.html#test`. The game stops running by itself and exposes `window.game`. Call `game.begin()`, then `game.tick(1/60)` per frame. The random seed is fixed.
+- Result and store screens: `node tests/browser/flow.mjs [folder for screenshots]`. Needs Playwright on the machine.
 - To time drawing, call `readPixels` after each frame. `finish()` returns too early.
 
 ## Keep
