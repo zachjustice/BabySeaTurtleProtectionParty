@@ -53,7 +53,7 @@ export class Sim {
     if (!this.done && this.turtles.every(t => t.state === 'sea' || t.state === 'lost')) { this.over += dt; if (this.over > 1.4) { this.done = true; this.emit('done'); } }
   }
   think(f, dt) {
-    if (f.stunT > 0) { f.stunT -= dt; this.slide(f, dt); return; } let k = f.safe ? 1 : this.powers.foePace(f); if (f.slowT > 0) { f.slowT -= dt; if (!f.safe) k *= f.slow; } this['do_' + f.kind](f, dt * k);
+    if (f.stunT > 0) { f.stunT -= dt; this.slide(f, dt); return; } let k = f.safe ? 1 : this.powers.foePace(f); if (f.slowT > 0) { f.slowT -= dt; if (!f.safe) k *= f.slow; } if (this.powers.eats(f)) this.powers.eat(f, dt * k); else this['do_' + f.kind](f, dt * k);
   }
   // ranger
   move(dt, inp) {

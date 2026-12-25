@@ -1,21 +1,118 @@
 // Everything that applies by itself: legs, turtles, beach, demons, the god and the mecha.
+// Demons, god and mecha move in js/allies.js. Their numbers are here too.
+import { makeDemons, stepDemons, castGod, stepGod, startMecha, moveMecha, fireMecha } from './allies.js';
+// Lists hold one value per level. Metres, seconds, health.
+export const POWERS = {
+  run: { pace: [1.12, 1.24, 1.38] },
+  dash: { speed: 17, time: .24, wait: 1.6 },
+  slam: { reach: 4.5, time: .5, height: 1.7, r: 2.3, top: 3, dmg: 4, push: 11, wait: 5 },
+  faster: { pace: [1.25, 1.5, 1.8] },
+  sprint: { near: 3, pace: 2.6, time: 1.4, rest: 6 },
+  jets: { near: 5, pace: 4.5, time: 1.8, rest: 4 },
+  heavier: { pace: [.87, .75, .65] }, // how fast a thief moves and counts down
+  bite: { after: .9, dmg: 1, push: 5, stun: 2.2 },
+  // slow: [pace, seconds]
+  turret: { shot: ['paint', 'pellet', 'laser'], range: [3.6, 4, 4.5], every: [1.6, 1.4, 1.3], dmg: [0, .12, .25], speed: [11, 14, 24], slow: [[.7, 1.2], [.7, 1.2], [.65, 1.2]], turn: 7 },
+  headstart: { ahead: 2.5 },
+  gopro: { each: [5, 10, 15] }, // money a turtle, before the level's multiplier
+  snack: { spots: [[-14.6, -4.6], [-9.2, 4.9], [-17.2, 4.4], [-9.6, -4.3]], smell: 3.2, eat: 6, refill: 8, full: [.6, 10] }, // full: [pace, seconds] after a meal
+  poison: { eat: 1.4 },
+  demon: {
+    // near: gets this close before it attacks. hit: seconds into the attack
+    melee: { speed: 3.6, near: 1.15, top: 2.4, time: .5, hit: .2, wait: 3.4, dmg: [.6, .7, .8], push: 5 },
+    ranged: { speed: 3.4, near: 6, back: 3, top: 4.6, time: .5, hit: .25, wait: 3.2, dmg: [.6, .7, .8], push: 4, shot: 11 },
+    flying: { speed: 4.8, near: .8, top: 9, time: .45, hit: .15, wait: 4, dmg: [.6, .7, .8], push: 5, hover: 2.4 },
+  },
+  god: { first: 10, wait: 45, x: 5, z: 0, arrive: 2.6, tsunami: 3.2, water: 3, leave: 2.2, wave: [4, -23.5], dmg: 12, push: 12, each: .2, beach: 8.8, awe: .35, calm: 7 }, // awe: how fast enemies move while it is there. calm: seconds nobody new comes after,
+  mecha: { first: 10, wait: 36, start: 1.6, on: 12, out: 1.8, y: 1.2, speed: 9, gun: { every: .12, dmg: .6, push: 2, speed: 28, apart: .8, spread: .05 }, rocket: { every: 1.1, dmg: 4, r: 2.2, push: 9, speed: 13 } },
+};
+const TAU = Math.PI * 2, hyp = Math.hypot; export const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI, turn = (a, b, k) => a + clamp(wrap(b - a), -k, k), live = f => !f.safe && !f.dead;
+const KEYS = ['dash', 'slam', 'god', 'mecha'];
 export class Powers {
   constructor(sim, powers, demons) {
-    this.sim = sim; this.own = powers; this.demons = []; this.traps = []; this.picks = demons;
+    this.sim = sim; this.own = powers; this.demons = []; this.picks = demons;
+    // [{ x, z, poison, full, cool: seconds to refill, eater: enemy or null }]
+    this.traps = [];
     // ready ones have cool 0. on: seconds left while active. The screen draws one dial for each.
     // { dash: { cool, wait, on } }
     this.dials = {};
     // null, or { state: 'arrive'|'wait'|'tsunami'|'water'|'leave', t, dur, x, z, aim: [x, z], wave: x of the wave front }
-    this.god = null;
+    this.god = null; this.casts = 0;
     // null, or { state: 'start'|'on'|'out', t, dur, x, z, y, yaw, aim, vx, vz, gun, rocketT }. Replaces the ranger on screen.
+    // gun and rocketT: sim.t of the last shot
     this.mecha = null;
   }
   lv(id) { return this.own[id] || 0; }
-  begin() {} // the level is set up, nothing has moved
-  turtlePace(t) { return 1; } // crawl speed
-  foePace(f) { return 1; } // how fast time runs for an enemy
-  move(dt, inp) { return false; } // true when it moved the ranger itself
-  use(dt, inp) { return false; } // true when it took over the attack buttons
-  step(dt, inp) {}
-  bonus(saved) { return 0; } // live-stream money
+  at(id, k) { return POWERS[id][k][this.lv(id) - 1]; }
+  begin() { // the level is set up, nothing has moved
+    const s = this.sim, C = s.C, p = s.ranger; p.y = 0; p.air = null; p.dashT = 0; for (const t of s.turtles) { t.sprintT = t.jetT = t.restT = 0; t.bitten = false; t.gunYaw = t.yaw; t.gunT = -9; t.gunWait = .3 + t.id % 3 * .4; }
+    if (this.lv('run')) { const k = this.at('run', 'pace'); C.run *= k; C.runCharging *= k; }
+    if (this.lv('headstart')) { const d = POWERS.headstart.ahead; C.nest = [C.nest[0] + d, C.nest[1]]; for (const t of s.turtles) t.x += d; }
+    for (const id of KEYS) if (this.lv(id)) { const cool = POWERS[id].first || 0; this.dials[id] = { cool, wait: cool || POWERS[id].wait, on: 0 }; }
+    if (this.lv('snack')) this.traps = POWERS.snack.spots.map(([x, z]) => ({ x, z, poison: !!this.lv('poison'), full: true, cool: 0, eater: null }));
+    if (this.lv('demon')) this.demons = makeDemons(this);
+  }
+  turtlePace(t) { return (this.lv('faster') ? this.at('faster', 'pace') : 1) * (t.jetT > 0 ? POWERS.jets.pace : t.sprintT > 0 ? POWERS.sprint.pace : 1); }
+  foePace(f) { return (this.lv('heavier') && (f.state === 'hold' || f.state === 'away') ? this.at('heavier', 'pace') : 1) * (this.god && this.god.state !== 'leave' ? POWERS.god.awe : 1); }
+  // legs
+  move(dt, inp) { // true when it moved the ranger itself
+    const p = this.sim.ranger, on = {}; for (const id of KEYS) { on[id] = !!inp[id] && !this.sim.done; inp[id] = false; }
+    if (on.god && this.ready('god') && !this.god) castGod(this);
+    if (on.mecha && this.ready('mecha') && !this.mecha) startMecha(this, inp); if (this.mecha) { moveMecha(this, dt, inp); return true; }
+    if (on.slam && this.ready('slam') && !p.air) this.jump(inp); if (p.air) { this.fly(dt); return true; }
+    if (on.dash && this.ready('dash')) { const m = hyp(inp.mx, inp.mz) > .01, a = m ? Math.atan2(inp.mx, inp.mz) : p.yaw; this.dir = [Math.sin(a), Math.cos(a)]; p.dashT = POWERS.dash.time; this.spend('dash', p.dashT); this.sim.emit('dash', { x: p.x, z: p.z }); }
+    if (!(p.dashT > 0)) return false;
+    const v = POWERS.dash.speed, go = Math.min(dt, p.dashT); [p.x, p.z] = this.stand(p.x + this.dir[0] * v * go, p.z + this.dir[1] * v * go); p.moved += v * go; p.dashT = Math.max(0, p.dashT - dt);
+    p.vx = this.dir[0] * this.sim.C.run; p.vz = this.dir[1] * this.sim.C.run; const ax = inp.ax - p.x, az = inp.az - p.z; if (hyp(ax, az) > .15) p.yaw = turn(p.yaw, Math.atan2(ax, az), 22 * dt); return true;
+  }
+  ready(id) { return this.dials[id]?.cool === 0; }
+  spend(id, on) { const d = this.dials[id]; d.cool = d.wait = POWERS[id].wait; d.on = on; }
+  drop() { const p = this.sim.ranger; p.act = p.next = null; p.hold = -1; } // forget a swing or a charge
+  stand(x, z) { // nearest spot the ranger can stand on
+    const { bounds: B, solids } = this.sim.C; for (let i = 0; i < 6; i++) { x = clamp(x, B.x0, B.x1); z = clamp(z, B.z0, B.z1); let ok = true; for (const [sx, sz, r] of solids) { const dx = x - sx, dz = z - sz, d = hyp(dx, dz), q = r + .301; if (d >= q - .001) continue; ok = false; if (d > .001 && i < 3) { x = sx + dx / d * q; z = sz + dz / d * q; } else z = sz - Math.sign(sz) * Math.sqrt(q * q - dx * dx); } if (ok) break; } return [x, z];
+  }
+  jump(inp) {
+    const S = POWERS.slam, p = this.sim.ranger, dx = inp.ax - p.x, dz = inp.az - p.z, d = hyp(dx, dz) || 1, k = Math.min(1, S.reach / d), [x1, z1] = this.stand(p.x + dx * k, p.z + dz * k);
+    this.drop(); p.dashT = 0; p.air = { t: 0, dur: S.time, x0: p.x, z0: p.z, x1, z1 }; p.vx = (x1 - p.x) / S.time; p.vz = (z1 - p.z) / S.time; if (d > .15) p.yaw = Math.atan2(dx, dz); this.spend('slam', S.time); this.sim.emit('jump', { x: p.x, z: p.z });
+  }
+  fly(dt) {
+    const S = POWERS.slam, p = this.sim.ranger, a = p.air, u = Math.min(1, (a.t += dt) / a.dur); p.x = a.x0 + (a.x1 - a.x0) * u; p.z = a.z0 + (a.z1 - a.z0) * u; p.y = Math.sin(u * Math.PI) * S.height; if (u < 1) return;
+    p.air = null; p.y = p.vx = p.vz = 0; this.sim.emit('land', { x: p.x, z: p.z, r: S.r }); for (const f of [...this.sim.foes]) if (f.y <= S.top && hyp(f.x - p.x, f.z - p.z) < S.r + this.sim.C[f.kind].r) this.sim.hit(f, { dmg: S.dmg, push: S.push, x: p.x, z: p.z, heavy: true, src: 'slam' });
+  }
+  use(dt, inp) { // true when it took over the attack buttons
+    if (this.mecha) { fireMecha(this, dt, inp); inp.press = false; return true; } if (this.sim.ranger.air) { inp.press = false; return true; } return false;
+  }
+  step(dt, inp) {
+    const s = this.sim, p = s.ranger; for (const id in this.dials) { const d = this.dials[id]; if (id === 'mecha' && this.mecha) continue; d.cool = Math.max(0, d.cool - dt); d.on = id === 'dash' ? p.dashT : id === 'slam' ? (p.air ? p.air.dur - p.air.t : 0) : d.on; }
+    if (this.god) stepGod(this, dt); if (this.demons.length) stepDemons(this, dt); if (this.traps.length) this.bait(dt); for (const t of s.turtles) this.turtle(t, dt);
+  }
+  // turtles
+  turtle(t, dt) {
+    const s = this.sim, walks = t.state === 'crawl' || t.state === 'block';
+    if (this.lv('bite') && t.state === 'held' && !t.bitten && t.t >= POWERS.bite.after) { const B = POWERS.bite, f = t.by; t.bitten = true; s.emit('bite', { x: t.x, z: t.z }); s.hit(f, { dmg: B.dmg, push: B.push, stun: B.stun, x: t.x, z: t.z, src: 'bite' }); return; }
+    const run = this.lv('jets') ? 'jets' : this.lv('sprint') ? 'sprint' : null, k = run === 'jets' ? 'jetT' : 'sprintT';
+    if (run) { const S = POWERS[run]; if (t[k] > 0) t[k] = t.state === 'crawl' ? Math.max(0, t[k] - dt) : 0; else if (t.restT > 0) t.restT = Math.max(0, t.restT - dt); else if (t.state === 'crawl' && s.foes.some(f => live(f) && hyp(f.x - t.x, f.z - t.z) < S.near)) { t[k] = S.time; t.restT = S.rest; } }
+    if (this.lv('turret')) this.gun(t, dt, walks);
+  }
+  gun(t, dt, walks) {
+    const s = this.sim, G = POWERS.turret; let best = null, b = this.at('turret', 'range'); t.gunWait -= dt; if (walks) for (const f of s.foes) if (live(f) && f.y <= 4.6) { const d = hyp(f.x - t.x, f.z - t.z); if (d < b) { b = d; best = f; } }
+    const want = best ? Math.atan2(best.x - t.x, best.z - t.z) : t.yaw; t.gunYaw = turn(t.gunYaw, want, G.turn * dt); if (!best || t.gunWait > 0 || Math.abs(wrap(want - t.gunYaw)) > .15) return;
+    t.gunWait = this.at('turret', 'every') * (.85 + s.r2() * .3); t.gunT = s.t; const speed = this.at('turret', 'speed'); s.shoot({ kind: this.at('turret', 'shot'), src: 'turret', x: t.x, z: t.z, y: .5, yaw: want, r: .1, speed, life: (this.at('turret', 'range') + 1) / speed, dmg: this.at('turret', 'dmg'), slow: this.at('turret', 'slow'), light: true });
+  }
+  // snacks. An enemy goes 'in' to 'lure' (walks to the bait) to 'eat', then hunts again or, poisoned, leaves.
+  bait(dt) {
+    const s = this.sim, S = POWERS.snack, gulls = Math.max(this.lv('snack'), this.lv('poison')) > 1; for (const T of this.traps) {
+      if (T.eater && !(live(T.eater) && T.eater.bait === T && (T.eater.state === 'lure' || T.eater.state === 'eat'))) T.eater = null;
+      if (!T.full && !T.eater && (T.cool = Math.max(0, T.cool - dt)) === 0) T.full = true; if (!T.full || T.eater) continue;
+      let b = S.smell; for (const f of s.foes) if (live(f) && f.state === 'in' && !f.fed && (f.kind === 'raccoon' || f.kind === 'gull' && gulls)) { const d = hyp(f.x - T.x, f.z - T.z); if (d < b) { b = d; T.eater = f; } }
+      if (T.eater) { const f = T.eater; f.state = 'lure'; f.t = 0; f.target = null; f.bait = T; }
+    }
+  }
+  eats(f) { return f.state === 'lure' || f.state === 'eat'; }
+  eat(f, dt) { // stands in for do_gull and do_raccoon
+    const s = this.sim, S = POWERS.snack, T = f.bait, gull = f.kind === 'gull', bad = T.poison && this.lv('poison') >= (gull ? 2 : 1); f.t += dt; s.slide(f, dt); if (gull) f.y += (.35 - f.y) * Math.min(1, 3.5 * dt);
+    if (f.state === 'lure') { const d = hyp(T.x - f.x, T.z - f.z); if (d > .6) s.go(f, T.x, T.z, gull ? 4 : s.C.raccoon.run, dt); else if (!gull || f.y < .6) { f.state = 'eat'; f.t = 0; T.full = false; T.cool = S.refill; s.emit('eat', { x: T.x, z: T.z, kind: f.kind, poison: bad }); } return; }
+    if (f.t < (bad ? POWERS.poison.eat : S.eat)) return; f.fed = true; f.t = 0; f.state = 'in'; [f.slow, f.slowT] = S.full; if (bad) s.hit(f, { dmg: f.hp, push: 1.5, x: T.x, z: T.z, src: 'poison' });
+  }
+  bonus(saved) { return this.lv('gopro') ? this.at('gopro', 'each') * saved : 0; } // live-stream money
 }
