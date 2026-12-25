@@ -15,7 +15,7 @@ export const POWERS = {
   turret: { shot: ['paint', 'pellet', 'laser'], range: [3.6, 4, 4.5], every: [1.6, 1.4, 1.3], dmg: [0, .12, .25], speed: [11, 14, 24], slow: [[.7, 1.2], [.7, 1.2], [.75, 1]], turn: 7 },
   headstart: { ahead: 2.5 },
   gopro: { each: [5, 10, 15] }, // money a turtle, before the level's multiplier
-  snack: { spots: [[-14.6, -4.6], [-9.2, 4.9], [-17.2, 4.4], [-9.6, -4.3]], smell: 3.2, eat: 6, refill: 8, full: [.6, 10] }, // full: [pace, seconds] after a meal
+  snack: { spots: [[-14.6, -4.6], [-9.2, 4.9], [-17.2, 4.4], [-9.6, -4.3]], smell: 4.2, eat: 6, refill: 5, full: [.6, 10] }, // full: [pace, seconds] after a meal
   poison: { eat: 1.4 },
   demon: {
     leash: 4.5, // how close to the ranger they pick a fight. They finish one they started
@@ -24,8 +24,8 @@ export const POWERS = {
     ranged: { speed: 3.4, near: 6, back: 3, top: 4.6, time: .5, hit: .25, wait: 3.2, dmg: [.6, .7, .8], push: 4, shot: 11 },
     flying: { speed: 4.8, near: .8, top: 9, time: .45, hit: .15, wait: 4, dmg: [.6, .7, .8], push: 5, hover: 2.4 },
   },
-  god: { first: 10, wait: 45, x: 5, z: 0, arrive: 2.6, tsunami: 3.2, water: 3, leave: 2.2, wave: [[0, 4], [.25, 2], [.85, -19], [1, -23.5]], spout: .2, push: 12, each: .2, beach: 8.8, awe: .35, calm: 7 }, // awe: how fast enemies move until it has attacked. Nobody new comes until then, and `calm` seconds after. beach: hit those closer than this first
-  mecha: { first: 10, wait: 36, start: 1.6, on: 12, out: 1.8, y: 1.2, speed: 9, gun: { every: .12, dmg: .6, push: 2, speed: 28, apart: .8, spread: .05 }, rocket: { every: 1.1, dmg: 4, r: 2.2, push: 9, speed: 13 } },
+  god: { first: 10, wait: 55, x: 5, z: 0, arrive: 2.6, tsunami: 3.2, water: 3, leave: 2.2, wave: [[0, 4], [.25, 2], [.85, -19], [1, -23.5]], spout: .2, push: 12, each: .2, beach: 8.8, awe: .35, calm: 4 }, // awe: how fast enemies move until it has attacked. Nobody new comes until then, and `calm` seconds after. beach: hit those closer than this first
+  mecha: { first: 6, wait: 45, start: 1.6, on: 15, out: 1.8, y: 1.2, speed: 9, gun: { every: .12, dmg: 1.5, push: 2, speed: 28, apart: .8, spread: .05 }, rocket: { every: .8, dmg: 9, r: 3, push: 9, speed: 13 } },
 };
 const TAU = Math.PI * 2, hyp = Math.hypot; export const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI, turn = (a, b, k) => a + clamp(wrap(b - a), -k, k), live = f => !f.safe && !f.dead;
 const KEYS = ['dash', 'slam', 'god', 'mecha'];

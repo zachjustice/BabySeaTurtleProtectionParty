@@ -19,16 +19,16 @@ export const WEAPONS = {
     { time: .64, from: .14, to: .38, sweep: .22, half: 2.4, reach: 4, dmg: 9, push: 13 },
   ], heavy: { charge: .7, time: .9, hit: .24, ahead: 2.2, radius: 2.7, dmg: 16, push: 16, wave: { r: 5.2, dmg: 5, push: 11 } } }],
   airhorn: [horn(3.2, 1.8, 6), horn(4.2, 2.6, 5.5), horn(5.5, 3.5, 5)],
-  paintgun: [{ wait: .12, auto: true, spread: .06, shot: { kind: 'paint', speed: 15, life: .6, r: .2, dmg: .1, light: true, slow: [.4, 2.5] } }],
+  paintgun: [{ wait: .12, auto: true, spread: .06, shot: { kind: 'paint', speed: 15, life: .6, r: .2, dmg: .1, light: true, slow: [.3, 4] } }],
   gun: [
-    { wait: .36, shot: { kind: 'bullet', speed: 32, life: .45, r: .12, dmg: 2, push: 4 } },
-    { wait: .1, auto: true, spread: .05, shot: { kind: 'bullet', flinch: 1, speed: 36, life: .45, r: .15, dmg: 1.5, push: 3 } },
+    { wait: .36, shot: { kind: 'bullet', speed: 32, life: .22, r: .12, dmg: 2, push: 4 } },
+    { wait: .1, auto: true, spread: .05, shot: { kind: 'bullet', flinch: 1, speed: 36, life: .195, r: .15, dmg: 1.7, push: 3 } },
   ],
   rocket: [{ wait: 3.5, shot: { kind: 'rocket', speed: 19, life: .85, r: .25, blast: { r: 3.4, dmg: 10, push: 14 } } }],
   ball: [{ wait: 1.7, away: true, shot: { kind: 'ball', speed: 13, life: .8, r: .35, dmg: 1, push: 4, bounce: 3, again: true } }],
-  spear: [{ wait: 1.2, away: true, shot: { kind: 'spear', speed: 21, life: .68, r: .3, dmg: 3, push: 4, pierce: Infinity } }],
+  spear: [{ wait: 1.2, away: true, shot: { kind: 'spear', speed: 21, life: .68, r: .3, dmg: 4, push: 4, pierce: Infinity } }],
   // wait is a guess for the dial. It is ready when caught.
-  boomerang: [{ wait: 1.2, away: true, shot: { kind: 'boomerang', speed: 13, out: .55, r: .4, dmg: 2.5, push: 3, back: true } }],
+  boomerang: [{ wait: 1.2, away: true, shot: { kind: 'boomerang', speed: 13, out: .55, r: .4, dmg: 4, push: 3, back: true } }],
   fireball: [{ wait: 1.8, land: [1, 11], shot: { kind: 'fireball', speed: 14, r: .25, blast: { r: 2.1, dmg: 2.5, push: 8 } } }],
 };
 const spec = w => WEAPONS[w.id][w.level - 1], hyp = Math.hypot, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
