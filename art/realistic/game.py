@@ -104,7 +104,7 @@ def bake(high, low, path, size=2048, reach=.12, samples=8, ao=24, ao_dist=1.5, a
     high and low may be equal-length lists of groups: each group is baked only from its own sources, so neighbours don't bleed into each other."""
     from PIL import Image
     if not isinstance(low, (list, tuple)): high, low = [high], [low]
-    s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.use_denoising = False; s.render.bake.use_selected_to_active = True; s.render.bake.margin = 8; s.render.bake.margin_type = 'EXTEND'; s.view_settings.view_transform = 'Standard'; s.view_settings.look = 'None'; s.view_settings.exposure = 0
+    s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.use_denoising = False; s.render.bake.use_selected_to_active = True; s.render.bake.margin = 0; s.view_settings.view_transform = 'Standard'; s.view_settings.look = 'None'; s.view_settings.exposure = 0
     if s.world is None: s.world = bpy.data.worlds.new('w')
     s.world.light_settings.distance = ao_dist; mats = {m for g in high for o in g for m in o.data.materials if m and m.use_nodes}; tm = bpy.data.materials.new('target'); tm.use_nodes = True; tn = tm.node_tree.nodes.new('ShaderNodeTexImage'); tm.node_tree.nodes.active = tn; I = {}
     for l in low: l.data.materials.clear(); l.data.materials.append(tm)
@@ -119,6 +119,13 @@ def bake(high, low, path, size=2048, reach=.12, samples=8, ao=24, ao_dist=1.5, a
         a = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(a); I[kind] = a.reshape(size, size, 4)[::-1, :, :3].copy(); bpy.data.images.remove(im); print('baked', kind, f'{time.time() - t:.0f}s', flush=True)
     b = _show(mats, 'colour'); run('colour', 'EMIT', samples); b(); b = _show(mats, 'rest'); run('rest', 'EMIT', samples); b(); run('normal', 'NORMAL', samples, normal_space='TANGENT'); run('ao', 'AO', ao)
     for o, v in hid.items(): o.hide_render = v
+    from PIL import ImageDraw; from scipy.ndimage import distance_transform_edt      # paint runs past every edge, but never onto a neighbour
+    k = Image.new('L', (size, size)); d = ImageDraw.Draw(k)
+    for l in low:
+        L = l.data.uv_layers.active.data
+        for p in l.data.polygons: d.polygon([(L[i].uv[0] * size - .5, (1 - L[i].uv[1]) * size - .5) for i in p.loop_indices], fill=1)
+    near = distance_transform_edt(np.asarray(k) == 0, return_distances=False, return_indices=True)
+    for n in I: I[n] = I[n][near[0], near[1]]
     enc = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055); q = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8); glow = I['rest'][..., 2:]; shade = np.maximum(1 - ao_dark * (1 - I['ao'][..., :1]), glow)
     Image.fromarray(q(np.dstack([enc(I['colour'] * shade), glow])), 'RGBA').save(path + '_c.png'); Image.fromarray(q(np.dstack([I['normal'][..., :2], I['rest'][..., 0], I['rest'][..., 1]])), 'RGBA').save(path + '_n.png')
 
