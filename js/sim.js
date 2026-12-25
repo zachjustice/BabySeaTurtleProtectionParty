@@ -69,7 +69,7 @@ export class Sim {
     if (inp.down) { if (p.hold < 0) p.hold = 0; else { const was = p.hold; p.hold += dt; if (was < C.heavy.charge && p.hold >= C.heavy.charge) this.emit('charged'); } }
     else if (p.hold >= 0) { p.next = p.hold >= C.heavy.charge ? 'heavy' : 'swat'; p.hold = -1; }
     if (p.act) { p.act.t += dt; const a = p.act, S = C[a.k]; if (a.k === 'swat' ? a.t >= S.from && a.t <= S.to : a.t >= S.hit && !a.fired) { if (a.k === 'heavy') { a.fired = true; this.emit('slam', { x: p.x + Math.sin(p.yaw) * S.ahead, z: p.z + Math.cos(p.yaw) * S.ahead }); } this.strike(a); } if (a.t >= S.time) p.act = null; }
-    if (!p.act && p.next) { p.side = -p.side; p.act = { k: p.next, t: 0, hit: new Set(), side: p.side }; this.emit(p.next === 'heavy' ? 'heavyswing' : 'swing'); p.next = null; }
+    if (!p.act && p.next && this.arms.want == null) { p.side = -p.side; p.act = { k: p.next, t: 0, hit: new Set(), side: p.side, id: this.arms.now.id }; this.arms.begin(p.act); this.emit(p.next === 'heavy' ? 'heavyswing' : 'swing'); p.next = null; }
   }
   sweep(t) { const S = this.arms.moves().swat, u = clamp((t - S.from) / S.sweep, 0, 1); return S.half * (2 * u * u * (3 - 2 * u) - 1); } // broom angle from facing
   strike(a) {

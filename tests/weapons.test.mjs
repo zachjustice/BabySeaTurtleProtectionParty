@@ -1,0 +1,84 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { Sim, CFG } from '../js/sim.js'; import { WEAPONS } from '../js/weapons.js'; import { ITEMS, isWeapon, maxLevel } from '../js/catalog.js';
+import { play, BOTS } from '../tools/bots.mjs';
+const STEPS = [1 / 60, 1 / 144, 1 / 1000];
+// ranger at (-10, 0) aiming along +x. at: [ahead, side, kind, hp] for each enemy. No visitors, and enemies stand still unless hit.
+function rig(ids, at = [], hp = 50) {
+  const s = new Sim(1, { active: 0 }, { weapons: ids.map(w => Array.isArray(w) ? { id: w[0], level: w[1] } : { id: w, level: 1 }), powers: {}, demons: [] }); Object.assign(s.ranger, { x: -10, z: 0, yaw: Math.PI / 2 });
+  s.foes = at.map(([a, b, kind = 'teen', h = hp], i) => ({ id: i, kind, look: 0, slot: i % 3, x: -10 + a, y: 0, z: b, vx: 0, vz: 0, yaw: 0, t: 0, state: 'stand', hp: h, target: null, held: null, flash: 0, dist: 0 }));
+  const inp = { mx: 0, mz: 0, ax: -2, az: 0, down: false, press: false }, log = [], all = [...s.foes];
+  const g = { s, inp, log, all, hurt: () => all.map(f => +(f.h0 - f.hp).toFixed(6)), ev: k => log.filter(e => e.k === k), run(sec, dt = 1 / 60) { for (let i = Math.round(sec / dt); i > 0; i--) { s.step(dt, inp); log.push(...s.ev.splice(0)); } return g; }, tap(sec = 0, dt) { inp.press = true; return g.run(sec, dt); }, heavy(charge, dt) { inp.down = inp.press = true; g.run(charge + .05, dt); inp.down = false; return g; } };
+  all.forEach(f => { f.h0 = f.hp; }); return g;
+}
+const charge = (id, l = 1) => (WEAPONS[id][l - 1].heavy || CFG.heavy).charge;
+test('every weapon level has numbers', () => { for (const i of ITEMS) if (isWeapon(i.id)) assert.equal(WEAPONS[i.id].length, maxLevel(i.id), i.id); });
+test('broom keeps its numbers, shovels get stronger', () => {
+  assert.equal(rig(['broom']).s.arms.moves().swat, CFG.swat);
+  const swat = w => rig([w], [[1.5, 0]]).tap(.5).hurt()[0], slam = w => rig([w], [[1.5, 0]]).heavy(charge(...[w].flat())).run(.6).hurt()[0];
+  for (const f of [swat, slam]) { const L = [f('broom'), f(['shovel', 1]), f(['shovel', 2]), f(['shovel', 3])]; for (let i = 1; i < 4; i++) assert.ok(L[i] > L[i - 1], L.join()); }
+  assert.deepEqual([swat('broom'), slam('broom')], [1, 3]);
+});
+test('hammer knocks one enemy into another, and it ends there', () => {
+  for (const dt of STEPS) {
+    const g = rig(['hammer'], [[2, 0], [4, 0], [5.6, 0], [7.2, 0]]).tap(2, dt), h = g.hurt(); assert.equal(h[0], 4); assert.equal(h[1], 3, 'dt ' + dt); assert.deepEqual(h.slice(2), [0, 0]); assert.equal(g.ev('crash').length, 1); assert.ok(Number.isFinite(g.ev('crash')[0].x)); assert.ok(g.all.every(f => !f.fling));
+  }
+  const pack = rig(['hammer'], Array.from({ length: 12 }, (_, i) => [1.2 + (i % 4) * .5, (i / 4 | 0) * .5 - .5])).tap(3); assert.ok(pack.ev('crash').length > 3 && pack.ev('crash').length <= 66); const n = pack.ev('hit').length; assert.equal(pack.run(2).ev('hit').length, n);
+});
+test('a killed enemy still crashes, and the crash gets the credit', () => { const g = rig(['hammer'], [[2, 0, 'raccoon', 1], [3.8, 0, 'raccoon', 1]]).tap(1); assert.equal(g.s.stats.by.hammer, 2); });
+test('ninja sword lunges through a crowd', () => {
+  for (const dt of STEPS) {
+    const g = rig(['ninja'], [[1.2, .4], [2, -.6], [2.8, .5], [3.6, 0], [8, 0]]).tap(.4, dt); assert.deepEqual(g.hurt(), [3, 3, 3, 3, 0]); assert.ok(Math.abs(g.s.ranger.x + 8.1) < .05, String(g.s.ranger.x));
+    const h = rig(['ninja'], [[1.2, .8], [3, -.8], [5, .8], [6, 0], [9, 0]]).heavy(charge('ninja'), dt).run(.6, dt); assert.deepEqual(h.hurt(), [7, 7, 7, 7, 0]); assert.ok(Math.abs(h.s.ranger.x + 4.5) < .1); assert.equal(h.ev('slam').length, 0); assert.equal(h.ev('hit').every(e => e.heavy), true);
+  }
+});
+test('a lunge stops at the edge and goes round solid things', () => {
+  const B = CFG.bounds, dirs = 24; for (const [x, z, r] of CFG.solids) for (let i = 0; i < dirs; i++) { const a = i / dirs * Math.PI * 2, g = rig(['ninja']), p = g.s.ranger; p.x = x - Math.sin(a) * 2.5; p.z = z - Math.cos(a) * 2.5; if (p.z < B.z0 || p.z > B.z1) continue; g.inp.ax = x; g.inp.az = z; g.heavy(.4).run(.6); assert.ok(Math.hypot(p.x - x, p.z - z) >= r + .3 - 1e-6); }
+  const g = rig(['ninja']); g.s.ranger.x = 0; g.inp.ax = 9; g.heavy(.4).run(.6); assert.ok(g.s.ranger.x <= B.x1);
+});
+test('buster: three swings, the third biggest, starts over after a pause', () => {
+  const g = rig(['buster'], [[2, 0]]), seen = [], swing = () => { g.tap(1 / 60); const a = g.s.ranger.act; seen.push(a.combo); assert.equal(a.id, 'buster'); const M = g.s.arms.moves().swat; assert.equal(M, WEAPONS.buster[0].combo[a.combo]); let t = 0; while (g.s.ranger.act === a) { g.run(1 / 60); t += 1 / 60; } assert.ok(Math.abs(t - M.time) < .03); };
+  for (let i = 0; i < 4; i++) swing(); g.run(.8); swing(); swing(); assert.deepEqual(seen, [0, 1, 2, 0, 0, 1]);
+  const C = WEAPONS.buster[0].combo; assert.ok(C[2].dmg > C[1].dmg && C[2].reach > C[1].reach && C[2].half > C[1].half);
+  assert.ok(rig(['buster'], [[3.6, 0]]).tap(.6).hurt()[0] > 0); assert.equal(rig([['shovel', 3]], [[3.6, 0]]).tap(.6).hurt()[0], 0);
+});
+test('buster heavy: the blade, then a wave for those around it, each once', () => { const g = rig(['buster'], [[2.2, 0], [2.2, 4.5], [12, 0]]).heavy(charge('buster')).run(1); assert.deepEqual(g.hurt(), [16, 5, 0]); assert.equal(g.ev('boom').length, 1); assert.equal(g.ev('slam').length, 1); });
+test('air horn stuns everyone close, drops turtles, then has to wait', () => {
+  let r0 = 0, t0 = 0; for (const l of [1, 2, 3]) {
+    const g = rig([['airhorn', l]], [[2, 0], [-2, 0], [12, 0]]), t = g.s.turtles[0]; Object.assign(t, { state: 'held', x: -8, z: 0 }); g.all[0].held = t; t.by = g.all[0]; g.tap(1 / 60); assert.equal(g.all[0].held, null); assert.equal(t.state, 'fall'); assert.ok(g.all[0].stunT > t0 && g.all[1].stunT > t0 && !g.all[2].stunT); t0 = g.all[0].stunT; const h = g.ev('horn'); assert.equal(h.length, 1); assert.ok(h[0].r > r0); r0 = h[0].r; assert.equal(g.s.ranger.act, null);
+    g.tap(1); assert.equal(g.ev('horn').length, 1); g.run(g.s.arms.now.wait).tap(.1); assert.equal(g.ev('horn').length, 2); assert.deepEqual(g.hurt(), [0, 0, 0]);
+  }
+});
+test('a tap fires even when it is over before the next step', () => { for (const i of ITEMS) if (isWeapon(i.id) && (WEAPONS[i.id][0].shot || WEAPONS[i.id][0].horn)) for (const dt of STEPS) { const g = rig([i.id]).tap(.05, dt); assert.equal(g.ev('fire').length + g.ev('horn').length, 1, i.id); assert.equal(g.inp.press, false); assert.ok(g.s.t - g.s.ranger.shotAt < .06); } });
+test('one press, one shot. Paint and the AK keep firing', () => {
+  const n = w => { const g = rig([w]); g.inp.down = g.inp.press = true; return g.run(2).ev('fire').length; }; for (const w of ['gun', 'rocket', 'spear', 'ball', 'boomerang', 'fireball']) assert.equal(n(w), 1, w); assert.ok(Math.abs(n(['gun', 2]) - 20) <= 1, String(n(['gun', 2]))); assert.ok(n('paintgun') >= 14);
+  const a = rig([['gun', 2]]); a.inp.down = true; assert.ok(Math.abs(a.run(2, 1 / 144).ev('fire').length - 20) <= 2);
+});
+test('tapping faster than the reload never beats it', () => { for (const w of ['gun', 'rocket', 'fireball', 'spear', 'ball']) { const g = rig([w]); for (let i = 0; i < 120; i++) g.tap(1 / 20); assert.ok(g.ev('fire').length <= Math.ceil(6 / WEAPONS[w][0].wait), w); assert.ok(g.ev('fire').length >= 1); } });
+test('paint slows, barely hurts, and does not stop anyone', () => { const g = rig(['paintgun'], [[4, 0]]); g.inp.down = true; g.run(1); assert.ok(g.all[0].slowT > 1 && g.all[0].slow < .6); assert.ok(g.hurt()[0] > 0 && g.hurt()[0] < 1); assert.equal(g.all[0].state, 'stand'); });
+test('AK does far more than the handgun but stops enemies less often', () => { const dps = (l, down) => { const g = rig([['gun', l]], [[4, 0, 'teen', 500]]); for (let i = 0; i < 180; i++) { g.inp.down = down; g.inp.press = !down; Object.assign(g.all[0], { x: -6, z: 0 }); g.run(1 / 60); } return [g.hurt()[0], g.ev('hit')]; }, [a, A] = dps(1, false), [b, B] = dps(2, true); assert.ok(b > a * 1.5, a + ' ' + b); assert.ok(A.every(e => !e.light)); const n = B.filter(e => !e.light).length; assert.ok(n > 0 && n <= B.length / 4); const g = rig([['gun', 2]], [[3, 0], [9, 0]]); g.inp.down = true; g.run(.05); g.inp.ax = -10; g.inp.az = 6; g.all[1].x = -10; g.all[1].z = 4; g.run(.3); assert.equal(g.ev('hit').find(e => e.z > 2).light, false); });
+test('rocket blows up a crowd and counts as heavy', () => { const g = rig(['rocket'], [[6, 0, 'teen', 10], [7.5, 1.5, 'teen', 10], [6, -2.5, 'teen', 10], [14, 0]]).tap(1); assert.equal(g.s.stats.by.rocket, 3); assert.equal(g.s.gone, 3); assert.equal(g.hurt()[3], 0); assert.equal(g.ev('boom').length, 1); });
+test('fireball bursts at the aim point, or on whoever is in the way', () => {
+  for (const d of [3, 6, 9]) for (const dt of STEPS) { const g = rig(['fireball'], [[d, 1.6]]); g.inp.ax = -10 + d; g.tap(1, dt); const b = g.ev('boom'); assert.equal(b.length, 1); assert.ok(Math.abs(b[0].x - g.inp.ax) < .3, `${d} ${b[0].x}`); assert.ok(g.hurt()[0] > 0); }
+  const g = rig(['fireball'], [[3, 0]]); g.inp.ax = -2; g.tap(1); assert.ok(g.ev('boom')[0].x < -6.5); const near = rig(['fireball']); near.inp.ax = -10; assert.ok(near.tap(1).ev('boom')[0].x > -9.7);
+});
+test('beach ball goes between two enemies and stops', () => { const g = rig(['ball'], [[3, 0], [4.5, 2]]).tap(4), h = g.hurt(); assert.ok(h[0] >= 2 && h[1] >= 2); assert.equal(h[0] + h[1], 4); assert.equal(g.s.shots.length, 0); assert.equal(rig(['ball'], [[3, 0]]).tap(3).hurt()[0], 1); });
+test('spear goes through the whole line', () => { for (const dt of STEPS) assert.deepEqual(rig(['spear'], [[2, 0], [4, .2], [6, 0], [8, -.2], [10, 0], [6, 3]]).tap(1, dt).hurt(), [3, 3, 3, 3, 3, 0]); });
+test('boomerang hits both ways and has to be caught', () => {
+  for (const dt of STEPS) {
+    const g = rig(['boomerang', 'broom'], [[3, 0], [5, 0]]).tap(.2, dt), w = g.s.arms.now; assert.equal(w.away, true); g.inp.mx = -1; g.run(.7, dt); assert.equal(w.away, true); assert.ok(w.cool > 0); g.tap(.02, dt); assert.equal(g.ev('fire').length, 1); g.inp.slot = 1; g.inp.mx = 0; let t = 0; while (w.away && t < 5) { g.run(.05, dt); t += .05; } assert.ok(t < 3); assert.equal(g.ev('caught').length, 1); assert.equal(w.cool, 0); assert.deepEqual(g.hurt(), [5, 5]); g.inp.slot = 0; g.run(.05, dt).tap(.05, dt); assert.equal(g.ev('fire').length, 2);
+  }
+});
+test('thrown weapons are out of the hand until ready, and get ready in the bag', () => { for (const id of ['ball', 'spear']) { const g = rig([id, 'broom']).tap(1 / 60), w = g.s.arms.list[0]; assert.equal(w.away, true); g.inp.slot = 1; g.run(w.wait); assert.equal(w.away, false); assert.equal(w.cool, 0); } const g = rig(['gun']).tap(.02); assert.equal(g.s.arms.now.away, false); });
+test('changing weapon mid-swing waits for the swing, then changes', () => {
+  const g = rig(['buster', 'gun', 'broom'], [[2, 0]]).tap(.05); g.inp.slot = 1; g.run(.02); assert.equal(g.s.arms.now.id, 'buster'); g.tap(.1); assert.equal(g.ev('fire').length, 0); g.run(.6); assert.equal(g.s.arms.now.id, 'gun'); assert.equal(g.hurt()[0] >= 5, true); assert.equal(g.ev('equip').length, 1); assert.equal(g.ev('fire').length, 1); assert.equal(g.ev('swing').length, 1);
+  const h = rig(['buster', 'broom']).tap(.05); h.inp.slot = 1; h.run(.02); h.tap(.5); assert.equal(h.ev('swing').length, 2); assert.equal(h.s.ranger.act?.id ?? 'broom', 'broom'); assert.equal(h.s.arms.now.id, 'broom');
+  const k = rig(['buster', 'broom']).tap(.05); k.inp.slot = 1; k.run(.02); k.inp.slot = 0; k.run(1); assert.equal(k.s.arms.now.id, 'buster'); assert.equal(k.ev('equip').length, 0); k.inp.slot = 2; k.run(.1); assert.equal(k.s.arms.now.id, 'buster');
+});
+test('changing to a single-shot weapon with the button held does not fire it', () => { const g = rig(['broom', 'rocket']); g.inp.down = g.inp.press = true; g.run(.2); g.inp.slot = 1; g.run(1); assert.equal(g.ev('fire').length, 0); g.inp.down = false; g.run(.1).tap(.1); assert.equal(g.ev('fire').length, 1); assert.equal(g.s.ranger.hold, -1); });
+test('list entries carry sane reach and area', () => { for (const i of ITEMS) if (isWeapon(i.id)) for (let l = 1; l <= maxLevel(i.id); l++) { const w = rig([[i.id, l]]).s.arms.now; for (const k of ['cool', 'wait', 'range', 'area']) assert.ok(Number.isFinite(w[k]) && w[k] >= 0, i.id + k); assert.ok(w.range > 1); } });
+test('whole rounds: no NaN, always end, repeat exactly', () => {
+  for (const i of ITEMS) if (isWeapon(i.id)) for (let l = 1; l <= maxLevel(i.id); l++) {
+    const go = () => { const s = new Sim(7, { active: 4, clock: 2.5 }, { weapons: [{ id: i.id, level: l }], powers: {}, demons: [] }), step = s.step.bind(s); s.step = (dt, inp) => { step(dt, inp); assert.ok([s.ranger.x, s.ranger.z, s.ranger.yaw, ...s.foes.flatMap(f => [f.x, f.y, f.z, f.vx, f.vz, f.hp]), ...s.shots.flatMap(o => [o.x, o.y, o.z, o.yaw])].every(Number.isFinite), i.id); }; play(7, BOTS.strong, null, s); assert.ok(s.done || i.id === 'airhorn', i.id); return s.result(); }; assert.deepEqual(go(), go());
+  }
+});
+test('gear luck does not change who visits', () => { const who = id => { const s = new Sim(3, { clock: 3, active: 9 }, { weapons: [{ id, level: 1 }], powers: {}, demons: [] }), L = [], inp = { mx: 0, mz: 0, ax: 5, az: 9, down: true }; for (let i = 0; i < 1200; i++) { s.step(1 / 60, inp); L.push(...s.ev.splice(0).filter(e => e.k === 'visit').map(e => e.kind)); } return L; }; assert.deepEqual(who('paintgun'), who('spear')); });
