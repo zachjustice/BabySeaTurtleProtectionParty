@@ -172,9 +172,12 @@ export function createStore(flow, { mode, begin }) {
   $('toStore').onclick = toStore; $('undo').onclick = undo; $('next').onclick = () => { shut(true); begin(); };
   end.addEventListener('click', e => { if (!e.target.closest('button')) finishPaper(); }); shop.addEventListener('click', e => { if (e.target !== shop && e.target !== goodsBox && e.target !== $('flat')) return; if (kit !== null) closeKit(); else if (open) shutKey(true); });
   addEventListener('pointerdown', () => { keys = false; }, true);
+  // Space is also the dash key: someone still tapping it when the level ends must not skip the clipboard.
+  let spaceT = -9999, mashing = false;
+  addEventListener('keyup', e => { if (e.code === 'Space' && mashing && now() === 'end') e.preventDefault(); }, true);
   // Runs before the game's own keys and keeps them out, except M for mute.
   addEventListener('keydown', e => {
-    keys = true; if (!on()) return; truck?.wake(); if (e.code !== 'KeyM') e.stopPropagation(); const enter = /^(Enter|NumpadEnter|Space)$/.test(e.code); if (enter && (e.repeat || performance.now() < quiet && document.activeElement?.closest?.('#card,#foot') && !document.activeElement.dataset.hang && document.activeElement.dataset.k !== 'later')) return e.preventDefault();
+    keys = true; if (e.code === 'Space') { mashing = e.repeat || performance.now() - spaceT < 1200; spaceT = performance.now(); } if (!on()) return; truck?.wake(); if (e.code === 'Space' && mashing && now() === 'end') { e.preventDefault(); return e.stopPropagation(); } if (e.code !== 'KeyM') e.stopPropagation(); const enter = /^(Enter|NumpadEnter|Space)$/.test(e.code); if (enter && (e.repeat || performance.now() < quiet && document.activeElement?.closest?.('#card,#foot') && !document.activeElement.dataset.hang && document.activeElement.dataset.k !== 'later')) return e.preventDefault();
     if (e.ctrlKey || e.altKey || e.metaKey) return; if (now() === 'end') { if (!enter || $('toStore').disabled) { if (e.code !== 'Tab' && !e.repeat && $('toStore').disabled) e.preventDefault(); } return; }
     const digit = /^(?:Digit|Numpad)([123])$/.exec(e.code);
     if (e.code === 'Escape') { if (kit !== null) closeKit(); else if (open) shutKey(); } else if (e.repeat) return; else if (e.code === 'KeyZ') { if (performance.now() >= quiet) undo(); } else if (e.code === 'KeyA' || e.code === 'ArrowLeft') nudge(-1); else if (e.code === 'KeyD' || e.code === 'ArrowRight') nudge(1);

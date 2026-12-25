@@ -1,12 +1,14 @@
 // Clicks through the result clipboard, the pegboard store, hooks, undo, reload, next level, a failed level, two tabs, and the store without 3D.
-// Usage: node tests/browser/flow.mjs [folder for screenshots]. Needs Playwright on the machine, not in this project.
+// Usage: node tests/browser/flow.mjs [folder for screenshots] [1, 2 or 3 to run only that part]. Needs Playwright on the machine, not in this project.
 import { createServer } from 'node:http'; import { readFile, mkdir } from 'node:fs/promises'; import { createRequire } from 'node:module'; import { extname, join, normalize } from 'node:path'; import { fileURLToPath } from 'node:url'; import assert from 'node:assert/strict';
 const { chromium } = createRequire('/')('playwright'), root = fileURLToPath(new URL('../../', import.meta.url)), shots = process.argv[2], PORT = 8140;
 const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.png': 'image/png' };
 const server = createServer(async (q, r) => { try { const p = decodeURIComponent(new URL(q.url, 'http://x').pathname), body = await readFile(join(root, normalize(p === '/' ? '/index.html' : p))); r.writeHead(200, { 'content-type': TYPE[extname(p)] || 'text/html' }).end(body); } catch { r.writeHead(404).end(); } });
 await new Promise((ok, no) => server.on('error', no).listen(PORT, ok)); if (shots) await mkdir(shots, { recursive: true });
 // Three parts side by side, each in its own browser with its own save.
+let nth = 0; const only = +process.argv[3] || 0;
 const part = async test => {
+  if (++nth !== only && only) return;
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }); try {
   const context = await browser.newContext({ viewport: { width: 1024, height: 640 } }), page = await context.newPage(), errors = [], outside = [];
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) errors.push(m.text()); }); page.on('request', q => { if (!/^(http:\/\/localhost:8140|data:|blob:)/.test(q.url())) outside.push(q.url()); });
@@ -42,11 +44,14 @@ const part = async test => {
 };
 const results = await Promise.allSettled([
   // results, big saves, starting levels, two tabs, no 3D
-  part(async ({ context, page, K, text, mode, P, rest, set, redraw, run, said, load, shot, flip, fits, idle, win, toStore, buy, fresh }) => {
+  part(async ({ context, page, K, text, mode, P, rest, set, redraw, run, said, focusOn, load, shot, flip, fits, idle, win, toStore, buy, fresh }) => {
     // first visit: no store on the title. Level 1 is lost.
     await page.setViewportSize({ width: 1280, height: 720 }); await load(); assert.equal(await page.locator('#shop').isVisible(), false); await page.click('#start'); assert.equal(await mode(), 'play');
     await idle(); assert.equal(await mode(), 'end'); assert.equal(await text('#verdict'), 'Failed'); assert.match(await text('#score'), /Save 6 to pass/); await run(.5); await page.waitForTimeout(2600); await fits('failed'); const first = await P(); assert.equal(await text('#have'), '$' + first.money);
-    await page.keyboard.press('Escape'); assert.equal(await mode(), 'end'); await toStore(); assert.equal(await text('#next'), 'Try level 1 again'); await page.click('#next'); assert.equal(await mode(), 'play');
+    await page.keyboard.press('Escape'); assert.equal(await mode(), 'end'); await focusOn('#toStore'); await page.waitForTimeout(1300);
+    // still tapping dash as the level ends must not skip the clipboard; a fresh Space does press the button
+    await page.evaluate(() => { dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' })); }); for (let i = 0; i < 3; i++) { await page.waitForTimeout(150); await page.keyboard.press('Space'); assert.equal(await mode(), 'end'); }
+    await page.waitForTimeout(1300); await page.keyboard.press('Space'); await run(1.5); assert.equal(await mode(), 'store'); await page.waitForTimeout(400); assert.equal(await text('#next'), 'Try level 1 again'); await page.click('#next'); assert.equal(await mode(), 'play');
     // passed level
     await win(); assert.equal(await text('#verdict'), 'Passed'); assert.equal(await page.locator('#final i').count(), 12); await page.waitForTimeout(3000); await fits('passed'); const paid = await P(); assert.equal(paid.level, 2); assert.equal(paid.money - first.money, +(await text('#tot')).slice(1));
     await toStore(); assert.equal(await text('#next'), 'Start level 2'); await fits('weapons-early');
