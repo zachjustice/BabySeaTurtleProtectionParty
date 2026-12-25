@@ -1,0 +1,67 @@
+import { sweep, READY, STEP } from './lib.js';
+const PI = Math.PI, S = Math.sin, C = Math.cos, clamp = v => Math.min(1, Math.max(0, v));
+const HOME = { yaw: 0, pelvis: [0, .84, 0], chest: [0, 1.22, .02], headRot: [0, 0, 0], footL: [.13, 0, .06], footR: [-.13, 0, -.06], pitchL: 0, pitchR: 0, toeL: .16, toeR: -.16, lean: 0 };
+// ---- effects: flat shapes, shared geometry
+const G = {}, mats = {}, geo = (T, k) => G[k] ??= { lens: () => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-1, 0, 0, -.2, 1, 0, 1, 0, 0, -.2, -1, 0], 3)); g.setIndex([0, 3, 1, 1, 3, 2]); return g; },
+  star: () => { const s = new T.Shape(); for (let i = 0; i < 8; i++) { const a = i * PI / 4, r = i % 2 ? .13 : i % 4 ? .6 : 1; s[i ? 'lineTo' : 'moveTo'](S(a) * r, C(a) * r); } return new T.ShapeGeometry(s); }, drop: () => new T.SphereGeometry(1, 7, 5), petal: () => new T.CircleGeometry(1, 5) }[k]();
+const flat = (T, c, o) => { const k = c + Math.round(o * 12); return mats[k] ??= new T.MeshBasicMaterial({ color: c, transparent: true, opacity: Math.round(o * 12) / 12, side: 2, depthWrite: false, depthTest: false, toneMapped: false }); };
+const N = [.1, .6, .79]; // roughly toward both cameras
+function card(q, kind, p, dir, l, w, c, o = 1) { const T = q.THREE, m = new T.Mesh(geo(T, kind), flat(T, c, o)), z = new T.Vector3(...N).normalize(), x = new T.Vector3(...dir); x.addScaledVector(z, -x.dot(z)).normalize(); m.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x, z.clone().cross(x), z)); m.position.copy(p); m.scale.set(l, w, 1); m.renderOrder = 7; m.frustumCulled = false; q.group.add(m); return m; }
+// a bright cut across something at time t0
+const cutMark = (q, t0, p, dir, l, c, life = .2) => { const u = (q.t - t0) / life; if (u < 0 || u > 1) return; const w = (1 - u) ** 2; card(q, 'lens', p, dir, l * (.7 + .5 * Math.min(1, u * 4)), .13 * w + .012, c, 1); card(q, 'lens', p, dir, l * (.6 + .4 * Math.min(1, u * 4)), .06 * w, '#ffffff', 1); };
+// bits thrown from p at t0; the same every time
+const spray = (q, t0, p, a, n, cs, { v = 3.4, up = 2.6, r = .05, life = .6, kind = 'drop', wide = 1.1, g = 8 } = {}) => { const t = q.t - t0; if (t < 0 || t > life) return; for (let i = 0; i < n; i++) { const f = k => { const x = S(i * 12.9898 + k * 78.233 + t0 * 37) * 43758.5; return x - Math.floor(x); }, b = a + (f(1) - .5) * 2 * wide, s = v * (.35 + f(2) * .75), T = q.THREE, m = new T.Mesh(geo(T, kind), flat(T, cs[i % cs.length], 1)); m.position.set(p.x + S(b) * s * t, Math.max(p.y + up * (.4 + f(3)) * t - g * t * t / 2, q.h(p.x, p.z) + .03), p.z + C(b) * s * t); const z = r * (.6 + f(4) * .8) * (1 - (t / life) ** 2); m.scale.set(z, z * (kind === 'petal' ? .6 : 1), z); if (kind === 'petal') m.rotation.set(t * 9 + i, i, t * 6); else m.material.depthTest = true; m.renderOrder = 6; q.group.add(m); } };
+const seat = (q, i, y = .8) => new q.THREE.Vector3(q.foes[i].x, q.h(q.foes[i].x, q.foes[i].z) + y, q.foes[i].z);
+// remembers where things were when they were first asked for; forgets when the move starts again
+let memo = {}, last = 1e9; const once = (q, k, f) => memo[k] ??= f(), begin = q => { if (q.t < last) { for (const k in memo) memo[k].g?.dispose?.(); memo = {}; } last = q.t; };
+// the ranger and her weapon frozen as one flat shape
+function frozen(q) { const T = q.THREE, v = new T.Vector3(), P = [], I = []; q.view.ranger.o.updateMatrixWorld(true); q.view.ranger.o.traverseVisible(o => { if (!o.isMesh || !o.geometry?.index || !o.geometry.attributes.position) return; const p = o.geometry.attributes.position, n = P.length / 3; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (o.isSkinnedMesh) o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); P.push(v.x, v.y, v.z); } for (const i of o.geometry.index.array) I.push(i + n); }); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I); return g; }
+
+// ---- a: draw cut
+const COIL = { yaw: .75, pelvis: [.02, .74, -.06], chest: [.05, 1.1, .06], footL: [.17, 0, -.22], footR: [-.13, 0, .3], pitchL: .3, toeR: 0, toeL: .5, headRot: [.12, -.1, 0] };
+const LUNGE = { pelvis: [-.02, .72, .12], chest: [-.04, 1.07, .26], footL: [.17, 0, -.36], footR: [-.13, 0, .42], pitchL: .5, toeR: 0, toeL: .4, headRot: [.05, 0, 0] };
+const draw = { len: 1.75, trail: { base: .7, tip: 1.62, color: '#ffffff', edge: '#ee6f58', alpha: .95, on: [[.44, .56], [.84, .98]], life: .15 },
+  foes: [{ a: .62, r: 1.65, hit: .485, toward: .75, push: 6 }, { a: -.2, r: 1.7, hit: .505, toward: -.45, push: 7 }, { a: .1, r: 2.75, hit: .915, toward: .35, push: 7, look: 1 }],
+  keys: [{ t: 0, ...READY }, { t: .27, a: [.2, 1.0, .25], d: [.36, -.1, -.92], e: [.9, 0, .35], ...COIL }, { t: .43, a: [.21, .97, .23], d: [.36, -.08, -.92], e: [.9, 0, .35], ...COIL, yaw: .85, pelvis: [.02, .7, -.08], chest: [.06, 1.05, .05] },
+    ...sweep(.43, .55, { phi: [2.3, -1.75], tilt: [-.05, .16], y: [1.0, 1.12], R: [.27, .36], twist: .5, pose: { tL: null, handL: [.27, .95, .02], ...LUNGE } }),
+    { t: .64, a: [-.33, 1.2, .1], d: [-.8, .4, -.55], e: [-.5, .2, -.8], yaw: -1.0, ease: 'out', tL: null, handL: [-.1, 1.15, .28] },
+    { t: .82, a: [-.2, 1.4, .16], d: [-.42, .78, -.5], e: [-.3, .5, .8], tL: .05, yaw: -.7, z: .35, pelvis: [0, .8, .02], chest: [-.03, 1.18, .04], footL: [.15, .08, .16], footR: [-.13, 0, .06], pitchL: .1, headRot: [0, .1, 0] },
+    ...sweep(.84, .98, { phi: [-1.5, 1.45], tilt: [.85, -.22], y: [1.38, .98], R: [.24, .3], twist: .65, pose: { z: .8, pelvis: [.02, .7, .1], chest: [.03, 1.03, .26], footL: [.15, 0, .42], footR: [-.17, 0, -.4], pitchL: 0, pitchR: .5, toeL: .1, toeR: -.5, headRot: [.05, 0, 0] } }),
+    { t: 1.06, a: [.31, .97, .1], d: [.88, -.18, -.2], e: [-.2, 0, -1], yaw: 1.05, ease: 'out' }, { t: 1.24, yaw: 1.0 }, { t: 1.43, a: [.14, .99, .36], d: [.2, .72, .66], e: [-.6, -.3, .7], yaw: .4, pelvis: [.01, .78, .05], chest: [.01, 1.13, .14] }, { t: 1.62, ...READY, ...HOME, z: .8 }],
+  extra(q) { begin(q); const c = ['#ffffff', '#ee6f58', '#ffd0c2', '#dba63c']; [[0, .485, [1, .12, .3]], [1, .505, [1, .1, -.2]], [2, .915, [1, -.75, .2]]].forEach(([i, t0, d]) => { if (q.t < t0) return; const m = once(q, i, () => ({ p: seat(q, i, .85) })); cutMark(q, t0, m.p, d, 1.25, '#ee6f58'); spray(q, t0, m.p, q.face + (i === 1 ? -.5 : .6), 9, c, { kind: 'petal', r: .085, life: .75, g: 4.5 }); });
+    const u = (q.t - 1.08) / .3; if (u > 0 && u < 1) card(q, 'star', q.at(1.52), [C(u * 1.2), S(u * 1.2), 0], .42 * S(u * PI), .42 * S(u * PI), '#ffffff'); const w = (q.t - .3) / .15; if (w > 0 && w < 1) card(q, 'star', q.at(.42), [1, 0, 0], .24 * S(w * PI), .24 * S(w * PI), '#fff2c4'); } };
+
+// ---- b: dash through
+const AIM = { a: [.03, 1.0, .28], d: [-.06, .56, .83], e: [0, -.83, .56], yaw: -.12 }; // pointed ahead, glowing edge down
+const LOW = { pelvis: [-.02, .68, -.02], chest: [-.02, 1.0, .16], footL: [.15, 0, .36], footR: [-.17, 0, -.36], pitchR: .5, toeL: .1, toeR: -.4, headRot: [.1, .2, 0] };
+const RUN = { pelvis: [0, .72, .08], chest: [0, 1.02, .34], footL: [.12, .05, .5], footR: [-.12, .1, -.52], pitchL: -.2, pitchR: 1.0, toeL: 0, toeR: 0, headRot: [.12, 0, 0] };
+const dashZ = u => -.95 + 2.65 * u, T0 = .44, T1 = .66, ZE = 1.7;
+const DASH = sweep(T0, T1, { phi: [-2.3, 1.75], tilt: [-.04, .1], y: [.98, 1.04], R: [.27, .32], twist: .55, ease: u => u, pose: RUN }).map((k, i, A) => ({ ...k, z: dashZ((i + 1) / A.length) }));
+const dash = { len: 1.7, stage: { face: .7 }, trail: { base: .75, tip: 1.62, color: '#19d8ee', edge: '#e9ffff', alpha: .9, on: [[.44, .7]], life: .2 },
+  foes: [{ a: -1.0, r: .85, hit: .495, toward: -1.35, push: 5 }, { a: .22, r: 1.55, hit: .55, toward: 1.25, push: 9, look: 1 }, { a: .36, r: 2.35, hit: .605, toward: 1.1, push: 6 }],
+  keys: [{ t: 0, ...AIM }, { t: .12, a: [-.06, 1.0, .29], d: [-.92, .22, .3], e: [-.2, -.5, .8], yaw: -.4, z: -.4, y: .13, pelvis: [0, .84, .02], chest: [0, 1.2, .08], footL: [.13, .06, .22], footR: [-.13, .04, -.1] }, { t: .25, y: 0, a: [-.12, .98, .24], d: [-.5, -.04, -.88], e: [-.8, 0, .5], yaw: -.7, z: -.75, ...LOW }, { t: T0, a: [-.13, .95, .22], d: [-.46, -.04, -.9], e: [-.85, 0, .45], yaw: -.8, z: -.95, ...LOW, pelvis: [-.02, .64, -.06], chest: [-.02, .95, .14] }, ...DASH,
+    { t: .8, a: [.32, 1.02, .06], d: [.86, .16, -.5], e: [-.5, 0, -.85], yaw: 1.1, ease: 'out', z: ZE + .22, pelvis: [0, .66, -.04], chest: [.02, 1.0, .08], footL: [.16, 0, .4], footR: [-.18, 0, -.36], pitchL: 0, pitchR: .5, headRot: [.05, -.1, 0], toeL: .3, toeR: -.4 }, { t: 1.0, z: ZE + .24 },
+    { t: 1.18, a: [.12, 1.1, .34], d: [.32, .82, .46], e: [-.3, -.4, .85], yaw: .4, z: ZE + .24, pelvis: [0, .78, 0], chest: [0, 1.16, .02] }, { t: 1.5, ...HOME, ...AIM, z: ZE + .24 }],
+  events: [{ t: .25, r: .1, puff: 6 }, { t: T0 + .01, r: -.5, puff: 12 }, { t: .7, r: .1, puff: 16 }],
+  extra(q) { begin(q); const T = q.THREE; // copies of her left along the way
+    [[.45, '#0fb6d8'], [.515, '#19d8ee'], [.565, '#5cecf7'], [.615, '#a5f6fb']].forEach(([t0, c], i) => { if (q.t < t0) return; const m = once(q, 'g' + i, () => ({ g: frozen(q) })), u = (q.t - t0) / (.36 + i * .03); if (u >= 1) return; const k = new T.Mesh(m.g, new T.MeshBasicMaterial({ color: c, transparent: true, opacity: .62 * (1 - u) })); k.renderOrder = 4; k.frustumCulled = false; q.group.add(k); });
+    const f = [S(q.face), 0, C(q.face)]; [[0, .495, .35], [1, .55, -.3], [2, .605, .4]].forEach(([i, t0, s]) => { if (q.t < t0) return; const m = once(q, i, () => ({ p: seat(q, i, .8) })); cutMark(q, t0, m.p, [f[0], s, f[2]], 1.5, '#19d8ee', .3); cutMark(q, t0 + .05, m.p, [f[0], s - .9 * Math.sign(s), f[2]], 1.1, '#ff4a38', .22); spray(q, t0, m.p, q.face + (i === 2 ? .8 : -.8), 8, ['#19d8ee', '#ffffff', '#ff4a38'], { r: .04, v: 5, life: .4 }); });
+    const w = (q.t - 1.0) / .28; if (w > 0 && w < 1) card(q, 'star', q.at(.55 + w), [1, 0, 0], .36 * S(w * PI), .36 * S(w * PI), '#b8fbff'); } };
+
+// ---- c: slap, slap, stab, stab, STAB
+const FISH = { a: [.03, .98, .27], d: [-.06, .5, .87], e: [0, -.87, .5], yaw: -.12 }; // held out in front, sail up
+const sl = (p, l, r) => ({ pelvis: p, chest: [p[0] * 1.6, 1.13, .14], footL: l, footR: r });
+const STAB = (z, k = 1) => ({ a: [-.05, 1.12, .3], d: [.02, .0, 1], e: [0, -1, 0], yaw: .25, z, pelvis: [0, .74, .1 * k], chest: [0, 1.08, .24 * k], footL: [.15, 0, .38], footR: [-.17, 0, -.42], pitchR: .55 });
+const BACK = z => ({ a: [-.2, 1.1, .02], d: [.1, .0, 1], e: [0, -1, 0], yaw: -.55, z, pelvis: [0, .78, -.03], chest: [-.02, 1.15, .02], footL: [.15, 0, .3], footR: [-.17, 0, -.28], pitchR: .3 });
+const flop = { len: 1.9, stage: { face: .85 }, trail: { base: .7, tip: 1.6, color: '#bfeaf8', edge: '#4fa9d6', alpha: .85, on: [[.22, .36], [.46, .6]], life: .12 },
+  foes: [{ a: .62, r: 1.55, hit: .297, toward: 1.15, push: 6 }, { a: -.62, r: 1.55, hit: .537, toward: -1.15, push: 6, look: 1 }, { a: 0, r: 2.75, hit: 1.185, toward: 0, push: 11 }],
+  keys: [{ t: 0, ...FISH }, { t: .1, a: [-.12, 1.06, .27], d: [-.9, .28, .32], e: [.1, -.4, .9], yaw: -.5, chest: [-.03, 1.19, .03] }, { t: .19, a: [-.24, 1.22, .08], d: [-.75, .55, -.4], e: [.5, 0, .85], yaw: -.95, ...sl([-.05, .8, -.03], [.16, 0, .24], [-.18, 0, -.2]), pitchR: .3 },
+    ...sweep(.21, .35, { phi: [-1.6, 1.5], tilt: [.45, -.02], y: [1.2, 1.08], R: [.27, .3], twist: .7, pose: { ...sl([.05, .77, .04], [.16, 0, .24], [-.18, 0, -.2]), pitchR: .5 } }), { t: .44, a: [.3, 1.2, .06], d: [.75, .5, -.45], e: [-.5, 0, .85], yaw: 1.1, ease: 'out' },
+    ...sweep(.45, .59, { phi: [1.6, -1.5], tilt: [.45, -.02], y: [1.2, 1.08], R: [.27, .3], twist: .7, pose: { ...sl([-.05, .77, .06], [.16, 0, -.18], [-.18, 0, .28]), pitchR: 0, pitchL: .4 } }),
+    { t: .76, ...BACK(.05), pitchL: 0 }, { t: .83, ...STAB(.2, .7), ease: 'snap' }, { t: .91, ...BACK(.18) }, { t: .98, ...STAB(.32, .7), ease: 'snap' }, { t: 1.11, ...BACK(.2), chest: [-.03, 1.12, -.06], pelvis: [0, .74, -.1], yaw: -.75 }, { t: 1.19, ...STAB(.75, 1.25), ease: 'in' }, { t: 1.33, ...STAB(.78, 1.2) },
+    { t: 1.48, a: [.08, 1.02, .36], d: [-.05, .75, .66], e: [.5, -.66, .75], ...HOME, z: .78, ease: 'io' }, { t: 1.55, d: [-.22, .7, .7], e: [-.7, -.7, .6] }, { t: 1.62, d: [.1, .66, .75], e: [.7, -.75, .6] }, { t: 1.69, d: [-.18, .6, .8], e: [-.45, -.8, .6] }, { t: 1.8, ...FISH, z: .78 }],
+  extra(q) { begin(q); const c = ['#4fa9d6', '#ffffff', '#bfeaf8', '#2f86c6']; const W = { r: .07, v: 4, up: 3.4, life: .6, wide: .9 };
+    [[0, .297, 1], [1, .537, -1]].forEach(([i, t0, s]) => { if (q.t < t0) return; const m = once(q, i, () => ({ p: seat(q, i, .95) })); spray(q, t0, m.p, q.face + s, 16, c, W); });
+    [[.825, 0], [.975, 1], [1.185, 2]].forEach(([t0, j]) => { if (q.t < t0) return; const m = once(q, 's' + j, () => { if (j < 2) { q.foes[2].flash = .06; q.foes[2].z += C(q.face) * .06; q.foes[2].x += S(q.face) * .06; } return { p: q.at(1.74) }; }), u = (q.t - t0) / (j === 2 ? .24 : .15); spray(q, t0, m.p, q.face, j === 2 ? 22 : 8, c, { ...W, wide: j === 2 ? 1.4 : 1 }); if (u < 1) { const r = (j === 2 ? .85 : .5) * (1 - u * .6); card(q, 'star', m.p, [1, .35 * (j - 1), 0], r, r, j === 2 ? '#4fa9d6' : '#ffffff'); card(q, 'star', m.p, [1, 1, 0], r * .6, r * .6, '#ffffff'); } });
+    [1.55, 1.62, 1.69].forEach((t0, j) => { if (q.t < t0) return; const m = once(q, 'w' + j, () => ({ p: q.at(1.1) })); spray(q, t0, m.p, q.face, 6, c, { r: .045, v: 2.4, up: 2.4, life: .4, wide: 3.1 }); }); } };
+export default { sword_a: draw, sword_b: dash, sword_c: flop };

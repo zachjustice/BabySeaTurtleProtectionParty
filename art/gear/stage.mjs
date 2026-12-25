@@ -1,0 +1,22 @@
+// Pictures of the designs in the real game, drawn by the game's own code.
+//   node stage.mjs hold hammer_a hammer_b      she stands holding it, seen close
+//   node stage.mjs play hammer_a:.2            the real game camera, .2 s into the move
+//   node stage.mjs near hammer_a:.2            closer camera, .2 s into the move
+//   node stage.mjs strip hammer_a:.1,.2,.3     several moments of the move side by side, for checking
+//   node stage.mjs film hammer_a               the whole move, as frames
+// Moves are in moves/<weapon>.js, exported as {hammer_a: {...}}. Output: /work/out/gear/
+import http from 'http'; import fs from 'fs'; import path from 'path'; import { createRequire } from 'module'; const { chromium } = createRequire('/opt/')('playwright');
+const ROOT = path.resolve(import.meta.dirname, '../..'), OUT = '/work/out/gear', TYPE = { '.js': 'text/javascript', '.html': 'text/html', '.woff2': 'font/woff2', '.json': 'application/json', '.webp': 'image/webp' }, [kind, ...jobs] = process.argv.slice(2);
+const swap = (s, a, b) => { if (s.split(a).length !== 2) throw new Error('view.js changed, fix this patch: ' + a); return s.replace(a, () => b); };
+const patch = s => { s = swap(s, 'const m = move.pose(p, dt, t, C), bar = m.bar;', 'const m0 = move.pose(p, dt, t, C), m = globalThis.__pose?.(m0) || m0, bar = m.bar;'); s = swap(s, 'if (m.landed) puff(', 'globalThis.__bar?.(); if (m.landed && !globalThis.__pose) puff('); s = swap(s, 'cam.lookAt(eye.x + sx, .2 + sy, eye.z); cam.updateMatrixWorld();', 'cam.lookAt(eye.x + sx, .2 + sy, eye.z); cam.updateMatrixWorld(); globalThis.__cam?.(cam);'); s = swap(s, 'return { frame, reset,', 'return { broom, puff, ringAt, bitsM, camera, frame, reset,'); return swap(s, 'const soft = noGpu()', 'const soft = false'); };
+const server = http.createServer((q, r) => { const u = path.normalize(new URL(q.url, 'http://x').pathname), f = path.join(ROOT, u); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': TYPE[path.extname(f)] || 'application/octet-stream' }); r.end(e ? '' : u === '/js/view.js' ? patch(d.toString()) : d); }); }).listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
+const b = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), SIZE = { hold: [520, 640], play: [1440, 900], near: [560, 480], strip: [420, 380], film: [480, 420] }[kind], p = await b.newPage({ viewport: { width: SIZE[0], height: SIZE[1] } }); p.setDefaultTimeout(0); p.on('pageerror', e => console.error(e.message)); p.on('console', m => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) console.error(m.text().slice(0, 900)); });
+fs.mkdirSync(OUT, { recursive: true }); await p.goto(`http://127.0.0.1:${server.address().port}/index.html#test`); await p.waitForFunction('window.game'); await p.evaluate(async () => { window.S = await import('/art/gear/stage.js'); await S.setup(); });
+const shoot = (id, o) => p.evaluate(async ([id, o]) => { const w = id.split('_')[0], M = (await import(`/art/gear/moves/${w}.js`)).default[id]; if (!M) throw new Error('no move for ' + id); return S.shoot({ id, move: M, ...(M.stage || {}), ...o }); }, [id, o]), save = (f, d) => fs.writeFileSync(`${OUT}/${f}`, Buffer.from(d.split(',')[1], 'base64'));
+for (const j of jobs) { const [id, ts] = j.split(':'), T = (ts || '0').split(',').map(Number), t0 = Date.now();
+  if (kind === 'film') { const n = await p.evaluate(async id => (await import(`/art/gear/moves/${id.split('_')[0]}.js`)).default[id].len, id), F = await shoot(id, { cam: 'near', foes: 1, frames: Math.round(n * 25) }); fs.rmSync(`${OUT}/${id}_film`, { recursive: true, force: true }); fs.mkdirSync(`${OUT}/${id}_film`); F.forEach((d, i) => save(`${id}_film/${String(i).padStart(3, '0')}.jpg`, d)); }
+  else if (kind === 'strip') for (const t of T) save(`${id}_strip_${t}.png`, (await shoot(id, { cam: 'near', foes: 1, t }))[0]);
+  else save(`${id}_${kind}.png`, (await shoot(id, { cam: kind, foes: kind !== 'hold', t: T[0] }))[0]);
+  if (kind === 'strip') { const { execFileSync } = await import('child_process'), I = T.flatMap(t => ['-i', `${OUT}/${id}_strip_${t}.png`]); execFileSync('ffmpeg', ['-v', 'error', '-y', ...I, '-filter_complex', T.length > 1 ? `hstack=${T.length}` : 'null', `${OUT}/${id}_strip.png`]); T.forEach(t => fs.rmSync(`${OUT}/${id}_strip_${t}.png`)); }
+  console.log(kind, id, ((Date.now() - t0) / 1000).toFixed(1) + 's'); }
+await b.close(); server.close();

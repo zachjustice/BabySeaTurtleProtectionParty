@@ -1,0 +1,13 @@
+import { sweep, chop, READY, STEP } from './lib.js';
+const PI = Math.PI;
+export default {
+  // big round smack, a flat slap from the right
+  shovel_a: { len: 1.15, trail: { base: .75, tip: 1.3, color: '#fff3d6', edge: '#f2b84b', on: [[.26, .46]], life: .12 }, foes: [{ a: .1, r: 1.7, hit: .38, toward: .7, push: 7 }],
+    keys: [{ t: 0, ...READY }, { t: .24, a: [-.3, 1.2, .02], d: [-.75, .55, -.45], e: [0, 0, 1], yaw: -.95, pelvis: [-.05, .8, -.05], chest: [-.09, 1.18, -.07], ...STEP }, ...sweep(.26, .46, { phi: [-1.9, 1.5], tilt: [.5, -.1], y: [1.2, 1.0], pose: { pelvis: [.03, .78, .06], chest: [.06, 1.14, .14], ...STEP } }), { t: .56, a: [.34, 1.12, .0], d: [.8, .2, -.5], yaw: 1.2, ease: 'out' }, { t: 1.0, ...READY, yaw: 0, pelvis: [0, .84, 0], chest: [0, 1.22, .02], footL: [.13, 0, .06], footR: [-.13, 0, -.06], pitchR: 0 }] },
+  // two short chops, right then left
+  shovel_b: { len: 1.2, trail: { base: .8, tip: 1.22, color: '#f4f7f2', life: .09, on: [[.16, .29], [.42, .55]] }, foes: [{ a: .35, r: 1.6, hit: .24, toward: .8 }, { a: -.35, r: 1.6, hit: .5, toward: -.8 }],
+    keys: [{ t: 0, ...READY }, { t: .15, a: [-.24, 1.38, .06], d: [-.55, .8, -.35], e: [.6, 0, .8], yaw: -.7, ...STEP, chest: [-.06, 1.2, -.05] }, ...sweep(.16, .29, { phi: [-1.3, 1.1], tilt: [.9, -.25], y: [1.35, .95], pose: { chest: [.05, 1.14, .13], pelvis: [.02, .78, .05], ...STEP } }), { t: .41, a: [.26, 1.36, .06], d: [.6, .8, -.3], e: [-.6, 0, .8], yaw: .8, ease: 'io', footL: [.16, 0, .1], footR: [-.18, 0, .2], pitchR: 0 }, ...sweep(.42, .55, { phi: [1.3, -1.1], tilt: [.9, -.25], y: [1.35, .95], pose: { chest: [-.05, 1.14, .16], pelvis: [-.02, .78, .1], footL: [.17, 0, -.1], footR: [-.17, 0, .36], pitchL: .3 } }), { t: 1.05, ...READY, yaw: 0, pelvis: [0, .84, 0], chest: [0, 1.22, .02], footL: [.13, 0, .06], footR: [-.13, 0, -.06], pitchL: 0 }] },
+  // overhead slam that throws a wave of sand
+  shovel_c: { len: 1.25, heavy: true, trail: { base: .7, tip: 1.35, color: '#d9f4ea', edge: '#8fd6c4', on: [[.36, .5]], life: .14 }, foes: [{ a: 0, r: 1.75, hit: .49, push: 8 }], events: [{ t: .49, r: 1.55, ring: 1.9, puff: 22 }],
+    keys: [{ t: 0, ...READY }, { t: .32, a: [-.06, 1.55, .04], d: [-.1, .72, -.7], e: [0, .7, .7], chest: [0, 1.2, -.12], pelvis: [0, .82, -.05], headRot: [-.15, 0, 0], ...STEP }, ...chop(.36, .5, { ang: [2.3, -.42], a0: [-.06, 1.55, .04], a1: [0, .92, .42], pose: { chest: [0, 1.06, .32], pelvis: [0, .72, .06], headRot: [.1, 0, 0], ...STEP } }), { t: .72 }, { t: 1.15, ...READY, yaw: 0, pelvis: [0, .84, 0], chest: [0, 1.22, .02], headRot: [0, 0, 0], footL: [.13, 0, .06], footR: [-.13, 0, -.06], pitchR: 0 }] },
+};
