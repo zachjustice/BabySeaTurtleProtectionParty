@@ -1,8 +1,10 @@
 // Simulated players.
-import { Sim } from '../js/sim.js';
+import { Sim } from '../js/sim.js'; import { startLevel } from '../js/player.js';
 const threat = f => f.state === 'hold' || f.state === 'away' || (f.kind === 'teen' && f.state === 'block');
-export function play(seed, B, cfg) {
-  const s = new Sim(seed, cfg), inp = { mx: 0, mz: 0, ax: 0, az: 0, down: false }; let focus = null, wait = 0, press = 0, cool = 0; const log = { grabs: 0, idle: 0, busy: 0 };
+// a saved player, one level. Same result a real level gives.
+export const playLevel = (player, seed, B, cfg) => { const s = startLevel(player, seed, cfg); play(seed, B, null, s); return s.result(); };
+export function play(seed, B, cfg, s = new Sim(seed, cfg || {})) {
+  const inp = { mx: 0, mz: 0, ax: 0, az: 0, down: false }; let focus = null, wait = 0, press = 0, cool = 0; const log = { grabs: 0, idle: 0, busy: 0 };
   while (!s.done && s.t < 400) {
     const p = s.ranger, dt = 1 / 60; inp.mx = inp.mz = 0;
     if (B.act) {
@@ -15,4 +17,4 @@ export function play(seed, B, cfg) {
   return { saved: s.saved, t: s.t, pay: s.pay().total, ...log };
 }
 export const BOTS = { idle: { act: false }, weak: { act: true, react: 1.6, wobble: 1.3, heavy: 0, cool: .7 }, average: { act: true, react: .7, wobble: .6, heavy: .35, cool: .35 }, strong: { act: true, react: .25, wobble: .15, heavy: .8, cool: .15 } };
-if (process.argv[1].endsWith('bots.mjs')) for (const [n, b] of Object.entries(BOTS)) { const R = Array.from({ length: 200 }, (_, i) => play(i + 1, b)), av = k => (R.reduce((a, r) => a + r[k], 0) / R.length).toFixed(1), h = Array(13).fill(0); R.forEach(r => h[r.saved]++); console.log(n.padEnd(8), 'saved', av('saved'), 'time', av('t'), 'grabs', av('grabs'), 'busy', av('busy'), 'idle', av('idle'), 'pay', av('pay'), h.join(' ')); }
+if (process.argv[1]?.endsWith('bots.mjs')) for (const [n, b] of Object.entries(BOTS)) { const R = Array.from({ length: 200 }, (_, i) => play(i + 1, b)), av = k => (R.reduce((a, r) => a + r[k], 0) / R.length).toFixed(1), h = Array(13).fill(0); R.forEach(r => h[r.saved]++); console.log(n.padEnd(8), 'saved', av('saved'), 'time', av('t'), 'grabs', av('grabs'), 'busy', av('busy'), 'idle', av('idle'), 'pay', av('pay'), h.join(' ')); }
