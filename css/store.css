@@ -2,6 +2,7 @@
 body[data-mode=store] #store{display:grid}
 #verdict{font-size:1.2em;margin-bottom:-.6em}#verdict.good{color:#2f6b45}#verdict.bad{color:#a33b28}
 #end .card{gap:min(1.1em,1.9vh);padding:min(1.6em,3.4vh) 2em min(1.7em,3.8vh)}
+#end .card{max-height:calc(100vh - 24px);overflow-y:auto}#end .card>*{flex-shrink:0}#toStore{position:sticky;bottom:0}
 #end .sum td{border:0;font-weight:800;font-size:1.25em}
 #facts{display:flex;gap:2em}#facts b{font-weight:800}
 #store{background:linear-gradient(#a9d0d2,#fbdca6 70%);grid:auto minmax(0,1fr) auto/minmax(0,1fr) clamp(320px,29vw,500px);gap:clamp(10px,1.6vh,18px);padding:clamp(12px,2vh,22px) clamp(16px,2vw,36px) clamp(18px,2.4vh,28px);align-items:stretch;justify-content:stretch;font-size:clamp(15px,1.95vh,20px);overflow:hidden}
@@ -28,7 +29,7 @@ body[data-mode=store] #store{display:grid}
 #store .item[aria-selected=true]{box-shadow:0 0 0 4px var(--coral)}
 .item .top{display:flex;justify-content:space-between;gap:.6em;font-size:1.1em}.item b,.price{font-weight:800}
 .item small{margin-top:auto;font-size:.88em;font-weight:700;display:flex;flex-wrap:wrap;gap:0 .9em}.item.short small span:last-child{color:#963522}
-#pick{background:var(--paper);border-radius:18px;box-shadow:0 6px 0 var(--edge);padding:1.1em 1.1em 1em;display:flex;flex-direction:column;gap:.6em;overflow-y:auto;min-height:0}
+#pick{background:var(--paper);border-radius:18px;box-shadow:0 6px 0 var(--edge);padding:1.1em 1.1em 1em;display:flex;flex-direction:column;gap:.6em;overflow-y:auto;min-height:0}#pick>*{flex-shrink:0}
 #pick>h3{font:400 1.7em/1.05 'Bagel Fat One','Grandstander',sans-serif}#pick p{font-weight:500}#pick p b{font-weight:800}#pick .dim{color:#55604f;font-size:.92em;font-weight:700}
 #store #pick .quiet:not([aria-disabled]){background:#fbeccb}#store #pick .quiet:not([aria-disabled]):hover{background:#f3dca8}
 #pick>button{font-size:1.15em}.needs{display:flex;flex-wrap:wrap;gap:10px}
@@ -40,4 +41,4 @@ body[data-mode=store] #store{display:grid}
 .slot{position:relative;display:flex}#store .slot>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:.6em;text-align:left;padding-right:44px;min-height:clamp(54px,7.4vh,78px)}
 .slot b{translate:0 -.1em;font:400 1.5em/1 'Bagel Fat One','Grandstander',sans-serif}.slot small{display:block;font-size:.85em;font-weight:500}
 #store .slot .x{position:absolute;right:7px;top:50%;translate:0 -50%;width:34px;height:34px;padding:0;background:transparent;color:var(--ink);box-shadow:none;font-size:1.5em;line-height:1}#store .slot .x:hover{background:#f1ddb0}
-#store [data-k=start]{font-size:clamp(20px,2.9vh,31px);font-weight:800;padding-inline:1.1em;border-radius:16px;min-width:9.6em}
+#store [data-k=start]{font-size:clamp(20px,2.9vh,31px);font-weight:800;padding-inline:1.1em;border-radius:16px;min-width:9.6em}#store [data-k=start] small{display:block;font-size:.55em;font-weight:700}

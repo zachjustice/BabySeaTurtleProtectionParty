@@ -1,9 +1,9 @@
 // Stand-in look for the result and the store. Only draws js/flow.js and passes clicks and keys to it. CSS: css/store.css.
 const $ = id => document.getElementById(id), money = n => '$' + n.toLocaleString('en-US'), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const REST = 400; // ms after a purchase when a second click in the same place does nothing, so a double-click buys once
+const REST = 400; // ms after a purchase or undo when a second click in the same place, or a second key press, does nothing
 
 export function createStore(flow, { mode, begin }) {
-  const end = $('end'), shop = $('store'); let mine = false, said = '', bought = { t: -1e9 };
+  const end = $('end'), shop = $('store'); let mine = false, said = '', acted = { t: -1e9 };
   shop.innerHTML = '<header><h2>Store</h2><p id="said" role="status"></p><div id="purse"></div></header><div id="shelf"><div id="tabs"></div><div id="items" role="listbox" aria-label="Items"></div></div><aside id="pick"></aside><footer id="kit"></footer>';
   const now = () => document.body.dataset.mode, items = $('items');
 
@@ -43,9 +43,11 @@ export function createStore(flow, { mode, begin }) {
     $('tabs').innerHTML = `<button data-k="all" data-do="all" aria-pressed="${!mine}">All items</button><button data-k="mine" data-do="mine" aria-pressed="${mine}">My weapons (${W.length})</button>`;
     items.innerHTML = (mine ? [{ id: 'mine', name: 'My weapons', items: W }] : flow.branches()).map(b => `<div class="branch" role="group" aria-label="${b.name}"><h3>${b.name}</h3><div class="cards">${b.items.map(card).join('')}</div></div>`).join('');
     items.scrollTop = top; $('pick').innerHTML = detail(flow.item(flow.selected));
-    $('kit').innerHTML = `<div id="slots" role="group" aria-label="Equipped weapons">${flow.slots.map(s => `<div class="slot">${btn('slot' + s.slot, s.id ? 'jump' : 'none', `<b>${s.slot + 1}</b><span>${s.name || 'Empty'}${s.max > 1 ? `<small>Level ${s.level}</small>` : ''}</span>`, { id: s.id, c: s.id ? 'quiet' : 'quiet empty', off: !s.id })}${s.id ? btn('out' + s.slot, 'out', '×', { n: s.slot, c: 'x', label: `Take out ${s.name}` }) : ''}</div>`).join('')}</div>${btn('start', 'start', flow.canStart ? (flow.retry ? `Try level ${N} again` : `Start level ${N}`) : 'Equip a weapon first', { off: !flow.canStart })}`;
+    $('kit').innerHTML = `<div id="slots" role="group" aria-label="Equipped weapons">${flow.slots.map(s => `<div class="slot">${btn('slot' + s.slot, s.id ? 'jump' : 'none', `<b>${s.slot + 1}</b><span>${s.name || 'Empty'}${s.max > 1 ? `<small>Level ${s.level}</small>` : ''}</span>`, { id: s.id, c: s.id ? 'quiet' : 'quiet empty', off: !s.id })}${s.id ? btn('out' + s.slot, 'out', '×', { n: s.slot, c: 'x', label: `Take out ${s.name}` }) : ''}</div>`).join('')}</div>${btn('start', 'start', (flow.retry ? `Try level ${N} again` : `Start level ${N}`) + (flow.bare ? '<small>You will carry the broom</small>' : ''))}`;
     const at = k => k && shop.querySelector(`[data-k="${k}"]`), here = 'item-' + flow.selected, to = at(focus) || at(was) || at(here);
     at(here).scrollIntoView({ block: 'nearest' }); to.focus({ preventScroll: true });
+    // a small window can't show the whole detail panel: go to the equip choice, or back to the top
+    const pick = $('pick'), box = pick.querySelector('.equip'); pick.scrollTop = 0; box?.scrollIntoView({ block: 'nearest' }); if (pick.contains(to)) to.scrollIntoView({ block: 'nearest' });
   }
   function open() { said = ''; mine = false; mode('store'); items.scrollTop = 0; draw('item-' + flow.selected); }
   function equip(id, slot) {
@@ -56,13 +58,13 @@ export function createStore(flow, { mode, begin }) {
     select: d => { flow.select(d.id); return 'item-' + d.id; },
     jump: d => { flow.select(d.id); return 'item-' + d.id; },
     all: () => { mine = false; }, mine: () => { const W = flow.weapons(); mine = true; if (!W.some(w => w.id === flow.selected)) flow.select(W[0].id); },
-    buy: d => { const r = flow.buy(d.id, d.n); if (!r.ok) return; bought = { t: performance.now(), x: at.clientX, y: at.clientY }; said = `Bought ${flow.item(d.id).name}${r.level > 1 ? `, level ${r.level}` : ''}.`; return flow.question ? 'equip' : 'buy'; },
-    undo: () => { const L = flow.lastBuy; if (flow.undo()) said = `${L.name} returned. ${money(L.price)} back.`; return 'buy'; },
+    buy: d => { const r = flow.buy(d.id, d.n); if (!r.ok) return; done(); said = `Bought ${flow.item(d.id).name}${r.level > 1 ? `, level ${r.level}` : ''}.`; return flow.question ? 'equip' : 'buy'; },
+    undo: () => { const L = flow.lastBuy; if (flow.undo()) { done(); said = `${L.name} returned. ${money(L.price)} back.`; } return 'buy'; },
     equip: d => { equip(d.id, +d.n); return 'item-' + flow.selected; }, out: d => { equip(null, +d.n); return 'slot' + d.n; },
     skip: () => { flow.skip(); return 'item-' + flow.selected; },
-    start: () => { if (flow.canStart) begin(); },
+    start: begin,
   };
-  const again = e => performance.now() - bought.t < REST && (!e.detail || Math.hypot(e.clientX - bought.x, e.clientY - bought.y) < 12); let at = null; // detail 0 is a key press
+  let at = null; const done = () => { acted = { t: performance.now(), x: at.clientX, y: at.clientY }; }, again = e => performance.now() - acted.t < REST && (!e.detail || Math.hypot(e.clientX - acted.x, e.clientY - acted.y) < 12); // detail 0 is a key press
   shop.addEventListener('click', e => {
     const b = e.target.closest('[data-do]'); if (!b || b.getAttribute('aria-disabled') || again(e)) return; at = e;
     const focus = DO[b.dataset.do]?.(b.dataset); if (now() === 'store') draw(focus);
@@ -84,5 +86,10 @@ export function createStore(flow, { mode, begin }) {
     else if (on && /^(Arrow|Home|End)/.test(e.code)) { e.preventDefault(); const to = step(on, e.code); if (to) { flow.select(to.dataset.id); draw(to.dataset.k); } }
     else if (on && e.code === 'Enter') { e.preventDefault(); const to = shop.querySelector('#pick button:not([aria-disabled])'); to?.focus(); }
   }, true);
+  // another tab saved: show it on whichever screen is open
+  addEventListener('storage', () => {
+    if (!flow.sync()) return; const m = now(); $('shop').hidden = !flow.player.rounds;
+    if (m === 'store') { said = 'Updated from your other tab.'; draw(); } else if (m === 'end') $('have').textContent = money(flow.player.money);
+  });
   return { results, open };
 }

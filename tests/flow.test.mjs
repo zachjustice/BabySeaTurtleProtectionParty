@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { createFlow } from '../js/flow.js';
 import { ITEMS } from '../js/catalog.js';
-import { newPlayer, load, save, buy, equip } from '../js/player.js';
+import { newPlayer, load, save, buy, equip, startLevel } from '../js/player.js';
 const disk = () => { const m = new Map(), s = { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) }; return { save: p => save(p, s), load: () => load(s) }; };
 const open = (o = {}) => { const d = disk(), f = createFlow({ player: { ...newPlayer(), ...o }, save: d.save }); return { d, f, same: () => assert.deepEqual(d.load(), f.player) }; };
 const result = (o = {}) => ({ round: 0, level: 1, passed: true, turtles: 12, saved: 9, time: 90, pay: { lines: [], total: 225 }, ...o });
@@ -38,5 +38,31 @@ test('item states', () => {
   const { f: g } = open({ money: 5000 }); g.buy('fireball'); assert.equal(g.item('demon').state, 'option'); assert.equal(g.buy('demon').why, 'option'); assert.equal(g.buy('demon', 'melee').ok, true); assert.equal(g.item('demon').state, 'option');
 });
 test('items come in tree order: what an item needs is listed before it', () => { const L = open().f.branches().flatMap(b => b.items.map(i => i.id)); assert.equal(L.length, ITEMS.length); for (const i of ITEMS) for (const n of i.needs) assert.ok(L.indexOf(n) < L.indexOf(i.id), i.id); });
-test('a level needs a weapon', () => { const { f, same } = open(); assert.equal(f.canStart, true); assert.equal(f.equip(null, 0).out, 'broom'); assert.equal(f.canStart, false); same(); f.equip('broom', 2); assert.equal(f.canStart, true); });
+test('with no weapon equipped the level starts with the broom', () => { const { f, same } = open(full()); assert.equal(f.bare, false); for (const n of [0, 1, 2]) f.equip(null, n); assert.equal(f.bare, true); same(); assert.deepEqual(startLevel(f.start()).arms.list.map(w => w.id), ['broom']); });
 test('a browser that will not save is reported', () => { const f = createFlow({ player: { ...newPlayer(), money: 500 }, save: () => false }); assert.equal(f.saved, true); f.buy('run'); assert.equal(f.saved, false); assert.equal(f.player.owned.run, 1); });
+
+// undo and slot changes
+test('undo keeps slot changes made after the purchase', () => {
+  const { f, same } = open({ ...full(), money: 2000 }); f.buy('run'); f.equip('ball', 0); f.undo(); assert.deepEqual(f.player.slots, ['ball', 'shovel', 'broom']); assert.equal(f.player.money, 2000); same();
+  f.buy('shovel'); f.equip(null, 1); f.undo(); assert.deepEqual(f.player.slots, ['ball', null, 'broom']); assert.equal(f.player.owned.shovel, 1); // second level: the weapon stays
+});
+test('undo takes out only the returned weapon and puts back the one it replaced', () => {
+  const { f, same } = open({ ...full(), money: 2000 }); f.buy('fireball'); f.equip('fireball', 0); f.equip('ball', 1); f.equip('fireball', 0); f.undo(); assert.deepEqual(f.player.slots, ['broom', 'ball', 'shovel']); same();
+  f.buy('fireball'); f.equip('fireball', 0); f.equip('broom', 2); f.undo(); assert.deepEqual(f.player.slots, [null, 'ball', 'broom']); // broom is already back in another slot
+  f.buy('fireball'); f.equip('fireball', 1); f.equip('fireball', 2); f.undo(); assert.deepEqual(f.player.slots, [null, 'broom', null]); // moved on: its old slot is taken
+});
+// two tabs on one save
+const tabs = (o = {}) => { const d = disk(); d.save({ ...newPlayer(), ...o }); return { d, a: createFlow(d), b: createFlow(d) }; };
+test('a tab takes over what another tab saved, and drops undo and the equip question', () => {
+  const { d, a, b } = tabs({ money: 1000 }); assert.equal(a.sync(), false); a.buy('shovel'); assert.equal(a.sync(), false); assert.ok(a.question); b.sync(); b.buy('run');
+  assert.equal(a.sync(), true); assert.equal(a.player.owned.run, 1); assert.equal(a.player.owned.shovel, 1); assert.equal(a.lastBuy, null); assert.equal(a.question, null); assert.equal(a.undo(), false); assert.deepEqual(a.player, d.load());
+});
+test('a purchase or slot change never writes over another tab, even before it hears of it', () => {
+  const { d, a, b } = tabs({ money: 1000 }); a.buy('shovel'); b.buy('run'); a.equip('shovel', 1); const p = d.load(); assert.equal(p.money, 750); assert.deepEqual([p.owned.shovel, p.owned.run, p.slots[1]], [1, 1, 'shovel']);
+  b.buy('ball'); assert.equal(a.undo(), false); assert.equal(d.load().owned.ball, 1);
+});
+test('a level finished in a stale tab adds its pay to the newer save', () => {
+  const { d, a, b } = tabs({ money: 1000 }); a.start(); b.start(); b.finish(result()); b.buy('shovel'); b.start(); b.finish(result({ round: 1, level: 2 })); const p = d.load(); assert.equal(p.rounds, 2);
+  assert.equal(a.sync(), false); assert.equal(a.player.rounds, 0); // not in the middle of a level
+  assert.equal(a.finish(result()), true); const q = d.load(); assert.equal(q.money, p.money + 225); assert.equal(q.rounds, 3); assert.equal(q.level, 3); assert.equal(q.owned.shovel, 1); assert.deepEqual(a.player, q); assert.equal(a.finish(result()), false); assert.equal(d.load().money, q.money);
+});
