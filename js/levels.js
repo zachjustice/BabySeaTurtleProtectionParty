@@ -3,11 +3,11 @@ import { CFG } from './sim.js';
 // most enemies at once, seconds between visitors, payout multiplier, health of gulls, raccoons and teens
 export const LEVELS = [null, null,
   { active: 2, clock: 4.5, pay: 1.25, hp: [1, 1, 3] },
-  { active: 3, clock: 3.5, pay: 1.5, hp: [1, 2, 4] },
-  { active: 4, clock: 2.5, pay: 1.75, hp: [2, 2, 5] },
-  { active: 5, clock: 2, pay: 2, hp: [2, 3, 6] },
-  { active: 6, clock: 1.6, pay: 2.25, hp: [3, 4, 8] },
-  { active: 7, clock: 1.3, pay: 2.5, hp: [3, 5, 10] },
+  { active: 3, clock: 3.5, pay: 1.5, hp: [1, 1, 4] },
+  { active: 4, clock: 2.5, pay: 1.75, hp: [1, 2, 4] },
+  { active: 5, clock: 2, pay: 2, hp: [1, 2, 5] },
+  { active: 6, clock: 1.6, pay: 2.25, hp: [2, 2, 6] },
+  { active: 7, clock: 1.3, pay: 2.5, hp: [2, 3, 7] },
 ];
 // after the last row, health and pay keep growing by this much a level
 const MORE = { pay: .25, hp: [1, 1, 2] };
