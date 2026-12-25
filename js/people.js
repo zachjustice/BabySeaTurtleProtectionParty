@@ -63,40 +63,65 @@ export class Legs {
 // legs follow movement, the rest follows the cursor
 export class RangerMotion {
   constructor(scale) { this.legs = new Legs(scale); this.lean = new Spring([0, 0], 2.6, .62); this.tw = new Spring([0], 3.4, .72); this.hand = new Spring([0, 0, 0], 3.2, .5); this.braid = new Spring([.15, 0], 1.9, .32); this.pel = new Spring([0, .84, 0], 5, .75); this.last = null; this.act = null; this.from = null; this.v = [0, 0]; this.yaw = null; this.rest = 9; this.arms = 0; }
-  static READY = { a: [.18, .96, .26], d: [-.42, .8, .22], tL: .05, tR: .24 };
-  static swat(phi) { const y = phi * .85; return { a: [.02 * K(y) + .28 * S(y), 1.05, .28 * K(y)], d: [S(phi) * .96, -.02, K(phi)], tL: .05, tR: .2 }; }
-  static lift(ang) { const s = S(clamp(ang, 0, 1.6)); return { a: [-.2 * s, 1 + .34 * s, .3 - .12 * s], d: [.15, S(ang), K(ang)], tL: .05, tR: .24 }; }
-  static blend(A, B, w) { const m = (a, b) => a.map((v, i) => mix(v, b[i], w)); return { a: m(A.a, B.a), d: m(A.d, B.d), tL: mix(A.tL, B.tL, w), tR: mix(A.tR, B.tR, w) }; }
-  pose(p, dt, t, C) {
-    const R = RangerMotion, k = this.legs.k, s = S(p.yaw), c = K(p.yaw), dts = Math.max(dt, .004), L = this.legs.step(dt, p.x, p.z, p.yaw, p.vx, p.vz), o = L.osc, run = this.legs.run, go = this.legs.go;
-    const ax = (p.vx - this.v[0]) / dts, az = (p.vz - this.v[1]) / dts; if (dt > 0) this.v = [p.vx, p.vz]; const acc = [clamp((ax * c - az * s) * .009, -.2, .2), clamp((ax * s + az * c) * .009, -.2, .2)], vel = [(p.vx * c - p.vz * s) / k, (p.vx * s + p.vz * c) / k];
+  // up: which way the back of a blade faces. The broom ignores it.
+  static READY = { a: [.18, .96, .26], d: [-.42, .8, .22], tL: .05, tR: .24, up: [0, .2, -1] };
+  // how each held item is carried. twist: shoulders. A null grip leaves that hand free: L and R say where it goes.
+  // back and rise: recoil.
+  static CARRY = {
+    shovel: { a: [.18, .94, .25], d: [-.42, .8, .16], up: [0, .2, -1] }, hammer: { a: [.17, .9, .27], d: [-.42, .8, .1], up: [0, .2, -1] }, ninja: { a: [.14, .95, .28], d: [-.55, .7, .05], up: [0, .2, -1] }, buster: { a: [.12, .92, .3], d: [-.58, .74, -.12], up: [.25, .1, -1] },
+    paintgun: { a: [-.1, 1.12, .2], d: [.05, 0, 1], twist: -.62, back: .05, rise: .1 }, handgun: { a: [-.02, 1.22, .4], d: [.02, 0, 1], twist: -.08, back: .07, rise: .35 }, ak47: { a: [-.1, 1.15, .17], d: [.05, 0, 1], twist: -.72, back: .05, rise: .07 }, rocket: { a: [-.2, 1.27, .17], d: [.05, .02, 1], twist: -.6, back: .16, rise: .22 },
+    airhorn: { a: [-.25, 1.06, .3], d: [.12, .35, 1], one: true }, ball: { a: [0, 1.02, .4], d: [0, 0, 1], two: .25 }, spear: { a: [-.2, 1.02, -.36], d: [.12, .06, 1], twist: .35 }, boomerang: { a: [-.27, 1.02, .3], d: [-.1, .75, .5], one: true }, fireball: { a: [-.24, 1.38, .4], d: [0, 0, 1], palm: true },
+  };
+  static swat(phi) { const y = phi * .85; return { a: [.02 * K(y) + .28 * S(y), 1.05, .28 * K(y)], d: [S(phi) * .96, -.02, K(phi)], tL: .05, tR: .2, up: [-K(phi), 0, S(phi)] }; }
+  static lift(ang) { const s = S(clamp(ang, 0, 1.6)); return { a: [-.2 * s, 1 + .34 * s, .3 - .12 * s], d: [.15, S(ang), K(ang)], tL: .05, tR: .24, up: [0, K(ang), -S(ang)] }; }
+  static blend(A, B, w) { const m = (a, b) => a.map((v, i) => mix(v, b[i], w)); const g = (a, b) => b == null ? null : a == null ? b : mix(a, b, w); return { a: m(A.a, B.a), d: m(A.d, B.d), tL: g(A.tL, B.tL), tR: g(A.tR, B.tR), up: m(A.up || [0, 1, 0], B.up || [0, 1, 0]) }; }
+  // G: the item in hand, from js/gear.js. null is the broom.
+  pose(p, dt, t, C, G = null) {
+    const R = RangerMotion, hold = G && R.CARRY[G.name], k = this.legs.k, s = S(p.yaw), c = K(p.yaw), dts = Math.max(dt, .004), L = this.legs.step(dt, p.x, p.z, p.yaw, p.vx, p.vz), o = L.osc, run = this.legs.run, go = this.legs.go;
+    const ax = (p.vx - this.v[0]) / dts, az = (p.vz - this.v[1]) / dts; if (dt > 0) this.v = [p.vx, p.vz]; const acc = [clamp((ax * c - az * s) * .009, -.2, .2), clamp((ax * s + az * c) * .009, -.2, .2)], vel = [clamp((p.vx * c - p.vz * s) / k, -8, 8), clamp((p.vx * s + p.vz * c) / k, -8, 8)];
     const rate = clamp(wrap(p.yaw - (this.yaw ?? p.yaw)) / dts, -14, 14); this.yaw = p.yaw;
     let lean = [vel[0] * .022 + acc[0], .02 + vel[1] * (vel[1] > 0 ? .032 : .018) + acc[1]], twist = -o.hipYaw * .75, drop = 0, shift = [0, 0], shout = false, arms = 0, hipTo = null, stiff = 0;
     const breathe = S(t * 1.9) * (1 - go), idle = (ease(S(t * .75) * 1.1 + .5) * 2 - 1) * (1 - go);
-    const free = (() => { const b = R.READY, y = twist * .9 + this.tw.v[0] * .25, q = [b.a[0] * K(y) + b.a[2] * S(y), 0, -b.a[0] * S(y) + b.a[2] * K(y)], h = this.hand.to([o.arm * .035, o.bob * .8 + breathe * .006, -Math.abs(o.arm) * .02], dt); return { ...b, a: [q[0] + h[0] + L.side * .6, b.a[1] + (L.h - .842) + h[1] - run * .02, q[2] + h[2] + this.lean.v[1] * .5], d: [b.d[0] + o.arm * .13, b.d[1], b.d[2] + run * .18 + breathe * .01] }; })();
-    let bar = free; const a = p.act;
+    let free = (() => { const b = hold && G.style === 'swing' ? hold : R.READY, y = twist * .9 + this.tw.v[0] * .25, q = [b.a[0] * K(y) + b.a[2] * S(y), 0, -b.a[0] * S(y) + b.a[2] * K(y)], h = this.hand.to([o.arm * .035, o.bob * .8 + breathe * .006, -Math.abs(o.arm) * .02], dt); return { ...b, a: [q[0] + h[0] + L.side * .6, b.a[1] + (L.h - .842) + h[1] - run * .02, q[2] + h[2] + this.lean.v[1] * .5], d: [b.d[0] + o.arm * .13, b.d[1], b.d[2] + run * .18 + breathe * .01], ...(hold && { tL: G.left, tR: G.right }) }; })();
+    let hands = null; if (hold && G.style !== 'swing') { // aimed and thrown
+      const u = G.age, kick = u < 1 ? Math.exp(-u * (G.name === 'rocket' ? 6 : 13)) : 0, h = this.hand.v, sway = [h[0] * .5, (L.h - .842) + h[1] * .6, 0], A = hold.a.map((v, i) => v + sway[i]), D = hold.d.slice(); arms = 1; twist = hold.twist ?? twist * .5; lean = [lean[0], lean[1] + .03]; free = { a: A, d: D, tL: G.left, tR: G.right, up: [0, 1, 0] };
+      if (G.style === 'aim' && !hold.one) { A[2] -= hold.back * kick; D[1] += hold.rise * kick; lean[1] -= hold.back * kick * 1.4; twist += hold.back * kick; }
+      else if (hold.one && G.style === 'aim') { const w = u < .75 ? ease(u / .07) * (1 - ease((u - .5) / .25)) : 0; free.tL = null; A[0] = mix(A[0], -.16, w); A[1] = mix(A[1], 1.56, w) + w * S(t * 70) * .006; A[2] = mix(A[2], .34, w); hands = { L: [mix(.27, .2, w), mix(.9, 1.66, w), mix(.08, .02, w)] }; lean[1] -= .09 * w; shout = w > .5; }
+      else { // thrown: the arm goes over the top, then comes back
+        const w = u < .5 ? 1 - ease((u - .16) / .34) : 0, f = ease(u / .1), y0 = L.h - .842, over = [-.24, mix(1.72, 1.2, f) + y0, mix(.02, .52, f)], rest = [-.27, .95 + y0, .2 + o.arm * -.12];
+        if (hold.two) { free.tL = free.tR = null; const q = hold.two, c0 = G.gone ? [0, 1.02 + y0, .34] : A, y = mix(c0[1], mix(1.75, 1.25, f), w), z = mix(c0[2], mix(.1, .5, f), w); hands = { L: [q, y, z - .02], R: [-q, y, z - .02] }; if (G.gone) hands = { L: [mix(.28, .2, w), mix(.9 + y0, y, w), mix(.12 + o.arm * .12, z, w)], R: [mix(-.28, -.2, w), mix(.9 + y0, y, w), mix(.12 - o.arm * .12, z, w)] }; }
+        else if (G.gone || hold.palm) { free.tL = free.tR = null; const q = hold.palm && !G.gone ? [-.24, 1.13 + y0, .37] : rest; hands = { L: [mix(.28, .34, w), .92 + y0 + .1 * w, .1 + o.arm * .12], R: q.map((v, i) => mix(v, over[i], w)) }; }
+        else if (hold.one) { free.tL = null; hands = { L: [.28, .92 + y0, .1 + o.arm * .12] }; }
+        twist = mix(twist, mix(.5, -.55, f), w); lean[1] += mix(-.06, .16, f) * w; shout = w > .4;
+      }
+    }
+    if (G?.name !== this.item) { this.item = G?.name; this.swap = 0; this.old = this.last; } this.swap = Math.min(1, (this.swap ?? 1) + dt / .16);
+    let bar = free, spin = 0; const a = p.act;
     if (a !== this.act) { this.act = a; if (a) { this.from = this.last || free; this.fromTw = this.tw.v[0]; this.keep = null; } }
     if (a?.k === 'swat') { // starts from wherever the last swat ended
-      const W = C.swat, q = a.t, sd = a.side, wind = clamp(q / W.from, 0, 1), u = clamp((q - W.from) / W.sweep, 0, 1), e = u * u * (3 - 2 * u), over = .16 * ease((q - W.from - W.sweep + .01) / .06), phi = sd * (mix(-W.half, W.half, e) + over);
-      bar = q < W.from ? R.blend(this.from, R.swat(-sd * W.half), ease(wind)) : R.swat(phi); twist = q < W.from ? mix(this.fromTw, -sd * .98, ease(wind)) : phi * .85; stiff = 1; arms = q < W.from ? ease(wind) : 1;
+      const W = C.swat, q = a.t, sd = a.side, wind = clamp(q / W.from, 0, 1), u = clamp((q - W.from) / W.sweep, 0, 1), e = u * u * (3 - 2 * u), over = .16 * ease((q - W.from - W.sweep + .01) / .06), last = G?.name === 'buster' && a.combo === 2, half = last ? .35 : Math.min(W.half, 1.5), phi = sd * (mix(-half, half, e) + over); if (last) spin = sd * TAU * ease(q / (W.from + W.sweep)); // the third swing goes all the way round
+      bar = q < W.from ? R.blend(this.from, R.swat(-sd * half), ease(wind)) : R.swat(phi); if (hold) { bar.tL = G.left; bar.tR = G.right; if (sd < 0) bar.up = bar.up.map(v => -v); } twist = q < W.from ? mix(this.fromTw, -sd * .98, ease(wind)) : phi * .85; stiff = 1; arms = q < W.from ? ease(wind) : 1;
       hipTo = sd * mix(-.3, .42, ease((q - .01) / .12)); lean = [lean[0] + sd * mix(-.03, .05, e), lean[1] + .1]; drop = .045 * S(clamp(q / .3, 0, 1) * Math.PI); shift = [sd * mix(-.035, .045, e), .03]; shout = true;
     } else if (a?.k === 'heavy') {
-      const q = a.t, u = clamp(q / C.heavy.hit, 0, 1), e = u * u, after = clamp((q - C.heavy.hit) / .3, 0, 1), rec = S(after * Math.PI) * (1 - after) * .22; bar = R.lift(mix(2.15, -.5, e) + rec); arms = 1; stiff = 1; twist = mix(.12, 0, e); lean = [0, mix(-.16, .34, e) - after * .06]; drop = mix(-.01, .15, e); shift = [0, mix(-.05, .07, e)]; shout = true;
+      const q = a.t, u = clamp(q / C.heavy.hit, 0, 1), e = u * u, after = clamp((q - C.heavy.hit) / .3, 0, 1), rec = S(after * Math.PI) * (1 - after) * .22; bar = R.lift(mix(2.15, -.5, e) + rec); if (hold) { bar.tL = G.left; bar.tR = G.right; } arms = 1; stiff = 1; twist = mix(.12, 0, e); lean = [0, mix(-.16, .34, e) - after * .06]; drop = mix(-.01, .15, e); shift = [0, mix(-.05, .07, e)]; shout = true;
     } else if (p.hold > .1) {
-      const q = ease((p.hold - .1) / .3), full = p.hold > C.heavy.charge ? 1 : 0; bar = R.blend(free, R.lift(2.15), q); bar.a = [bar.a[0] + full * S(t * 48) * .008, bar.a[1], bar.a[2]]; arms = q; stiff = .5; twist = mix(twist, .16, q); lean = [lean[0], mix(lean[1], -.15, q)]; drop = .05 * q; shift = [0, -.045 * q]; shout = true; this.rest = 0; this.end = null;
+      const q = ease((p.hold - .1) / .3), full = p.hold > C.heavy.charge ? 1 : 0; bar = R.blend(free, { ...R.lift(2.15), ...(hold && { tL: G.left, tR: G.right }) }, q); bar.a = [bar.a[0] + full * S(t * 48) * .008, bar.a[1], bar.a[2]]; arms = q; stiff = .5; twist = mix(twist, .16, q); lean = [lean[0], mix(lean[1], -.15, q)]; drop = .05 * q; shift = [0, -.045 * q]; shout = true; this.rest = 0; this.end = null;
     } else {
       this.rest += dt; if (this.rest < .36 && this.end) { const w = ease(this.rest / .36); bar = R.blend(this.end, free, w); arms = 1 - w; stiff = 0; }
     }
-    const cut = a ? (a.k === 'swat' ? .205 : .3) : 0; // when recovery starts
+    const cut = a ? (a.k === 'swat' ? C.swat.to + .015 : C.heavy.hit + .18) : 0; // when recovery starts
     if (a && a.t > cut) { const w = ease((a.t - cut) / .36); this.keep ??= { bar, twist, lean, drop, shift }; const e = this.keep; bar = R.blend(e.bar, free, w); arms = 1 - w; twist = mix(e.twist, -o.hipYaw * .75, w); lean = e.lean.map((v, i) => mix(v, [vel[0] * .022, .02 + vel[1] * .03][i], w)); drop = e.drop * (1 - w); shift = e.shift.map(v => v * (1 - w)); this.rest = a.t - cut; if (w > .35) hipTo = null; } else if (a) this.keep = null;
     if (a) this.end = this.keep?.bar || bar; else if (p.hold > .1) this.end = null;
+    if (this.swap < 1 && this.old && !a) bar = R.blend(this.old, bar, ease(this.swap)); if (p.dashT > 0) lean = [lean[0] * 1.3, lean[1] + .12];
+    const fly = p.air ? clamp((p.air.t || 0) / (p.air.dur || 1), 0, 1) : p.y > .05 ? .5 : 0, up = fly > 0 ? ease(fly * 6) : 0; if (up) { drop = 0; lean = [0, mix(-.1, .34, ease((fly - .45) / .5))]; if (!G || G.style === 'swing') { const l = R.lift(mix(2.2, -.2, ease((fly - .72) / .28))); if (hold) { l.tL = G.left; l.tR = G.right; } bar = R.blend(bar, l, up); arms = 1; } shout = true; }
     this.arms = arms; const le = this.lean.to(lean, dt, stiff ? 6 : 0), tw = stiff === 1 ? (this.tw.d[0] = 0, this.tw.v[0] = twist, twist) : this.tw.to([twist], dt)[0];
     let hip = L.hip + o.hipYaw; if (hipTo != null) this.push = mix(this.push || 0, hipTo, near(30, dt)); else this.push = (this.push || 0) * Math.exp(-9 * dt); hip = clamp(hip + this.push, tw - 1.15, tw + 1.15);
     drop = this.dropS = mix(this.dropS ?? drop, drop, near(24, dt)); const pel = this.pel.to([L.side + shift[0] + idle * .028, L.h - drop, shift[1] - le[1] * .1], dt, stiff ? 9 : 7).slice(); pel[1] = L.h - drop + (pel[1] - L.h + drop) * .5;
     this.braid.kick([o.bob * dts * 260 - acc[1] * dts * 60, rate * dts * -1.1]); const br = this.braid.to([.14 + clamp(vel[1] * .1, -.12, .5), clamp(-vel[0] * .06, -.3, .3)], dt);
+    if (up) { const q = up * (1 - ease((fly - .85) / .15)); L.footL = [.13, mix(L.footL[1], .34, q), mix(L.footL[2], .16, q)]; L.footR = [-.13, mix(L.footR[1], .2, q), mix(L.footR[2], -.2, q)]; L.pitchL = .3 * q; L.pitchR = .9 * q; L.kneeL = [.15, 0, 1]; L.kneeR = [-.15, 0, 1]; }
     this.last = bar; bar.thumb = 1;
     const aL = [.6, 0, -1], aR = [-.6, 0, -1], m = (A, B) => A.map((v, i) => mix(v, B[i], arms));
-    return { bar, shout, pose: { pelvis: pel, hips: [le[1] * .45, hip, o.roll - le[0] * .4], chest: [pel[0] * .55 + le[0] + idle * .006, pel[1] + .38 + breathe * .006, pel[2] + le[1]], yaw: tw, headRot: [clamp(le[1] * .3 - o.bob * .8, -.2, .25) + breathe * .012, tw * .12, -le[0] * .35 + idle * .015], footL: L.footL, footR: L.footR, pitchL: L.pitchL, pitchR: L.pitchR, toeL: L.toeL, toeR: L.toeR, kneeL: L.kneeL, kneeR: L.kneeR, poleL: m(aL, [.4, -1, 0]), poleR: m(aR, [-.4, -1, 0]), braid: [clamp(br[0], -.35, .95), 0, clamp(br[1], -.8, .8)] }, landed: L.landed && run > .5 };
+    return { bar, shout, spin, pose: { ...(hands?.L && { handL: hands.L }), ...(hands?.R && { handR: hands.R }), pelvis: pel, hips: [le[1] * .45, hip, o.roll - le[0] * .4], chest: [pel[0] * .55 + le[0] + idle * .006, pel[1] + .38 + breathe * .006, pel[2] + le[1]], yaw: tw, headRot: [clamp(le[1] * .3 - o.bob * .8, -.2, .25) + breathe * .012, tw * .12, -le[0] * .35 + idle * .015], footL: L.footL, footR: L.footR, pitchL: L.pitchL, pitchR: L.pitchR, toeL: L.toeL, toeR: L.toeR, kneeL: L.kneeL, kneeR: L.kneeR, poleL: m(aL, [.4, -1, 0]), poleR: m(aR, [-.4, -1, 0]), braid: [clamp(br[0], -.35, .95), 0, clamp(br[1], -.8, .8)] }, landed: L.landed && run > .5 };
   }
 }
 // teenagers

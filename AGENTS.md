@@ -11,6 +11,7 @@ Static site: plain JS modules, no build step. Pushing `main` deploys to GitHub P
 - `js/sim.js`: rules. All balance numbers are in `CFG`. No DOM.
 - `docs/CONTRACT.md`: items, saved player, starting a level, events, model slots. Read it before adding an upgrade, a level or a model.
 - `js/view.js`: drawing, animals, effects, markers, camera.
+- `js/gear.js`: weapons in the hands, shots, turtle gear, demons, god, mecha, and loading their models. `js/fx.js`: effects. `js/hud.js`: weapon bar and ability buttons.
 - `js/people.js`: ranger and teen movement. `js/pose.js`: bones.
 - `js/paint.js`: shaders, shadows, model loading.
 - `js/main.js`: input, screens, prompts. `index.html`: all other text and CSS.

@@ -57,8 +57,9 @@ Until a slot in `js/slots.js` has a `file`, the game draws a placeholder. To swa
 - `worn`: origin where it touches the shell or head.
 - `prop`: origin on the ground.
 - An empty named `muzzle` sets where shots start on screen.
+- `held`: a blade's cutting edge faces -y. A mesh or group named `food...` in a snack is hidden when the bowl is empty.
 - `look: 'toon'`: vertex colours, 8-bit RGBA. Alpha is how much light and shadow apply (255 normal, 0 glows). No textures. `look: 'own'` keeps the file's materials.
 - Animation clips by name if the model has them: `idle`, `move`, `attack`.
 - Under 3,000 triangles for held, worn, shots and props. Under 8,000 for bodies in toon.
 
-The turtle god and the mecha have their own drawing files, `js/god.js` and `js/mecha.js`. They read `sim.powers.god` and `sim.powers.mecha` and never change them.
+The turtle god and the mecha have their own drawing files, `js/god.js` and `js/mecha.js`. They read `sim.powers.god` and `sim.powers.mecha` and never change them. Hand them over with `setGod(draw)` and `setMecha(draw)` from `js/gear.js`, before `createView`. `draw(state, dt, time)` runs every frame, with `state` null when it is away, so hide the model then. The god's `draw` returns `[x, y, z]` of its mouth. The wave, the water jet, the camera and the sounds are already in `js/fx.js`, `js/view.js` and `js/sound.js`.
