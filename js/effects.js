@@ -8,11 +8,11 @@ const SAND = ['#f1e3c2', '#e6d2a4', '#fbf2dc'], FIRE = ['#fff2b0', '#f7a23b', '#
 const rgba = (g, f) => { const P = g.attributes.position, C = new Uint8Array(P.count * 4), c = new THREE.Color(); for (let i = 0; i < P.count; i++) { const [hex, a] = f(P.getX(i), P.getY(i), P.getZ(i), i), h = c.set(hex).getHex(); C.set([h >> 16, h >> 8 & 255, h & 255, a], i * 4); } g.setAttribute('color', new THREE.BufferAttribute(C, 4, true)); return g; };
 const starShape = (n, R, r) => { const s = new THREE.Shape(); for (let i = 0; i < n * 2; i++) { const a = i * PI / n + PI / 2, q = i % 2 ? r : R; s[i ? 'lineTo' : 'moveTo'](K(a) * q, S(a) * q); } return new THREE.ShapeGeometry(s); };
 // how each weapon's swing looks: colour of the arc, inner glow, width
-export const SWING = { broom: ['#fffaf0', null, 1], shovel: ['#f2f7f4', null, 1], hammer: ['#fff1c9', '#ecc05a', 1.1], ninja: ['#eafcff', '#7fdcea', .45], buster: ['#fff4d2', '#ff8a4a', 1.5] };
+export const SWING = { broom: ['#fffaf0', null, 1], shovel: ['#f2f7f4', null, 1], hammer: ['#dff6f7', '#3fb5c4', 1.1], ninja: ['#a9f2ff', '#19c8ee', .45], buster: ['#fff4d2', '#ff8a4a', 1.5] };
 
 // The trail of a blade. add() stores where the blade is this frame, draw() joins the last ones.
 // Each row runs from the handle to the tip, then on to the real reach. Steps: [part, colour, strength]. Part 1 is the tip, 2 the reach.
-const ROWS = [[0, '#fff4d2', 0], [.5, '#fff4d2', .4], [1, '#ffffff', .95], [1, '#ffd48a', .8], [1.5, '#ff9a4e', .55], [1.93, '#ff7a35', .42], [1.93, '#fffaf0', .85], [2, '#fffaf0', .85]];
+const ROWS = [[0, '#ffb03a', 0], [.5, '#ff7a35', .2], [1, '#ffd98a', .45], [1, '#ff5a2a', .45], [1.5, '#d3182a', .4], [1.93, '#8c0d1e', .35], [1.93, '#ff6a2a', .95], [2, '#ff6a2a', .95]];
 function createRibbon(scene) {
   const CAP = 40, SUB = 6, M = ROWS.length, N = CAP * SUB + 1, pos = new Float32Array(N * M * 3), col = new Float32Array(N * M * 4), ix = [], c = new THREE.Color(), tone = ROWS.map(r => c.set(r[1]).toArray()), g = new THREE.BufferGeometry();
   for (let i = 0; i < N - 1; i++) for (let j = 0; j < M - 1; j++) { const a = i * M + j, b = a + M; ix.push(a, a + 1, b, a + 1, b + 1, b); } g.setIndex(ix); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 4));
@@ -20,6 +20,7 @@ function createRibbon(scene) {
   // v: angle, distance and height of the handle and the tip, seen from the ranger at x, z. Arcs stay round between frames that way.
   const L = Array.from({ length: CAP }, () => ({ v: new Float32Array(6), t: -9, life: 1, act: null, reach: 0, x: 0, z: 0 })), P = new Float32Array(6); let head = 0, n = 0; const at = i => L[(head - n + i + CAP * 2) % CAP], turn = d => d - 2 * PI * Math.round(d / (2 * PI));
   const near = (a, b, k) => k % 3 ? b.v[k] - a.v[k] : turn(b.v[k] - a.v[k]);
+  const onward = (m, d) => m * d <= 0 ? 0 : Math.sign(d) * Math.min(Math.abs(m), 3 * Math.abs(d)); // The blade slows down at a hit. Without this the trail folds back there and shows a dark line.
   const row = (r, o, v, age, cx, cz, ground) => { // one row across the trail
     const x0 = cx + S(v[0]) * v[1], z0 = cz + K(v[0]) * v[1], x1 = cx + S(v[3]) * v[4], z1 = cz + K(v[3]) * v[4], dx = x1 - x0, dy = v[5] - v[2], dz = z1 - z0, f = 1 - age ** 1.6, more = clamp((o.reach - v[4]) / (Math.hypot(dx, dz) || 1), 0, .85) * mix(1, .35, age), in0 = mix(.3, .97, age ** .8), floor = ground(x1, z1) + .07;
     for (let j = 0; j < M; j++) { const k = ROWS[j][0], q = k <= 1 ? mix(in0, 1, k) : 1 + more * (k - 1), i = (r * M + j) * 3, c = (r * M + j) * 4; pos[i] = x0 + dx * q; pos[i + 1] = Math.max(v[2] + dy * q, floor); pos[i + 2] = z0 + dz * q; col[c] = tone[j][0]; col[c + 1] = tone[j][1]; col[c + 2] = tone[j][2]; col[c + 3] = ROWS[j][2] * f; }
@@ -31,7 +32,7 @@ function createRibbon(scene) {
       while (n && t - at(0).t > at(0).life) n--; let r = 0; for (let i = 0; i < n - 1; i++) {
         const a = at(i), b = at(i + 1); if (a.act !== b.act) { if (r) hide(r - 1); continue; } const p = i && at(i - 1).act === a.act ? at(i - 1) : null, q = i + 2 < n && at(i + 2).act === a.act ? at(i + 2) : null;
         for (let s = p ? 1 : 0; s <= SUB && r < N; s++) {
-          const u = s / SUB, u2 = u * u, u3 = u2 * u; for (let k = 0; k < 6; k++) { const d = near(a, b, k), m0 = p ? (d + near(p, a, k)) / 2 : d, m1 = q ? (d + near(b, q, k)) / 2 : d; P[k] = a.v[k] + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * d + (u3 - u2) * m1; }
+          const u = s / SUB, u2 = u * u, u3 = u2 * u; for (let k = 0; k < 6; k++) { const d = near(a, b, k), m0 = p ? onward((d + near(p, a, k)) / 2, d) : d, m1 = q ? onward((d + near(b, q, k)) / 2, d) : d; P[k] = a.v[k] + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * d + (u3 - u2) * m1; }
           row(r, a, P, clamp((t - mix(a.t, b.t, u)) / a.life, 0, 1), mix(a.x, b.x, u), mix(a.z, b.z, u), ground); if (!p && !s && r) hide(r); r++;
         }
       }

@@ -14,7 +14,7 @@ Static site: plain JS modules, no build step. Pushing `main` deploys to GitHub P
 - `js/store.js`, `css/store.css`: the result clipboard and the pegboard store: buttons, tags, keys. They only draw `flow.js`.
 - `js/truck.js`: the 3D scene behind them. `BOARDS` says where each item hangs. A new item needs a place there and `pictures/<id>.webp` (512 by 512, see-through).
 - `js/view.js`: drawing, animals, effects, markers, camera.
-- `js/gear.js`: weapons in the hands, shots, turtle gear, demons, god, mecha, and loading their models. `js/effects.js`: weapon and power effects. `js/fx.js`: smoke and spray for the god and the mecha. `js/hud.js`: weapon bar and ability buttons.
+- `js/gear.js`: weapons in the hands, shots, turtle gear, demons, god, mecha, and loading their models. `js/effects.js`: weapon and power effects. `js/signature.js`: the ninja sword's copies and the Buster Sword's fangs. `js/fx.js`: smoke and spray for the god and the mecha. `js/hud.js`: weapon bar and ability buttons.
 - `js/people.js`: ranger and teen movement. `js/pose.js`: bones.
 - `js/paint.js`: shaders, shadows, model loading.
 - `js/main.js`: input, screens, prompts. `index.html`: all other text and CSS.
@@ -34,6 +34,9 @@ Static site: plain JS modules, no build step. Pushing `main` deploys to GitHub P
 ## Speed
 - Use the materials in `paint.js`. Three's own lit materials are much slower.
 - Things that move go on layer `LIVE`, things that don't go on `STILL`. `STILL` shadows are drawn once, at load.
+
+## Change a weapon model
+`models/shovel`, `hammer`, `ninja` and `buster` come from `art/gear/`. See its README, then run `python3 art/gear/pack.py`, and `python3 art/gear/picture.py` for the store pictures.
 
 ## Change models or the beach
 Never edit `models/` by hand. Edit `art/src/`, then:

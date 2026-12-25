@@ -73,13 +73,14 @@ export class RangerMotion {
   // how each held item is carried. twist: shoulders. A null grip leaves that hand free: L and R say where it goes.
   // back and rise: recoil.
   static CARRY = {
-    shovel: { a: [.18, .94, .25], d: [-.42, .8, .16], up: [0, .2, -1] }, hammer: { a: [.17, .9, .27], d: [-.42, .8, .1], up: [0, .2, -1] }, // The camera looks down at 45 degrees. A blade that points at it disappears, so these two stay low or lie flat.
-    ninja: { a: [-.06, .96, .27], d: [-.85, -.2, -.75], up: [1, .15, -.4], turn: -.3 }, buster: { a: [-.09, 1.3, .44], d: [-.3, .1, -1], up: [1, .1, -.3], turn: -.42, over: { a: [0, 1.2, .42], d: [-.1, 1, .25] } },
+    shovel: { a: [.18, .94, .25], d: [-.42, .8, .16], up: [0, .2, -1] }, hammer: { a: [.06, .88, .28], d: [-.78, .45, .42], up: [0, .2, -1] }, // The camera looks down at 45 degrees. A blade that points at it disappears, so these two stay low or lie flat.
+    ninja: { a: [-.06, .96, .27], d: [-.85, -.2, -.75], up: [1, .15, -.4], turn: -.3 }, buster: { a: [-.09, 1.3, .44], d: [-.3, .1, -1], up: [1, .1, -.3], turn: -.42, over: { a: [-.1, 1.15, .46], d: [-.9, .7, .7] } },
     paintgun: { a: [-.1, 1.12, .2], d: [.05, 0, 1], twist: -.62, back: .05, rise: .1 }, handgun: { a: [-.02, 1.22, .4], d: [.02, 0, 1], twist: -.08, back: .07, rise: .35 }, ak47: { a: [-.1, 1.15, .17], d: [.05, 0, 1], twist: -.72, back: .05, rise: .07 }, rocket: { a: [-.2, 1.27, .17], d: [.05, .02, 1], twist: -.6, back: .16, rise: .22 },
     airhorn: { a: [-.25, 1.06, .3], d: [.12, .35, 1], one: true }, ball: { a: [0, 1.02, .4], d: [0, 0, 1], two: .25 }, spear: { a: [-.2, 1.02, -.36], d: [.12, .06, 1], twist: .35 }, boomerang: { a: [-.27, 1.02, .3], d: [-.1, .75, .5], one: true }, fireball: { a: [-.24, 1.38, .4], d: [0, 0, 1], palm: true },
   };
   static swat(phi) { const y = phi * .85; return { a: [.02 * K(y) + .28 * S(y), 1.05, .28 * K(y)], d: [S(phi) * .96, -.02, K(phi)], tL: .05, tR: .2, up: [-K(phi), 0, S(phi)] }; }
-  static lift(ang) { const s = S(clamp(ang, 0, 1.6)); return { a: [-.2 * s, 1 + .34 * s, .3 - .12 * s], d: [.15, S(ang), K(ang)], tL: .05, tR: .24, up: [0, K(ang), -S(ang)] }; }
+  // wide: beside the hat, for items thicker than the broom
+  static lift(ang, wide) { const s = S(clamp(ang, 0, 1.6)); if (wide) return { a: [-.22 * s, 1 + .24 * s, .3 - .02 * s], d: [-.4 * s * s, S(ang), K(ang)], up: [0, K(ang), -S(ang)] }; return { a: [-.2 * s, 1 + .34 * s, .3 - .12 * s], d: [.15, S(ang), K(ang)], tL: .05, tR: .24, up: [0, K(ang), -S(ang)] }; }
   static blend(A, B, w) { const m = (a, b) => a.map((v, i) => mix(v, b[i], w)); const g = (a, b) => b == null ? null : a == null ? b : mix(a, b, w); return { a: m(A.a, B.a), d: m(A.d, B.d), tL: g(A.tL, B.tL), tR: g(A.tR, B.tR), up: m(A.up || [0, 1, 0], B.up || [0, 1, 0]) }; }
   // the same, but round the body by way of `over`
   static swing(A, B, w, over) { const r = RangerMotion.blend(A, B, w); if (over) { const k = 2 * w * (1 - w); for (const n of ['a', 'd']) r[n] = r[n].map((v, i) => v + k * (over[n][i] - (A[n][i] + B[n][i]) / 2)); } return r; }
@@ -88,13 +89,13 @@ export class RangerMotion {
   // yaw: seen with its plane in line with the camera a cut looks flat, so there it stays higher and the blade rolls toward the camera.
   static cut(n, q, sd, W, G, yaw, roll = 0) {
     const u = clamp((q - W.from) / W.sweep, 0, 1), e = u * u * (3 - 2 * u), on = ease((q - W.from - W.sweep + .02) / .1), flat = n < 2 ? Math.max(0, K(yaw + (n ? 1 : -1) * sd * PI / 2 - EYE)) : 0; let az, el, y, spin = 0, lift = 0, dEl, phi;
-    if (n < 2) { const h = n ? 1 - e : e; az = sd * (mix(-1.55, 1.5, e) + .35 * on); el = mix(1.3 + .1 * flat, -.42 + .28 * flat, h) + (n ? .15 : -.08) * on; y = mix(1.34, .92, h); dEl = n ? 1.7 : -1.7; phi = az; }
+    if (n < 2) { const h = n ? 1 - e : e; az = sd * (mix(-1.55, n ? 1.3 : 1.5, e) + (n ? .1 : .35) * on); el = mix((n ? 1.1 : 1.15) + .1 * flat, -.42 + .28 * flat, h) + (n ? 0 : -.08) * on; y = mix(n ? 1.2 : 1.34, .92, h); dEl = n ? 1.7 : -1.7; phi = az; }
     else { // meets the rule's sweep straight ahead, a full turn after it starts
       const turn = curve(SPIN, q); phi = sd * mix(-1.2, 1.35, ease((q - .08) / .28)); spin = sd * turn - phi; az = phi; el = mix(-.3, .12, ease(q / .14)) - .42 * ease((q - .23) / .13); y = 1.12 - .24 * ease((q - .24) / .12); lift = .34 * S(PI * clamp((q - .05) / .25, 0, 1)); dEl = 0;
     }
     const r = phi * .85, ce = K(el), se = S(el), da = sd * 3 * ce, d = [S(az) * ce, se, K(az) * ce]; // the edge leads, so the back faces where it came from
     const up = [-K(az) * da + S(az) * se * dEl, -ce * dEl, S(az) * da + K(az) * se * dEl], c = [S(EYE - yaw - spin) * .71, .7, K(EYE - yaw - spin) * .71], f = [d[1] * c[2] - d[2] * c[1], d[2] * c[0] - d[0] * c[2], d[0] * c[1] - d[1] * c[0]], l = Math.hypot(...up), way = roll || (f[0] * up[0] + f[1] * up[1] + f[2] * up[2] < 0 ? -1 : 1), k = way * l * (n < 2 ? .6 + .9 * flat : 0);
-    return { bar: { a: [.02 * K(r) + .28 * S(r), y, .28 * K(r)], d, up: up.map((v, i) => v + f[i] * k), tL: G.left, tR: G.right }, phi, e, spin, lift, way };
+    return { bar: { a: [.02 * K(r) + .28 * S(r), y, .28 * K(r) + (n === 1 ? .15 * e : 0)], d, up: up.map((v, i) => v + f[i] * k), tL: G.left, tR: G.right }, phi, e, spin, lift, way };
   }
   // G: the item in hand, from js/gear.js. null is the broom.
   pose(p, dt, t, C, G = null) {
@@ -129,9 +130,9 @@ export class RangerMotion {
       bar = q < W.from ? R.blend(this.from, R.swat(-sd * half), ease(wind)) : R.swat(phi); if (hold) { bar.tL = G.left; bar.tR = G.right; if (sd < 0) bar.up = bar.up.map(v => -v); } twist = q < W.from ? mix(this.fromTw, -sd * .98, ease(wind)) : phi * .85; stiff = 1; arms = q < W.from ? ease(wind) : 1;
       hipTo = sd * mix(-.3, .42, ease((q - .01) / .12)); lean = [lean[0] + sd * mix(-.03, .05, e), lean[1] + .1]; drop = .045 * S(clamp(q / .3, 0, 1) * Math.PI); shift = [sd * mix(-.035, .045, e), .03]; shout = true;
     } else if (a?.k === 'heavy') {
-      const q = a.t, u = clamp(q / C.heavy.hit, 0, 1), e = u * u, after = clamp((q - C.heavy.hit) / .3, 0, 1), rec = S(after * Math.PI) * (1 - after) * .22; bar = R.lift(mix(2.15, -.5, e) + rec); if (hold) { bar.tL = G.left; bar.tR = G.right; } arms = 1; stiff = 1; twist = mix(.12, 0, e); lean = [0, mix(-.16, .34, e) - after * .06]; drop = mix(-.01, .15, e); shift = [0, mix(-.05, .07, e)]; shout = true;
+      const q = a.t, u = clamp(q / C.heavy.hit, 0, 1), e = u * u, after = clamp((q - C.heavy.hit) / .3, 0, 1), rec = S(after * Math.PI) * (1 - after) * .22; bar = R.lift(mix(2.15, -.5, e) + rec, hold); if (hold) { bar.tL = G.left; bar.tR = G.right; } arms = 1; stiff = 1; twist = mix(.12, 0, e); lean = [0, mix(-.16, .34, e) - after * .06]; drop = mix(-.01, .15, e); shift = [0, mix(-.05, .07, e)]; shout = true;
     } else if (p.hold > .1) {
-      const q = ease((p.hold - .1) / .3), full = p.hold > C.heavy.charge ? 1 : 0; bar = R.blend(free, { ...R.lift(2.15), ...(hold && { tL: G.left, tR: G.right }) }, q); bar.a = [bar.a[0] + full * S(t * 48) * .008, bar.a[1], bar.a[2]]; arms = q; stiff = .5; twist = mix(twist, .16, q); lean = [lean[0], mix(lean[1], -.15, q)]; drop = .05 * q; shift = [0, -.045 * q]; shout = true; this.rest = 0; this.end = null;
+      const q = ease((p.hold - .1) / .3), full = p.hold > C.heavy.charge ? 1 : 0; bar = R.blend(free, { ...R.lift(2.15, hold), ...(hold && { tL: G.left, tR: G.right }) }, q); bar.a = [bar.a[0] + full * S(t * 48) * .008, bar.a[1], bar.a[2]]; arms = q; stiff = .5; twist = mix(twist, .16, q); lean = [lean[0], mix(lean[1], -.15, q)]; drop = .05 * q; shift = [0, -.045 * q]; shout = true; this.rest = 0; this.end = null;
     } else {
       this.rest += dt; if (this.rest < .36 && this.end) { const w = ease(this.rest / .36); bar = R.swing(this.end, free, w, over); arms = 1 - w; stiff = 0; }
     }
@@ -139,7 +140,7 @@ export class RangerMotion {
     if (a && a.t > cut) { const w = ease((a.t - cut) / .36); this.keep ??= { bar, twist, lean, drop, shift }; const e = this.keep; bar = R.swing(e.bar, free, w, over); if (step) step.w *= 1 - w; arms = 1 - w; twist = mix(e.twist, -o.hipYaw * .75 + (hold?.turn || 0), w); lean = e.lean.map((v, i) => mix(v, [vel[0] * .022, .02 + vel[1] * .03][i], w)); drop = e.drop * (1 - w); shift = e.shift.map(v => v * (1 - w)); this.rest = a.t - cut; if (w > .35) hipTo = null; } else if (a) this.keep = null;
     if (a) this.end = this.keep?.bar || bar; else if (p.hold > .1) this.end = null;
     if (this.swap < 1 && this.old && !a) bar = R.blend(this.old, bar, ease(this.swap)); if (p.dashT > 0) lean = [lean[0] * 1.3, lean[1] + .12];
-    const fly = p.air ? clamp((p.air.t || 0) / (p.air.dur || 1), 0, 1) : p.y > .05 ? .5 : 0, up = fly > 0 ? ease(fly * 6) : 0; if (up) { drop = 0; lean = [0, mix(-.1, .34, ease((fly - .45) / .5))]; if (!G || G.style === 'swing') { const l = R.lift(mix(2.2, -.2, ease((fly - .72) / .28))); if (hold) { l.tL = G.left; l.tR = G.right; } bar = R.blend(bar, l, up); arms = 1; } shout = true; }
+    const fly = p.air ? clamp((p.air.t || 0) / (p.air.dur || 1), 0, 1) : p.y > .05 ? .5 : 0, up = fly > 0 ? ease(fly * 6) : 0; if (up) { drop = 0; lean = [0, mix(-.1, .34, ease((fly - .45) / .5))]; if (!G || G.style === 'swing') { const l = R.lift(mix(2.2, -.2, ease((fly - .72) / .28)), hold); if (hold) { l.tL = G.left; l.tR = G.right; } bar = R.blend(bar, l, up); arms = 1; } shout = true; }
     this.arms = arms; const le = this.lean.to(lean, dt, stiff ? 6 : 0), tw = stiff === 1 ? (this.tw.d[0] = 0, this.tw.v[0] = twist, twist) : this.tw.to([twist], dt)[0];
     let hip = L.hip + o.hipYaw; if (hipTo != null) this.push = mix(this.push || 0, hipTo, near(30, dt)); else this.push = (this.push || 0) * Math.exp(-9 * dt); hip = clamp(hip + this.push, tw - 1.15, tw + 1.15);
     drop = this.dropS = mix(this.dropS ?? drop, drop, near(24, dt)); const pel = this.pel.to([L.side + shift[0] + idle * .028, L.h - drop, shift[1] - le[1] * .1], dt, stiff ? 9 : 7).slice(); pel[1] = L.h - drop + (pel[1] - L.h + drop) * .5;
