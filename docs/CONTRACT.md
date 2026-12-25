@@ -66,4 +66,15 @@ Until a slot in `js/slots.js` has a `file`, the game draws a placeholder. To swa
 - Animation clips by name if the model has them: `idle`, `move`, `attack`.
 - Under 3,000 triangles for held, worn, shots and props. Under 8,000 for bodies in toon.
 
-The turtle god and the mecha have their own drawing files, `js/god.js` and `js/mecha.js`. They read `sim.powers.god` and `sim.powers.mecha` and never change them. Hand them over with `setGod(draw)` and `setMecha(draw)` from `js/gear.js`, before `createView`. `draw(state, dt, time)` runs every frame, with `state` null when it is away, so hide the model then. The god's `draw` returns `[x, y, z]` of its mouth. The wave, the water jet, the camera and the sounds are already in `js/fx.js`, `js/view.js` and `js/sound.js`.
+The turtle god and the mecha have their own drawing files, `js/god.js` and `js/mecha.js`. They read `sim.powers.god` and `sim.powers.mecha` and never change them. Hand them over with `setGod(draw)` and `setMecha(draw)` from `js/gear.js`, before `createView`. `draw(state, dt, time)` runs every frame, with `state` null when it is away, so hide the model then. The god's `draw` returns `[x, y, z]` of its mouth. The game marks the ranger when the god hides her. It uses rough sizes for that, in `hidden()` in `js/view.js`.
+
+The mecha's `draw` returns where its guns are, in world space, after it has moved this frame:
+
+    { gun: [x, y, z], pods: [[x, y, z], ...], covers: true }
+
+- `gun`: the muzzle that fires now. `state.side` is 1 for the left arm (local +x) and -1 for the right. Muzzle flashes and bullets start here, then join the real path within a few metres. Hits don't change.
+- `pods`: rockets start at these in turn. Without `pods` they start at `gun`.
+- `covers`: true while it hides the ranger. She is not drawn then. Set it when the falling mecha reaches her head, and clear it when the leaving mecha is above her. Without it the game goes by time.
+- All are optional. With nothing returned, shots start where the rules put them. You may return the same object every frame.
+
+The wave, the water jet, the camera and the sounds are already in `js/fx.js`, `js/view.js` and `js/sound.js`.

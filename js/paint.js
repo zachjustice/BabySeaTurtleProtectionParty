@@ -33,17 +33,23 @@ const SHADE = `uniform highp sampler2DShadow live, fixed_; varying vec3 vC, vN, 
 #ifdef PAINT
 varying vec3 vP;
 #endif
+#ifdef TINT
+uniform vec4 tint;
+#endif
 void main() { vec3 n = normalize(vN), C = vC;
 #ifdef PAINT
-float blot = sin(vP.x * 21. + 1.) * sin(vP.z * 17. + 2.) * sin(vP.y * 9. + 1.) + n.y * .55 + .3 * sin(vP.x * 47. + vP.z * 39.) * step(n.y, .55); C = mix(C, vec3(.878, .333, .604), smoothstep(.15, .21, blot));
+float blot = sin(vP.x * 21. + 1.) * sin(vP.z * 17. + 2.) * sin(vP.y * 9. + 1.) + n.y * .55 + .3 * sin(vP.x * 47. + vP.z * 39.) * step(n.y, .55); C = mix(mix(C, vec3(1., .62, .8), .42), vec3(.878, .27, .58), smoothstep(.09, .15, blot));
+#endif
+#ifdef TINT
+C = mix(C, tint.rgb * (.45 + .75 * dot(C, vec3(.3, .59, .11))), tint.a);
 #endif
 float s = smoothstep(-.06, .36, dot(n, vec3(${DIR})));
 #ifdef SHADOWED
 s *= texture(live, vL) * texture(fixed_, vF);
 #endif
 float up = n.y * .5 + .5; vec3 k = mix(mix(${gain(LOW)}, ${gain(HIGH)}, up), mix(${gain(plus(LOW))}, ${gain(plus(HIGH))}, up), s); gl_FragColor = vec4(C * mix(vec3(1.), k, vK), 1.); }`.replaceAll('fixed_', 'still');
-const mat = (o, defines = {}) => new THREE.ShaderMaterial({ uniforms: { live: uni.live, still: uni.fixed, liveM: uni.liveM, fixedM: uni.fixedM }, vertexShader: VERT, fragmentShader: SHADE, defines, ...o });
-export const TOON = mat({}, { SHADOWED: 1 }), PAINTED = mat({}, { SHADOWED: 1, PAINT: 1 }), GRASS = mat({ side: THREE.DoubleSide }), FLASH = mat({ fragmentShader: 'void main() { gl_FragColor = vec4(1., .973, .91, 1.); }' });
+const mat = (o, defines = {}, more = {}) => new THREE.ShaderMaterial({ uniforms: { live: uni.live, still: uni.fixed, liveM: uni.liveM, fixedM: uni.fixedM, ...more }, vertexShader: VERT, fragmentShader: SHADE, defines, ...o }), tinted = (r, g, b, a) => mat({}, { SHADOWED: 1, TINT: 1 }, { tint: { value: new THREE.Vector4(r, g, b, a) } });
+export const TOON = mat({}, { SHADOWED: 1 }), PAINTED = mat({}, { SHADOWED: 1, PAINT: 1 }), SLOWED = tinted(.62, .8, 1.05, .5), SICK = tinted(.6, 1.05, .32, .72), GRASS = mat({ side: THREE.DoubleSide }), FLASH = mat({ fragmentShader: 'void main() { gl_FragColor = vec4(1., .973, .91, 1.); }' });
 // Sand and sea have light and fixed shadows baked in. Alpha: how much sun is left to block.
 export function baked(map, x, z, w, d, dark) {
   return new THREE.ShaderMaterial({ uniforms: { map: { value: map }, live: uni.live, liveM: uni.liveM }, vertexShader: `varying vec2 u; varying vec3 vL; uniform mat4 liveM;

@@ -4,12 +4,13 @@ import { ITEM } from './catalog.js';
 const CSS = `.hud{position:absolute;bottom:max(16px,2.4vh);display:none;gap:clamp(8px,1vh,12px);align-items:flex-end;pointer-events:none;--s:clamp(54px,7.6vh,88px)}
 body[data-mode=play] .hud:not([hidden]),body[data-mode=paused] .hud:not([hidden]){display:flex}
 #arms{left:max(16px,1.6vw)}#powers{right:max(16px,1.6vw)}
-.slot{position:relative;width:var(--s);height:var(--s);border-radius:calc(var(--s)*.26);background:var(--paper);box-shadow:0 5px 0 var(--edge);color:var(--ink);display:grid;place-items:center;transition:transform .12s,background .12s,color .12s}
+.slot{position:relative;width:var(--s);height:var(--s);border-radius:calc(var(--s)*.26);background:var(--paper);box-shadow:0 5px 0 var(--edge);color:var(--ink);display:grid;place-items:center;transition:transform .12s,background .12s,color .12s,opacity .12s}
 .slot .pic{width:64%;height:64%;display:block;transition:opacity .12s}
 .slot kbd{position:absolute;top:calc(var(--s)*-.13);left:calc(var(--s)*-.1);min-width:calc(var(--s)*.36);height:calc(var(--s)*.36);padding:.14em .42em 0;border-radius:calc(var(--s)*.12);background:var(--ink);color:var(--paper);font:800 calc(var(--s)*.23)/calc(var(--s)*.34) 'Grandstander',system-ui,sans-serif;text-align:center}
 .slot .dial{position:absolute;inset:7%;width:86%;height:86%;transform:rotate(-90deg)}.dial circle{fill:none;stroke:var(--coral);stroke-width:3.4;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;opacity:0}
 .slot.wait .pic{opacity:.34}.slot.now{background:var(--coral);color:#fff8e8;box-shadow:0 5px 0 #7e2f22;transform:translateY(-6px)}.slot.now .dial circle{stroke:#fff8e8}
 .slot.on{background:#ecc05a;box-shadow:0 5px 0 #9a7424}.slot.on .dial circle{stroke:var(--ink)}
+#arms.off .slot,.slot.off{opacity:.38}#arms.off .slot.now{background:var(--paper);color:var(--ink);box-shadow:0 5px 0 var(--edge);transform:none}
 .slot.ready{animation:ready .4s}@keyframes ready{40%{transform:scale(1.13)}}
 #arms p{position:absolute;left:0;bottom:calc(100% + var(--s)*.3);white-space:nowrap;background:var(--paper);box-shadow:0 4px 0 var(--edge);border-radius:12px;padding:.42em .85em .22em;font-size:clamp(16px,2.2vh,24px);opacity:0;transition:opacity .18s}#arms p.up{opacity:1}
 @media(prefers-reduced-motion:reduce){.slot,.slot .pic,#arms p{transition:none}.slot.ready{animation:none}}`;
@@ -24,11 +25,11 @@ const ICON = { // 24 x 24
 const KEYS = [['dash', 'Space'], ['slam', 'F'], ['mecha', 'E'], ['god', 'R']], svg = d => `<svg class="pic" viewBox="0 0 24 24">${d}</svg>`, DIAL = '<svg class="dial" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.900" pathLength="100"/></svg>';
 export function createHud(root = document.body) {
   const css = document.createElement('style'); css.textContent = CSS; document.head.append(css);
-  const bar = (id, more = '') => { const e = document.createElement('div'); e.id = id; e.className = 'hud'; e.hidden = true; e.setAttribute('aria-hidden', 'true'); e.innerHTML = more; root.append(e); return e; }, arms = bar('arms', '<p></p>'), powers = bar('powers'), label = arms.firstChild; let A = [], B = [], shapeA = null, shapeB = null, name = '', until = 0, up = false;
+  const bar = (id, more = '') => { const e = document.createElement('div'); e.id = id; e.className = 'hud'; e.hidden = true; e.setAttribute('aria-hidden', 'true'); e.innerHTML = more; root.append(e); return e; }, arms = bar('arms', '<p></p>'), powers = bar('powers'), label = arms.firstChild; let A = [], B = [], shapeA = null, shapeB = null, name = '', until = 0, up = false, off = false;
   const cell = (host, key, pic) => { const e = document.createElement('div'); e.className = 'slot'; e.innerHTML = svg(ICON[pic] || ICON.broom) + DIAL + `<kbd>${key}</kbd>`; host.append(e); return { e, ring: e.querySelector('circle'), cls: '', left: 0, busy: false }; };
-  // left: 0 is ready, 1 is a full wait. on: 1 to 0 while an ability runs.
-  function set(c, now, left, on = 0) {
-    const busy = left > .001, cls = 'slot' + (now ? ' now' : '') + (on > 0 ? ' on' : busy ? ' wait' : '') + (c.busy && !busy && !on ? ' ready' : c.cls.includes(' ready') && !busy && !on ? ' ready' : ''); c.busy = busy || on > 0;
+  // left: 0 is ready, 1 is a full wait. on: 1 to 0 while an ability runs. off: it can't be used in the mecha.
+  function set(c, now, left, on = 0, off = false) {
+    const busy = left > .001, cls = 'slot' + (now ? ' now' : '') + (on > 0 ? ' on' : busy ? ' wait' : '') + (c.busy && !busy && !on ? ' ready' : c.cls.includes(' ready') && !busy && !on ? ' ready' : '') + (off ? ' off' : ''); c.busy = busy || on > 0;
     if (cls !== c.cls) { c.cls = cls; c.e.className = cls; } const k = Math.round((on > 0 ? on : busy ? 1 - left : 0) * 50) * 2; if (k !== c.left) { c.left = k; c.ring.style.strokeDashoffset = 100 - k; c.ring.style.opacity = k ? 1 : 0; }
   }
   return {
@@ -40,7 +41,7 @@ export function createHud(root = document.body) {
       if (a !== shapeA) { shapeA = a; for (const c of A) c.e.remove(); A = a ? L.map((w, i) => cell(arms, i + 1, w.id === 'gun' && w.level > 1 ? 'ak47' : w.id)) : []; arms.hidden = !a; name = sim.arms?.now?.id; }
       if (b !== shapeB) { shapeB = b; for (const c of B) c.e.remove(); B = own.map(([k, key]) => cell(powers, key, k)); powers.hidden = !b; }
       A.forEach((c, i) => { const w = L[i], long = (w.wait || 0) > .3 && w.cool > 0; set(c, w === sim.arms.now, w.away ? 1 : long ? Math.min(1, w.cool / w.wait) : 0); });
-      B.forEach((c, i) => { const [k] = own[i], d = D[k], m = sim.powers[k]; if (d.on > 0) c.full = Math.max(c.full || 0, d.on); else c.full = 0; set(c, false, d.cool > 0 ? Math.min(1, d.cool / (d.wait || d.cool)) : 0, d.on > 0 ? d.on / c.full : m ? 1 : 0); });
+      B.forEach((c, i) => { const [k] = own[i], d = D[k], m = sim.powers[k], out = !!sim.powers.mecha && (k === 'dash' || k === 'slam'); if (d.on > 0) c.full = Math.max(c.full || 0, d.on); else c.full = 0; set(c, false, d.cool > 0 ? Math.min(1, d.cool / (d.wait || d.cool)) : 0, d.on > 0 ? d.on / c.full : m ? 1 : 0, out); }); if (off !== !!sim.powers?.mecha) { off = !off; arms.classList.toggle('off', off); }
       const id = sim.arms?.now?.id; if (A.length && id !== name) { name = id; label.textContent = ITEM[id]?.name || ''; until = t + 1.3; } const show = t < until; if (show !== up) { up = show; label.className = show ? 'up' : ''; }
     },
   };
