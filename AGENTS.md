@@ -17,7 +17,7 @@ Static site: plain JS modules, no build step. Pushing `main` deploys to GitHub P
 
 ## Check your work
 - Rules: `npm test`.
-- Balance: `node tools/tune.mjs 100`. Threats at once: `node tools/one.mjs`.
+- Upgrades and later levels: `node tools/career.mjs` (`levels`, `worth 5`). Level 1 balance: `node tools/tune.mjs 100`. Threats at once: `node tools/one.mjs`.
 - Browser: open `index.html#test`. The game stops running by itself and exposes `window.game`. Call `game.begin()`, then `game.tick(1/60)` per frame. The random seed is fixed.
 - To time drawing, call `readPixels` after each frame. `finish()` returns too early.
 
