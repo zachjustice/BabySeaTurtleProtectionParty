@@ -33,7 +33,7 @@ export const ITEMS = [
   A('sprint', 'turtles', 'Turtle dash', ['faster'], [300], ['Turtles sprint when an enemy is close']),
   A('heavier', 'turtles', 'Heavier turtles', [], [200, 350, 550], ['Whoever grabs one gets away slower']),
   A('bite', 'turtles', 'Bite', ['faster', 'heavier'], [250], ['Each turtle can bite itself free once']),
-  A('turret', 'turtles', 'Little turrets', ['bite'], [400, 600, 850], ['Paint turrets slow nearby enemies', 'Pellet turrets hurt them', 'Laser turrets hurt them more'], { model: 'turret_paint', models: ['turret_paint', 'turret_pellet', 'turret_laser'] }),
+  A('turret', 'turtles', 'Little turrets', ['bite'], [350, 500, 750], ['Paint turrets slow nearby enemies', 'Pellet turrets hurt them', 'Laser turrets hurt them more'], { model: 'turret_paint', models: ['turret_paint', 'turret_pellet', 'turret_laser'] }),
   A('jets', 'turtles', 'Jet boosters', ['turret'], [700], ['Turtles blast off when an enemy is close'], { model: 'jets' }),
   // legs
   A('run', 'legs', 'Run faster', [], [100, 175, 275], ['Get there in time']),

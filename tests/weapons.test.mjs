@@ -62,10 +62,10 @@ test('fireball bursts at the aim point, or on whoever is in the way', () => {
   const g = rig(['fireball'], [[3, 0]]); g.inp.ax = -2; g.tap(1); assert.ok(g.ev('boom')[0].x < -6.5); const near = rig(['fireball']); near.inp.ax = -10; assert.ok(near.tap(1).ev('boom')[0].x > -9.7);
 });
 test('beach ball goes between two enemies and stops', () => { const g = rig(['ball'], [[3, 0], [4.5, 2]]).tap(4), h = g.hurt(); assert.ok(h[0] >= 2 && h[1] >= 2); assert.equal(h[0] + h[1], 4); assert.equal(g.s.shots.length, 0); assert.equal(rig(['ball'], [[3, 0]]).tap(3).hurt()[0], 1); });
-test('spear goes through the whole line', () => { for (const dt of STEPS) assert.deepEqual(rig(['spear'], [[2, 0], [4, .2], [6, 0], [8, -.2], [10, 0], [6, 3]]).tap(1, dt).hurt(), [3, 3, 3, 3, 3, 0]); });
+test('spear goes through the whole line', () => { for (const dt of STEPS) assert.deepEqual(rig(['spear'], [[2, 0], [4, .2], [6, 0], [8, -.2], [10, 0], [6, 3]]).tap(1, dt).hurt(), [4, 4, 4, 4, 4, 0]); });
 test('boomerang hits both ways and has to be caught', () => {
   for (const dt of STEPS) {
-    const g = rig(['boomerang', 'broom'], [[3, 0], [5, 0]]).tap(.2, dt), w = g.s.arms.now; assert.equal(w.away, true); g.inp.mx = -1; g.run(.7, dt); assert.equal(w.away, true); assert.ok(w.cool > 0); g.tap(.02, dt); assert.equal(g.ev('fire').length, 1); g.inp.slot = 1; g.inp.mx = 0; let t = 0; while (w.away && t < 5) { g.run(.05, dt); t += .05; } assert.ok(t < 3); assert.equal(g.ev('caught').length, 1); assert.equal(w.cool, 0); assert.deepEqual(g.hurt(), [5, 5]); g.inp.slot = 0; g.run(.05, dt).tap(.05, dt); assert.equal(g.ev('fire').length, 2);
+    const g = rig(['boomerang', 'broom'], [[3, 0], [5, 0]]).tap(.2, dt), w = g.s.arms.now; assert.equal(w.away, true); g.inp.mx = -1; g.run(.7, dt); assert.equal(w.away, true); assert.ok(w.cool > 0); g.tap(.02, dt); assert.equal(g.ev('fire').length, 1); g.inp.slot = 1; g.inp.mx = 0; let t = 0; while (w.away && t < 5) { g.run(.05, dt); t += .05; } assert.ok(t < 3); assert.equal(g.ev('caught').length, 1); assert.equal(w.cool, 0); assert.deepEqual(g.hurt(), [8, 8]); g.inp.slot = 0; g.run(.05, dt).tap(.05, dt); assert.equal(g.ev('fire').length, 2);
   }
 });
 test('thrown weapons are out of the hand until ready, and get ready in the bag', () => { for (const id of ['ball', 'spear']) { const g = rig([id, 'broom']).tap(1 / 60), w = g.s.arms.list[0]; assert.equal(w.away, true); g.inp.slot = 1; g.run(w.wait); assert.equal(w.away, false); assert.equal(w.cool, 0); } const g = rig(['gun']).tap(.02); assert.equal(g.s.arms.now.away, false); });

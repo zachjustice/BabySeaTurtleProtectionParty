@@ -20,7 +20,7 @@ export const PLANS = {
   turtles: ['faster', 'heavier', 'bite', 'turret', 'faster', 'heavier', 'turret', 'turret', 'jets', 'sprint'], legs: ['run', 'dash', 'slam', 'run', 'run'], beach: ['gopro', 'snack', 'poison', 'gopro', 'headstart', 'snack', 'poison', 'gopro'],
 };
 const pickFor = (id, n) => ITEM[id].options?.[n % ITEM[id].options.length].id;
-// fill the three slots with the weapons worth most
+// fill the three slots with the best weapons
 export function arm(p) { const own = Object.keys(p.owned).filter(isWeapon).sort((a, b) => worth({ id: b, level: p.owned[b] }) - worth({ id: a, level: p.owned[a] })).slice(0, 3); for (let i = 0; i < 3; i++) p = equip(p, null, i); own.forEach((id, i) => { p = equip(p, id, i); }); return p; }
 export function shop(p, plan, random) {
   if (plan === 'none') return p; const count = {};

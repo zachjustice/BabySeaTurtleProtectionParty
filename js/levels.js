@@ -11,9 +11,12 @@ export const LEVELS = [null, null,
   { active: 8, clock: 1.05, pay: 2.3, hp: [9, 12, 24] },
   { active: 9, clock: 1, pay: 2.4, hp: [13, 17, 34] },
 ];
-// after the last row, health and pay keep growing by this much a level
-const MORE = { pay: .1, hp: [4, 6, 12] };
+// after the last row, each level adds this much, up to MOST. quick: how much faster gulls, raccoons and teens act, from level QUICK on
+const MORE = { active: .5, clock: -.045, quick: .2, pay: .1, hp: [3, 4, 9] }, MOST = { active: 14, clock: .5, quick: 2.7 }, QUICK = 13;
 export function levelCfg(n) {
-  if (n <= 1) return {}; const last = LEVELS.length - 1, L = LEVELS[Math.min(n, last)], k = Math.max(0, n - last), hp = L.hp.map((v, i) => v + MORE.hp[i] * k);
-  return { active: L.active, clock: L.clock, pay: { ...CFG.pay, scale: L.pay + MORE.pay * k }, gull: { ...CFG.gull, hp: hp[0] }, raccoon: { ...CFG.raccoon, hp: hp[1] }, teen: { ...CFG.teen, hp: hp[2] } };
+  if (n <= 1) return {}; const last = LEVELS.length - 1, L = LEVELS[Math.min(n, last)], k = Math.max(0, n - last), hp = L.hp.map((v, i) => v + MORE.hp[i] * k), q = Math.min(MOST.quick, 1 + MORE.quick * Math.max(0, n - QUICK + 1)), { gull: G, raccoon: R, teen: T } = CFG;
+  return {
+    active: Math.min(MOST.active, Math.floor(L.active + MORE.active * k)), clock: Math.max(MOST.clock, L.clock + MORE.clock * k), pay: { ...CFG.pay, scale: L.pay + MORE.pay * k },
+    gull: { ...G, hp: hp[0], fly: G.fly * q, dive: G.dive / q, hold: G.hold / q }, raccoon: { ...R, hp: hp[1], run: R.run * q, hold: R.hold / q, away: R.away * q }, teen: { ...T, hp: hp[2], walk: T.walk * q },
+  };
 }
