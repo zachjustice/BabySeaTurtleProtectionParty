@@ -44,3 +44,4 @@ test('shots pierce, bounce, blast and come home', () => {
   assert.deepEqual(run(mk(), { dmg: 1 }), [2, 3, 3]); assert.deepEqual(run(mk(), { dmg: 1, pierce: Infinity }), [2, 2, 2]); assert.deepEqual(run(mk(), { dmg: 1, speed: 400, life: .05 }), [2, 3, 3]); assert.deepEqual(run(mk(), { dmg: 1, bounce: 2 }), [2, 2, 2]); assert.deepEqual(run(mk(), { blast: { r: 2.2, dmg: 1 } }), [2, 2, 3]);
   const s = mk(); assert.deepEqual(run(s, { dmg: 1, back: true, out: .6 }, 200), [1, 1, 1]); assert.equal(s.shots.length, 0);
 });
+test('the stats screen rates match the amounts', () => { const s = startLevel({ ...everything(), level: 2 }, 1); s.turtles.forEach(t => { t.state = 'sea'; }); s.gone = 7; for (const l of s.pay().lines) { const [, rate, n] = /\$(\d+) (?:per (turtle|heavy))?/.exec(l.note); if (n) assert.equal(l.amount, rate * (n === 'turtle' ? 12 : 7), l.id); } });

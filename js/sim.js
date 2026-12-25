@@ -38,8 +38,8 @@ export class Sim {
   get saved() { return this.turtles.filter(t => t.state === 'sea').length; }
   get lost() { return this.turtles.filter(t => t.state === 'lost').length; }
   pay() { // lines: what the stats screen lists
-    const s = this.saved, P = this.C.pay, k = v => Math.round(v * P.scale), federal = k(s * P.turtle), state = k(s >= P.bonusAt ? P.bonus : 0), priv = k(this.gone * P.heavy), stream = k(this.powers.bonus(s)), L = [{ id: 'federal', label: 'Federal grant', note: `$${k(P.turtle)} per turtle`, amount: federal }, { id: 'state', label: 'State grant', note: `$${k(P.bonus)} for ${P.bonusAt} or more`, amount: state }, { id: 'private', label: 'Private donors', note: `$${k(P.heavy)} per heavy hit`, amount: priv }];
-    if (this.powers.lv('gopro')) L.push({ id: 'stream', label: 'Live-stream', note: `$${s ? Math.round(stream / s) : 0} per turtle`, amount: stream }); return { federal, state, private: priv, stream, lines: L, total: federal + state + priv + stream };
+    const s = this.saved, P = this.C.pay, k = v => Math.round(v * P.scale), federal = s * k(P.turtle), state = k(s >= P.bonusAt ? P.bonus : 0), priv = this.gone * k(P.heavy), live = k(this.powers.bonus(1)), stream = s * live, L = [{ id: 'federal', label: 'Federal grant', note: `$${k(P.turtle)} per turtle`, amount: federal }, { id: 'state', label: 'State grant', note: `$${k(P.bonus)} for ${P.bonusAt} or more`, amount: state }, { id: 'private', label: 'Private donors', note: `$${k(P.heavy)} per heavy hit`, amount: priv }];
+    if (this.powers.lv('gopro')) L.push({ id: 'stream', label: 'Live-stream', note: `$${live} per turtle`, amount: stream }); return { federal, state, private: priv, stream, lines: L, total: federal + state + priv + stream };
   }
   // what a level hands back. finishLevel() in player.js takes it.
   result() { const s = this.saved; return { round: this.round, level: this.level, passed: s >= this.C.pass, turtles: this.turtles.length, saved: s, lost: this.lost, time: this.t, hits: this.stats.hits, defeated: this.stats.defeated, by: { ...this.stats.by }, pay: this.pay() }; }

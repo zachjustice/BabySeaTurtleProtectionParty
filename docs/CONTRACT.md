@@ -45,6 +45,10 @@ In a script: `playLevel(player, seed, bot)` from `tools/bots.mjs`. In the browse
 
 Old ones stay. New: `defeat {kind, src}`, `hit` has `src light out`, `fire {kind, src, x, y, z, yaw}`, `shotend`, `boom {x, z, r, src}`, `caught`, `equip {id, slot}`, `crash {x, z}` (hammer), `horn {x, z, r}`. `src` is always the item id.
 
+From powers: `dash {x, z}`, `jump {x, z}`, `land {x, z, r}`, `bite {x, z}`, `eat {x, z, kind, poison}`, `god {state}`, `mecha {state}`. Enemies going to a bait are in state `lure`, then `eat`.
+
+`node tools/powers.mjs` compares each power on its own. `node tools/career.mjs worth 5` does it for every item.
+
 ## Models
 
 Until a slot in `js/slots.js` has a `file`, the game draws a placeholder. To swap one in, put the file in `models/` and set `file: 'name.gltf.json'`. Nothing else changes.
