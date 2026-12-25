@@ -5,8 +5,10 @@ import { T_RIG, H_RIG, R_RIG, RC_RIG, gRig, posePerson, poseTurtle, poseGull, po
 import { RangerMotion, TeenMotion } from './people.js';
 import { TOON, GRASS, FLASH, PAINTED, SLOWED, SICK, baked, shadowMap, loadModel, loadPicture } from './paint.js';
 import { h, shore } from './terrain.js';
-import { createGear, styleOf, drawGod, drawMecha } from './gear.js';
-import { createFx, SWING } from './fx.js';
+import { createGear, styleOf } from './gear.js';
+import { createFx, SWING } from './effects.js';
+import { createGod } from './god.js';
+import { createMecha } from './mecha.js';
 const S = Math.sin, K = Math.cos, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, mixA = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
 const ground = (x, z) => Math.max(h(x, z), -.04);
 const FILES = ['level', 'ranger', 'turtle', 'raccoon', 'gull_fly', 'teen_cap', 'teen_long'];
@@ -58,7 +60,7 @@ export async function createView(canvas, over, onProgress) {
   const MARK = 1400, marks = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d3b98a', transparent: true, opacity: .75, depthWrite: false }), MARK); marks.frustumCulled = false; marks.renderOrder = 1; let mi = 0; marks.count = 0; scene.add(marks);
   const mark = (x, z, a, l, w) => { D.position.set(x, h(x, z) + .02, z); D.rotation.set(0, a, 0); D.scale.set(l, 1, w); D.updateMatrix(); marks.setMatrixAt(mi, D.matrix); marks.instanceMatrix.addUpdateRange(mi * 16, 16); marks.count = Math.max(marks.count, mi + 1); mi = (mi + 1) % MARK; marks.instanceMatrix.needsUpdate = true; };
   const drops = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: '#4a4538', transparent: true, opacity: .3, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.visible = false; m.renderOrder = 2; scene.add(m); return m; });
-  const fx = createFx({ scene, cam, ground, puff, ringAt }), gear = createGear({ scene, gl, cam, ground, puff, ringAt, fx, ranger, broom, scale: SCALE.ranger }); let game = null, far = 1, mouth = null; const dazed = new Float32Array(48);
+  const fx = createFx({ scene, cam, ground, puff, ringAt }), gear = createGear({ scene, gl, cam, ground, puff, ringAt, fx, ranger, broom, scale: SCALE.ranger }); let game = null, far = 1; const dazed = new Float32Array(48);
   // the Buster Sword's cuts leave a trail behind the real blade. True while one is going on.
   const bA = new THREE.Vector3(), bB = new THREE.Vector3(), SPARK = ['#ffffff', '#ffd23f', '#ff8a4a']; let landed = null;
   function blade(s, dt, time) {
@@ -81,11 +83,11 @@ export async function createView(canvas, over, onProgress) {
   const lunge = a => game.arms.moves()[a.k]?.lunge; // a cut that carries the ranger forward
   // ranger
   let move = new RangerMotion(SCALE.ranger), faceHold = 0;
-  let under = false, guns = null; // under the mecha
-  function mecha(m, dt, time) {
-    guns = drawMecha(m, dt, time) || null; under = !!m && (guns?.covers ?? (m.state === 'on' || m.t / (m.dur || 1) > .7 === (m.state === 'start')));
-    for (const e of late) { const q = m && gear.muzzleOf(guns, e.kind); if (q) fx.flash(...q, e.kind === 'rocket' ? 1.5 : 1.1); else fx.flash(e.x, ground(e.x, e.z) + (e.y ?? 1), e.z, 1.2); } late.length = 0;
-  }
+  let under = false; // in the mecha
+  // js/god.js and js/mecha.js, loaded once the player owns one. Until then they draw a stand-in.
+  const god = createGod(scene), suit = createMecha(scene), suitAt = {}, fetched = {};
+  const fetchFor = (id, m) => { if (fetched[id] || !game.powers?.lv(id)) return; fetched[id] = true; m.load().then(() => { m.o.traverse(o => { for (const u of Object.values(o.material?.uniforms || {})) if (u.value?.isTexture && u.value.image) gl.initTexture(u.value); }); return gl.compileAsync(m.o, cam, scene); }).catch(() => { fetched[id] = false; }); };
+  function drawSuit(m, dt, time) { under = !!m; if (m) { Object.assign(suitAt, m); suitAt.aim = Math.atan2(m.aim[0] - m.x, m.aim[1] - m.z); suitAt.gun = game.t - m.gun < .15; suitAt.rocketT = game.t - m.rocketT; } suit.update(m ? suitAt : null, dt, time); }
   function poseRanger(p, dt, t, C, won) {
     const G = gear.grip(game), m = move.pose(p, dt, t, C, G), bar = m.bar; if (m.shout) faceHold = .25; else faceHold -= dt; ranger.face(faceHold > 0 ? 'shout' : won ? 'happy' : 'smile');
     posePerson(ranger.ch, m.pose, bar); const len = Math.hypot(...bar.d); broom.position.set(...bar.a); broom.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(...bar.d).divideScalar(len));
@@ -130,9 +132,8 @@ export async function createView(canvas, over, onProgress) {
   // events from the rules
   // sick: enemies that ate poison. paints: hits from the paint gun or a paint turret.
   const sick = new WeakSet(), paints = e => e.src === 'paintgun' || e.src === 'turret' && game?.powers?.lv?.('turret') === 1, splash = (e, y, n) => { fx.paint(e.x, y, e.z, n); if (y - ground(e.x, e.z) < 1.4) fx.splat(e.x, e.z, .3); };
-  const late = []; // mecha shots flash once its guns have moved
   function event(e) {
-    if (e.k === 'fire' && e.src === 'mecha') { late.push(e); return; }
+    if (e.k === 'fire' && e.src === 'mecha') return; // it draws its own
     if (e.k === 'hit' && e.light) { const y = ground(e.x, e.z) + (e.kind === 'gull' ? e.y : e.kind === 'raccoon' ? .8 : 1.1); if (paints(e)) splash(e, y, 6); else fx.flash(e.x, y, e.z, .7); }
     else if (e.k === 'hit') { const b = bursts.find(q => q.life <= 0) || bursts[0]; b.position.set(e.x, ground(e.x, e.z) + (e.kind === 'gull' ? e.y : e.kind === 'raccoon' ? .8 : 1.1), e.z); b.life = .13; b.k = e.heavy ? .95 : .62; b.rotation.z = Math.random() * 6; puff(b.position.x, b.position.y, b.position.z, e.heavy ? 14 : 7, e.kind === 'gull' ? { sp: 3, up: 1.6, g: 2.2, life: .9, r: .075, flat: .35, c: ['#f6f3ea', '#dfe3e2', '#a7b1b6'] } : { sp: 3.4, up: 2, r: .07, c: SANDC }); shake = Math.max(shake, e.heavy ? .34 : .1); if (paints(e)) splash(e, b.position.y, 8); }
     if (e.k === 'eat' && e.poison) { let best = null, d = 2; for (const f of game?.foes || []) { const q = Math.hypot(f.x - e.x, f.z - e.z); if (f.kind === e.kind && f.state === 'eat' && q < d) { d = q; best = f; } } if (best) sick.add(best); }
@@ -162,8 +163,8 @@ export async function createView(canvas, over, onProgress) {
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), ndc = new THREE.Vector2();
   function aim(mx, my) { ndc.set(mx / W * 2 - 1, 1 - my / H * 2); ray.setFromCamera(ndc, cam); plane.constant = -.75; return ray.ray.intersectPlane(plane, hit) ? [hit.x, hit.z] : [0, 0]; }
   function camera(s, dt, snap) {
-    const p = s.ranger, tx = clamp(p.x * .6 - 3.4, -12.8, -4.2), tz = clamp(p.z * .42 - .2, -2.4, 2.4), k = snap ? 1 : 1 - Math.exp(-3.2 * dt), god = s.powers?.god, wide = god && god.state !== 'leave' ? 1.55 : s.powers?.mecha ? 1.12 : 1; far = snap ? 1 : far + (wide - far) * (1 - Math.exp(-2 * dt)); eye.x += ((wide > 1.3 ? clamp(p.x * .15 - 3.4, -6, -3.4) : tx) - eye.x) * k; /* room for the god and the ranger */ eye.z += (tz - eye.z) * k;
-    const dist = 25 * far * Math.max(1, 1.5 / cam.aspect), yaw = .14, pit = .78; shake *= Math.exp(-9 * dt); const sx = (Math.random() - .5) * shake, sy = (Math.random() - .5) * shake;
+    const p = s.ranger, tx = clamp(p.x * .6 - 3.4, -12.8, -4.2), tz = clamp(p.z * .42 - .2, -2.4, 2.4), k = snap ? 1 : 1 - Math.exp(-3.2 * dt), G = s.powers?.god, wide = G && G.state !== 'leave' ? 1.55 : s.powers?.mecha ? 1.12 : 1; far = snap ? 1 : far + (wide - far) * (1 - Math.exp(-2 * dt)); eye.x += ((wide > 1.3 ? clamp(p.x * .15 - 3.4, -6, -3.4) : tx) - eye.x) * k; /* room for the god and the ranger */ eye.z += (tz - eye.z) * k;
+    const dist = 25 * far * Math.max(1, 1.5 / cam.aspect), yaw = .14, pit = .78; shake *= Math.exp(-9 * dt); const jolt = shake + (god.o.visible ? god.focus.shake : 0) + (under ? suit.focus.shake : 0) * .6; const sx = (Math.random() - .5) * jolt, sy = (Math.random() - .5) * jolt;
     cam.position.set(eye.x + S(yaw) * K(pit) * dist + sx, S(pit) * dist + sy, eye.z + K(yaw) * K(pit) * dist); cam.lookAt(eye.x + sx, .2 + sy, eye.z); cam.updateMatrixWorld();
   }
   const notes = [];
@@ -191,16 +192,16 @@ export async function createView(canvas, over, onProgress) {
   // frame
   let clock = 0, fresh = true;
   const rest = (f, a) => { a.o.visible = false; a.flash(false); spare[kindKey(f)].push(a); }; // keeps the model for the next one of its kind
-  function reset(s) { game = s; mouth = null; fx.reset(); gear.reset(s); move = new RangerMotion(SCALE.ranger); for (const a of turtles) { scene.remove(a.o); a.meshes.forEach(m => m.skeleton?.dispose()); } turtles = s.turtles.map(t => { const a = actor('turtle', T_RIG, SCALE.turtle); recolor(a, t.id % 4); return a; }); for (const [f, a] of foes) rest(f, a); foes = new Map(); late.length = notes.length = 0; under = false; mi = marks.count = 0; fresh = true; for (const b of bursts) { b.life = 0; b.visible = false; } }
+  function reset(s) { game = s; fetchFor('god', god); fetchFor('mecha', suit); god.update(null, 0, 0); suit.update(null, 0, 0); suit.drawRockets(null); fx.reset(); gear.reset(s); move = new RangerMotion(SCALE.ranger); for (const a of turtles) { scene.remove(a.o); a.meshes.forEach(m => m.skeleton?.dispose()); } turtles = s.turtles.map(t => { const a = actor('turtle', T_RIG, SCALE.turtle); recolor(a, t.id % 4); return a; }); for (const [f, a] of foes) rest(f, a); foes = new Map(); notes.length = 0; under = false; mi = marks.count = 0; fresh = true; for (const b of bursts) { b.life = 0; b.visible = false; } }
   function frame(s, dt, m, ui) {
-    clock += dt; const time = clock; game = s; p0.x = s.ranger.x; p0.z = s.ranger.z; for (const n of notes) n.dt = dt; while (notes.length && notes[0].t <= 0) notes.shift(); camera(s, dt, fresh); fresh = false; mecha(s.powers?.mecha || null, dt, time); const bar = poseRanger(s.ranger, dt, time, s.arms.moves(), ui.won); for (const f of s.foes) { let a = foes.get(f); if (!a) { a = spare[kindKey(f)].pop() || make(f); a.o.visible = true; a.g = a.m = null; foes.set(f, a); } drawFoe(f, a, dt, time, s.C[f.kind]); } for (const [f, a] of foes) if (!s.foes.includes(f)) { rest(f, a); foes.delete(f); }
+    clock += dt; const time = clock; game = s; p0.x = s.ranger.x; p0.z = s.ranger.z; for (const n of notes) n.dt = dt; while (notes.length && notes[0].t <= 0) notes.shift(); camera(s, dt, fresh); fresh = false; drawSuit(s.powers?.mecha || null, dt, time); const bar = poseRanger(s.ranger, dt, time, s.arms.moves(), ui.won); for (const f of s.foes) { let a = foes.get(f); if (!a) { a = spare[kindKey(f)].pop() || make(f); a.o.visible = true; a.g = a.m = null; foes.set(f, a); } drawFoe(f, a, dt, time, s.C[f.kind]); } for (const [f, a] of foes) if (!s.foes.includes(f)) { rest(f, a); foes.delete(f); }
     s.turtles.forEach((t, i) => drawTurtle(t, turtles[i], dt, time));
     let di = 0; for (const f of s.foes) if (f.kind === 'gull' && f.state === 'dive' && f.target && di < 3) { const m2 = drops[di++], u = f.state === 'dive' ? clamp(f.t / s.C.gull.dive, 0, 1) : 0, x = f.state === 'dive' ? f.target.x : f.x, z = f.state === 'dive' ? f.target.z : f.z; m2.visible = true; m2.position.set(x, ground(x, z) + .035, z); m2.scale.setScalar(mix(1.15, .5, u)); m2.material.opacity = mix(.16, .42, u); } for (; di < 3; di++) drops[di].visible = false;
     trail(s, dt, time); let stars = 0; for (const f of s.foes) if (f.stunT > 0 && !f.safe && stars < 16) { dazed[stars * 3] = f.x; dazed[stars * 3 + 1] = ground(f.x, f.z) + (f.kind === 'gull' ? f.y + .62 : f.kind === 'raccoon' ? 1.45 : 2.12); dazed[stars++ * 3 + 2] = f.z; }
-    gear.draw(s, dt, time, guns); mouth = drawGod(s.powers?.god || null, dt, time) || null;
+    gear.draw(s, dt, time, under && suit.pod()); suit.drawRockets(gear.rockets); god.update(s.powers?.god || null, dt, time);
     let n = 0; for (const q of P) if (q.life > 0) { q.life -= dt; if (q.life <= 0) continue; q.vy -= q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; const gy = ground(q.x, q.z) + .02; if (q.y < gy) { q.y = gy; q.vy = 0; q.vx *= .8; q.vz *= .8; } const k = q.r * Math.min(1, q.life / q.max * 1.8); D.position.set(q.x, q.y, q.z); D.rotation.set(q.life * 6, q.life * 4, 0); D.scale.set(k, k * q.flat, k * (q.flat < 1 ? 2.2 : 1)); D.updateMatrix(); bitsM.setMatrixAt(n, D.matrix); bitsM.setColorAt(n++, q.c); } bitsM.count = n; if (n) bitsM.instanceMatrix.needsUpdate = bitsM.instanceColor.needsUpdate = true;
     for (const b of bursts) if (b.life > 0) { b.life -= dt; b.visible = b.life > 0; b.quaternion.copy(cam.quaternion); b.rotateZ(b.life * 3); b.scale.setScalar(b.k * (1.3 - b.life * 3.5)); } for (const r of rings) if (r.life > 0) { r.life -= dt; const u = 1 - r.life / r.max; r.visible = r.life > 0; r.scale.setScalar(r.R * (.25 + .75 * ease(u))); r.material.opacity = .85 * (1 - u); }
-    sea.position.x = .22 * S(time * .7); sea.position.y = .015 + .006 * S(time * .7 + 1); scene.updateMatrixWorld(); gear.late(s, turtles); fx.step(s, dt, time, dazed, stars, mouth); gl.info.reset(); live(scene, eye.x, eye.z - 1); gl.render(scene, cam); overlay(s, m, ui); return bar;
+    sea.position.x = .22 * S(time * .7); sea.position.y = .015 + .006 * S(time * .7 + 1); scene.updateMatrixWorld(); gear.late(s, turtles); fx.step(s, dt, time, dazed, stars); gl.info.reset(); live(scene, eye.x, eye.z - 1); gl.render(scene, cam); overlay(s, m, ui); return bar;
   }
   // Below 55 fps, draw fewer pixels. Undo if that doesn't help.
   const pace = (() => { let a = [], before = 0, stuck = false; return ms => { a.push(ms); if (stuck || a.length < 40) return; const now = a.sort((x, y) => x - y)[24]; a = []; if (before && now > before * .93) { scale /= .8; stuck = true; resize(); return; } before = 0; if (now > 18.2 && scale > .55) { before = now; scale *= .8; resize(); } }; })();

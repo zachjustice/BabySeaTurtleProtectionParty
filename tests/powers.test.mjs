@@ -108,3 +108,4 @@ test('a tap in the air or stepping out of the mecha is kept for the landing', ()
   }
   assert.equal(count('gun', { slam: 1 }, (inp, go) => { inp.down = inp.press = true; go(.1); inp.slam = true; go(.1); inp.down = false; go(.1); inp.down = true; }), 2, 'pressed again in the air and held'); assert.equal(count('gun', { mecha: 1 }, (inp, go) => { inp.mecha = true; inp.down = true; go(15.5); }), 1, 'held through the mecha');
 });
+test('god: a teen about to give up waits for the hit', () => { for (const cast of [0, 1]) { const s = make({ god: 1 }), t = walker(s, -8, 0); s.powers.casts = cast; s.powers.dials.god.cool = 0; const f = foe(s, 'teen', -7, 0, { state: 'walk', target: t, shown: 7 }); run(s, 9, input({ god: true })); assert.equal(s.stats.by.god, 1, 'cast ' + cast); assert.ok(!f.calm); } });

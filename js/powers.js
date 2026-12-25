@@ -24,7 +24,7 @@ export const POWERS = {
     ranged: { speed: 3.4, near: 6, back: 3, top: 4.6, time: .5, hit: .25, wait: 3.2, dmg: [.6, .7, .8], push: 4, shot: 11 },
     flying: { speed: 4.8, near: .8, top: 9, time: .45, hit: .15, wait: 4, dmg: [.6, .7, .8], push: 5, hover: 2.4 },
   },
-  god: { first: 10, wait: 45, x: 5, z: 0, arrive: 2.6, tsunami: 3.2, water: 3, leave: 2.2, wave: [4, -23.5], push: 12, each: .2, beach: 8.8, awe: .35, calm: 7 }, // awe: how fast enemies move until it has attacked. Nobody new comes until then, and `calm` seconds after. beach: hit those closer than this first
+  god: { first: 10, wait: 45, x: 5, z: 0, arrive: 2.6, tsunami: 3.2, water: 3, leave: 2.2, wave: [[0, 4], [.25, 2], [.85, -19], [1, -23.5]], spout: .2, push: 12, each: .2, beach: 8.8, awe: .35, calm: 7 }, // awe: how fast enemies move until it has attacked. Nobody new comes until then, and `calm` seconds after. beach: hit those closer than this first
   mecha: { first: 10, wait: 36, start: 1.6, on: 12, out: 1.8, y: 1.2, speed: 9, gun: { every: .12, dmg: .6, push: 2, speed: 28, apart: .8, spread: .05 }, rocket: { every: 1.1, dmg: 4, r: 2.2, push: 9, speed: 13 } },
 };
 const TAU = Math.PI * 2, hyp = Math.hypot; export const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI, turn = (a, b, k) => a + clamp(wrap(b - a), -k, k), live = f => !f.safe && !f.dead;
@@ -37,7 +37,7 @@ export class Powers {
     // ready ones have cool 0. on: seconds left while active. The screen draws one dial for each.
     // { dash: { cool, wait, on } }
     this.dials = {};
-    // null, or { state: 'arrive'|'wait'|'tsunami'|'water'|'leave', t, dur, x, z, aim: [x, z], wave: x of the wave front }
+    // null, or { state: 'arrive'|'wait'|'tsunami'|'water'|'leave', t, dur, x, z, aim: [x, z], aimY: height it aims at, wave: x of the wave front }
     this.god = null; this.casts = 0;
     // null, or { state: 'start'|'on'|'out', t, dur, x, z, y, yaw, aim, vx, vz, gun, rocketT }. Replaces the ranger on screen.
     // gun and rocketT: sim.t of the last shot

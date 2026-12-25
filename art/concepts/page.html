@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8">
+<style>body{margin:0}@font-face{font-family:Grand;font-weight:700;src:url(/fonts/grandstander-700.woff2)}</style>
+<script type="importmap">{"imports":{"three":"/lib/three.module.min.js","three/addons/":"/art/node_modules/three/examples/jsm/","meshoptimizer":"/art/node_modules/meshoptimizer/meshopt_simplifier.js"}}</script>
+<script type="module">
+await document.fonts.load('700 20px Grand');
+const s = await import('./stage.js'); window.shoot = s.shoot; window.NAMES = s.NAMES;
+</script>

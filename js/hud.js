@@ -4,16 +4,16 @@ import { ITEM } from './catalog.js';
 const CSS = `.hud{position:absolute;bottom:max(16px,2.4vh);display:none;gap:clamp(8px,1vh,12px);align-items:flex-end;pointer-events:none;--s:clamp(54px,7.6vh,88px)}
 body[data-mode=play] .hud:not([hidden]),body[data-mode=paused] .hud:not([hidden]){display:flex}
 #arms{left:max(16px,1.6vw)}#powers{right:max(16px,1.6vw)}
-.slot{position:relative;width:var(--s);height:var(--s);border-radius:calc(var(--s)*.26);background:var(--paper);box-shadow:0 5px 0 var(--edge);color:var(--ink);display:grid;place-items:center;transition:transform .12s,background .12s,color .12s,opacity .12s}
-.slot .pic{width:64%;height:64%;display:block;transition:opacity .12s}
-.slot kbd{position:absolute;top:calc(var(--s)*-.13);left:calc(var(--s)*-.1);min-width:calc(var(--s)*.36);height:calc(var(--s)*.36);padding:.14em .42em 0;border-radius:calc(var(--s)*.12);background:var(--ink);color:var(--paper);font:800 calc(var(--s)*.23)/calc(var(--s)*.34) 'Grandstander',system-ui,sans-serif;text-align:center}
-.slot .dial{position:absolute;inset:7%;width:86%;height:86%;transform:rotate(-90deg)}.dial circle{fill:none;stroke:var(--coral);stroke-width:3.4;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;opacity:0}
-.slot.wait .pic{opacity:.34}.slot.now{background:var(--coral);color:#fff8e8;box-shadow:0 5px 0 #7e2f22;transform:translateY(-6px)}.slot.now .dial circle{stroke:#fff8e8}
-.slot.on{background:#ecc05a;box-shadow:0 5px 0 #9a7424}.slot.on .dial circle{stroke:var(--ink)}
-#arms.off .slot,.slot.off{opacity:.38}#arms.off .slot.now{background:var(--paper);color:var(--ink);box-shadow:0 5px 0 var(--edge);transform:none}
-.slot.ready{animation:ready .4s}@keyframes ready{40%{transform:scale(1.13)}}
+.hud .slot{position:relative;width:var(--s);height:var(--s);border-radius:calc(var(--s)*.26);background:var(--paper);box-shadow:0 5px 0 var(--edge);color:var(--ink);display:grid;place-items:center;transition:transform .12s,background .12s,color .12s,opacity .12s}
+.hud .slot .pic{width:64%;height:64%;display:block;transition:opacity .12s}
+.hud .slot kbd{position:absolute;top:calc(var(--s)*-.13);left:calc(var(--s)*-.1);min-width:calc(var(--s)*.36);height:calc(var(--s)*.36);padding:.14em .42em 0;border-radius:calc(var(--s)*.12);background:var(--ink);color:var(--paper);font:800 calc(var(--s)*.23)/calc(var(--s)*.34) 'Grandstander',system-ui,sans-serif;text-align:center}
+.hud .slot .dial{position:absolute;inset:7%;width:86%;height:86%;transform:rotate(-90deg)}.hud .dial circle{fill:none;stroke:var(--coral);stroke-width:3.4;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;opacity:0}
+.hud .slot.wait .pic{opacity:.34}.hud .slot.now{background:var(--coral);color:#fff8e8;box-shadow:0 5px 0 #7e2f22;transform:translateY(-6px)}.hud .slot.now .dial circle{stroke:#fff8e8}
+.hud .slot.on{background:#ecc05a;box-shadow:0 5px 0 #9a7424}.hud .slot.on .dial circle{stroke:var(--ink)}
+#arms.off .slot,.hud .slot.off{opacity:.38}#arms.off .slot.now{background:var(--paper);color:var(--ink);box-shadow:0 5px 0 var(--edge);transform:none}
+.hud .slot.ready{animation:ready .4s}@keyframes ready{40%{transform:scale(1.13)}}
 #arms p{position:absolute;left:0;bottom:calc(100% + var(--s)*.3);white-space:nowrap;background:var(--paper);box-shadow:0 4px 0 var(--edge);border-radius:12px;padding:.42em .85em .22em;font-size:clamp(16px,2.2vh,24px);opacity:0;transition:opacity .18s}#arms p.up{opacity:1}
-@media(prefers-reduced-motion:reduce){.slot,.slot .pic,#arms p{transition:none}.slot.ready{animation:none}}`;
+@media(prefers-reduced-motion:reduce){.hud .slot,.hud .slot .pic,#arms p{transition:none}.hud .slot.ready{animation:none}}`;
 const line = d => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`, full = d => `<path d="${d}" fill="currentColor"/>`;
 const ICON = { // 24 x 24
   broom: line('M20 4 11.500 12.500') + full('M12.800 10.200 14 11.400q.8 3.200-2.400 6.200Q8.500 20.500 3.500 20.500q0-5 2.900-8.100 3-3.200 6.400-2.200z'), shovel: line('M20.500 3.500l-9 9M18.500 2l3.500 3.500') + full('M8.500 11.500l4 4Q12 20 7.500 20.800 3.200 21 3 20.800q-.2-.2 0-4.500.8-4.400 5.500-4.800z'),

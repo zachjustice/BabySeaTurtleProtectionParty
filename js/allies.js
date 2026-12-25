@@ -25,13 +25,13 @@ function stepDemon(P, d, dt) {
 }
 // god. First cast is the tsunami, the next the water gun, and so on.
 function godTo(P, state) { const G = POWERS.god, g = P.god; g.state = state; g.t = 0; g.dur = G[state]; P.sim.emit('god', { state }); }
-export function castGod(P) { const G = POWERS.god; P.god = { state: 'arrive', t: 0, dur: 0, x: G.x, z: G.z, aim: [-8, 0], wave: G.wave[0], power: P.casts++ % 2 ? 'water' : 'tsunami', done: new Map(), foe: null, next: 0 }; P.spend('god', G.arrive + G.tsunami + G.leave); godTo(P, 'arrive'); }
+export function castGod(P) { const G = POWERS.god; P.god = { state: 'arrive', t: 0, dur: 0, x: G.x, z: G.z, aim: [-8, 0], aimY: 0, wave: G.wave[0][1], power: P.casts++ % 2 ? 'water' : 'tsunami', done: new Map(), foe: null, next: 0 }; P.spend('god', G.arrive + G.tsunami + G.leave); godTo(P, 'arrive'); }
 export function stepGod(P, dt) {
   const s = P.sim, G = POWERS.god, g = P.god, hit = f => { g.done.set(f, (g.done.get(f) || 0) + 1); s.hit(f, { dmg: f.hp, push: G.push, heavy: true, x: g.state === 'water' ? g.x : f.x + 1, z: g.state === 'water' ? g.z : f.z, src: 'god' }); }; g.t += dt;
-  if (g.state === 'tsunami') { const was = g.wave; g.wave = G.wave[0] + (G.wave[1] - G.wave[0]) * Math.min(1, g.t / g.dur); for (const f of [...s.foes]) if (live(f) && !g.done.has(f) && f.x >= g.wave && f.x <= was + .6) hit(f); }
+  if (g.state === 'tsunami') { const was = g.wave; const u = Math.min(1, g.t / g.dur), i = Math.max(1, G.wave.findIndex(w => u <= w[0])), [a, x] = G.wave[i - 1], [b, z] = G.wave[i]; g.wave = x + (z - x) * (u - a) / (b - a); for (const f of [...s.foes]) if (live(f) && !g.done.has(f) && f.x >= g.wave && f.x <= was + .6) hit(f); }
   if (g.state === 'water') { // one enemy after another, danger first
     if (!g.foe || !live(g.foe)) { let b = 1e9; g.foe = null; for (const f of s.foes) if (live(f)) { const v = (Math.abs(f.z) < G.beach ? 0 : 5) - (f.held ? 1 + f.held.danger : 0) + away(...g.aim, f) * .03; if (v < b) { b = v; g.foe = f; } } g.next = G.each; }
-    if (g.foe) { const k = Math.min(1, dt / Math.max(dt, g.next)); g.aim[0] += (g.foe.x - g.aim[0]) * k; g.aim[1] += (g.foe.z - g.aim[1]) * k; if ((g.next -= dt) <= 1e-6) { hit(g.foe); g.foe = null; } }
+    if (g.foe) { const k = Math.min(1, dt / Math.max(dt, g.next)); g.aim[0] += (g.foe.x - g.aim[0]) * k; g.aim[1] += (g.foe.z - g.aim[1]) * k; g.aimY += (g.foe.y - g.aimY) * k; if (g.t < g.dur * G.spout) g.next = Math.max(g.next, G.each); /* no water yet */ else if ((g.next -= dt) <= 1e-6) { hit(g.foe); g.foe = null; } }
   }
   P.dials.god.on = Math.max(0, P.dials.god.on - dt); if (g.t >= g.dur) { if (g.state === 'arrive') godTo(P, g.power); else if (g.state === 'leave') { P.god = null; P.dials.god.on = 0; } else { for (const f of [...s.foes]) if (live(f)) hit(f); s.next = Math.max(s.next, s.t + G.calm); godTo(P, 'leave'); } }
 }

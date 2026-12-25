@@ -158,10 +158,10 @@ export class Sim {
     else if (f.state === 'flee') { this.go(f, f.x < -13 ? -23 : f.x - 1, f.x < -13 ? f.z : (f.z > 0 ? 10 : -10), 5, dt); if (f.x < -21.5 || Math.abs(f.z) > 8.6) this.leave(f); }
   }
   do_teen(f, dt, k = 1) { // k: walking pace
-    const K = this.C.teen; f.t += dt; if (f.state === 'block' && (f.shown = (f.shown || 0) + dt) > K.bored) { f.state = 'flee'; f.calm = true; f.safe = true; f.t = 0; this.rest(false); } this.slide(f, dt); const near = t => t.state === 'crawl' || t.state === 'block';
+    const K = this.C.teen, wait = this.powers.awe ? 0 : dt; f.t += dt; if (f.state === 'block' && (f.shown = (f.shown || 0) + wait) > K.bored) { f.state = 'flee'; f.calm = true; f.safe = true; f.t = 0; this.rest(false); } this.slide(f, dt); const near = t => t.state === 'crawl' || t.state === 'block';
     if (f.state === 'walk' || f.state === 'block') {
       let T = f.target; if (!T || !near(T) || T.x > shore(T.z) - 2.2) { T = null; let b = 1e9; for (const t of this.turtles) if (near(t) && t.x < shore(t.z) - 3 && !this.foes.some(o => o !== f && o.kind === 'teen' && o.target === t)) { const d = hyp(t.x + 1 - f.x, t.z - f.z) + (this.foes.some(o => o !== f && o.kind === 'teen' && o.target && hyp(o.target.x - t.x, o.target.z - t.z) < 1.3) ? 6 : 0); if (d < b) { b = d; T = t; } } f.target = T; if (f.state === 'block') { f.state = 'walk'; f.t = 0; } }
-      if (!T) { const [x, z] = K.spots[f.slot % 3]; this.go(f, x, z, K.walk * k, dt); this.apart(f, dt); if ((f.idle = (f.idle || 0) + dt) > 2.5) { f.state = 'flee'; f.calm = true; f.safe = true; f.t = 0; this.rest(false); } return; }
+      if (!T) { const [x, z] = K.spots[f.slot % 3]; this.go(f, x, z, K.walk * k, dt); this.apart(f, dt); if ((f.idle = (f.idle || 0) + wait) > 2.5) { f.state = 'flee'; f.calm = true; f.safe = true; f.t = 0; this.rest(false); } return; }
       const d = this.go(f, T.x + 1.05, T.z, (f.state === 'block' ? 1 : K.walk) * k, dt); this.apart(f, dt); if (d < .25 || (d < .95 && this.foes.some(o => o !== f && o.kind === 'teen' && o.state === 'block' && hyp(o.x - f.x, o.z - f.z) < 1.05))) { if (f.state === 'walk') { f.state = 'block'; f.t = 0; } f.yaw = turn(f.yaw, Math.atan2(T.x - f.x, T.z - f.z), 10 * dt); }
     } else if (f.state === 'flinch') { if (f.t > .8) { f.state = 'walk'; f.t = 0; } }
     else if (f.state === 'stun') { if (f.t > .5) { f.state = 'flee'; f.t = 0; } }

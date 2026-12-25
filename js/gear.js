@@ -1,4 +1,4 @@
-// Models for weapons, shots, turtle gear, traps, demons, the god and the mecha.
+// Models for weapons, shots, turtle gear, traps and demons. js/god.js and js/mecha.js draw the other two.
 // Every slot in js/slots.js has a stand-in here. A slot with a `file` loads it when the player has the item, then swaps it in.
 import * as THREE from '../lib/three.module.min.js';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
@@ -52,8 +52,6 @@ const STAND = {
   snack_poison: () => [bowl([p(new THREE.CylinderGeometry(.255, .235, .03, 14), '#6b3fa0', [0, .1, 0])]), { name: 'food', at: [0, 0, 0], list: [[0, .17, 0], [.1, .16, .06], [-.1, .16, .05], [.03, .16, -.11], [-.08, .16, -.09], [.11, .15, -.07]].map(([x, y, z], i) => p(gem(.06), i % 2 ? '#8fd14f' : '#b6e86a', [x, y, z], [i, i * 2, 0], 1, true)) }],
   demon_melee: () => imp({ color: '#a83a4c', dark: '#6e2236', h: 1.55, fist: .15 }), demon_ranged: () => [...imp({ color: '#7450a8', dark: '#48306f', h: 1.35, fist: .085 }), p(rod(.022, .022, 1.2, 7), WOOD, [.38, .72, .28], [PI / 2, 0, 0]), p(gem(.1, 1), '#c58cff', [.38, 1.38, .28], [0, 0, 0], 1, true)],
   demon_flying: () => [imp({ color: '#d9702f', dark: '#8f3f1c', h: 1.1, fist: .08, legs: false }), ...[1, -1].map(s => ({ name: s > 0 ? 'wingL' : 'wingR', at: [s * .12, .72, -.14], list: [p(slab([[0, 0], [.75, .35], [.6, .02], [.42, -.06], [.36, -.25], [.14, -.16]], .02).rotateY(s * PI / 2), '#8f3f1c')] }))],
-  mecha: () => [p(box(1.1, .8, .8), CREAM, [0, 2.3, 0]), p(box(.7, .3, .3), CORAL, [0, 2.42, .42]), p(box(.44, .36, .44), DARK, [0, 2.88, .04]), p(box(.34, .08, .04), '#6be4ff', [0, 2.92, .27], [0, 0, 0], 1, true), p(box(.7, .3, .55), DARK, [0, 1.78, 0]), ...[1, -1].flatMap(s => [p(box(.45, .5, .6), CORAL, [s * .8, 2.45, 0]), p(box(.26, .6, .28), DARK, [s * .85, 1.98, .1], [-.5, 0, 0]), p(box(.32, .3, .7), CREAM, [s * .85, 1.72, .45]), p(rod(.075, .075, .55, 10), DARK, [s * .85, 1.72, 1.0]), p(box(.34, .75, .4), CREAM, [s * .32, 1.32, .06], [-.2, 0, 0]), p(box(.3, .75, .36), DARK, [s * .32, .66, .04], [.2, 0, 0]), p(box(.42, .22, .75), CORAL, [s * .32, .11, .1]), p(box(.4, .34, .5), '#5f7d56', [s * .5, 2.95, -.2], [-.15, 0, 0]), p(rod(.09, .09, .05, 8), INK, [s * .5, 3, .07]), p(rod(.13, .2, .5, 10), DARK, [s * .32, 2.1, -.55], [-PI / 2 - .35, 0, 0])])],
-  god: () => [p(ball(3.6, 22, 12), '#2f5a4d', [0, 3.4, -1.2], [0, 0, 0], [1.15, .95, 1.1]), p(ball(3.4, 20, 10), '#8a7f5a', [0, 2.9, -.7], [0, 0, 0], [1.12, .8, 1.1]), ...Array.from({ length: 13 }, (_, i) => { const a = i * 2.4, r = .35 + (i % 4) * .75; return p(new THREE.ConeGeometry(.42, 1.5, 6), '#c9b98a', [S(a) * r * 1.2, 3.4 + 3.42 * Math.sqrt(1 - (r / 4) ** 2), -1.2 + K(a) * r], [K(a) * r * .28, 0, -S(a) * r * .28]); }), p(rod(1.05, 1.5, 3, 12), '#4b7f68', [0, 5, 2.8], [-.7, 0, 0]), p(ball(1.5, 16, 11), '#5c9378', [0, 6.7, 4.2], [0, 0, 0], [1, .85, 1.25]), p(box(1.7, .16, .4), '#1d2b26', [0, 6.1, 5.7]), ...[1, -1].flatMap(s => [p(ball(.3, 10, 8), '#ffe14d', [s * .8, 7.05, 5.25], [0, 0, 0], 1, true), p(ball(.17, 8, 6), '#ffe14d', [s * 1.2, 7.35, 4.5], [0, 0, 0], 1, true), p(ball(1.7, 12, 8), '#4b7f68', [s * 4.1, 1, 1.8], [0, s * .6, 0], [1.1, .3, .75])]), ...[-2, -1, 0, 1, 2].map(i => p(rod(.26, .06, 2.4, 7), '#376b58', [i * .42, 4.9 - Math.abs(i) * .15, 5.5 + (i % 2 ? .2 : 0)], [-1.4, 0, i * .12]))],
 };
 function standIn(name) { // list → meshes
   const list = STAND[name](), own = [], out = new THREE.Group(), mesh = (l, n) => { const m = new THREE.Mesh(mergeGeometries(l), TOON); m.name = n; return m; };
@@ -87,36 +85,6 @@ export class Flock {
 }
 const MAT = new THREE.Matrix4(), ONE = new THREE.Matrix4(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), UNIT = new THREE.Vector3(1, 1, 1);
 
-// ---- the god and the mecha ----
-// js/god.js and js/mecha.js can take over: call setGod(draw) or setMecha(draw) with draw(state, dt, time).
-// state is sim.powers.god or .mecha, null when away. It is called every frame, so hide the model on null.
-// drawGod may return [x, y, z] of the mouth, where the water jet starts. The wave, the jet, the camera and the sounds stay here.
-let godBy = null, mechaBy = null;
-export const setGod = f => { godBy = f; }, setMecha = f => { mechaBy = f; };
-// drawMecha may return { gun: [x, y, z], pods: [[x, y, z], ...], covers } in world space. gun: the muzzle that fires now (state.side). covers: true while it hides the ranger.
-export const drawGod = (state, dt, time) => godBy?.(state, dt, time), drawMecha = (state, dt, time) => mechaBy?.(state, dt, time);
-function standGod({ scene, puff }) {
-  const b = new Body('god', scene), mouth = [0, 0, 0]; let yaw = -PI / 2;
-  return (g, dt, time) => {
-    b.o.visible = !!g; if (!g) return null; b.sync(); const u = clamp(g.t / (g.dur || 1), 0, 1), up = g.state === 'arrive' ? ease(u) : g.state === 'leave' ? 1 - ease(u) : 1, x = g.x ?? 5, z = g.z ?? 0, tx = g.aim ? g.aim[0] : -8, tz = g.aim ? g.aim[1] : 0, want = Math.atan2(tx - x, tz - z);
-    yaw += Math.atan2(S(want - yaw), K(want - yaw)) * (1 - Math.exp(-3 * dt)); const clip = b.play({ arrive: 'move', leave: 'move', tsunami: 'attack', water: 'attack' }[g.state] || 'idle', dt), roar = !clip && g.state === 'tsunami' ? S(clamp(u * 2, 0, 1) * PI) : 0;
-    b.o.position.set(x, mix(-9.5, -.7, up) + (clip ? 0 : .12 * S(time * 1.6)) + roar * .8, z); b.o.rotation.set(-roar * .22 + (g.state === 'water' && !clip ? .16 : 0), yaw, clip ? 0 : .03 * S(time * 1.1), 'YXZ');
-    if (up < 1 && Math.random() < dt * 40) puff(x + (Math.random() - .5) * 7, .1, z + (Math.random() - .5) * 7, 2, { sp: 2.5, up: 3.5, r: .22, life: .7, c: ['#ffffff', '#cfe9ee'] });
-    b.o.updateMatrixWorld(true); V1.set(0, 6.1, 5.9).applyMatrix4(b.o.matrixWorld).toArray(mouth); return mouth;
-  };
-}
-function standMecha({ scene, puff, ringAt, ground, fire }) {
-  const b = new Body('mecha', scene); const out = { gun: [0, 0, 0], pods: [[0, 0, 0], [0, 0, 0]], covers: false }; let was = null, lx = 0, lz = 0, shot = -9, busy = 0;
-  return (m, dt, time) => {
-    b.o.visible = !!m; if (!m) { was = null; return null; } b.sync(); const u = clamp(m.t / (m.dur || 1), 0, 1), gy = ground(m.x, m.z), hover = m.y || 0, y = m.state === 'start' ? mix(13, hover, ease(u * 1.15) ** 2) : m.state === 'out' ? hover + 15 * u * u : hover, yaw = m.aim != null && !Array.isArray(m.aim) ? m.aim : m.yaw || 0, k = 1 - Math.exp(-8 * dt);
-    if (was === 'start' && m.state === 'on') { ringAt(m.x, gy + .06, m.z, 2.6, .4); puff(m.x, gy + .1, m.z, 16, { sp: 4, up: 1.4, r: .12, life: .5, c: ['#f1e3c2', '#e6d2a4'] }); } was = m.state;
-    const vx = m.vx || 0, vz = m.vz || 0; lx += ((vx * K(yaw) - vz * S(yaw)) * .035 - lx) * k; lz += ((vx * S(yaw) + vz * K(yaw)) * .035 - lz) * k; if (m.gun !== shot) { shot = m.gun; busy = m.t > .1 ? .3 : 0; } busy -= dt; const clip = b.play(busy > 0 ? 'attack' : Math.hypot(vx, vz) > .5 ? 'move' : 'idle', dt);
-    b.o.position.set(m.x, gy + y + (clip ? 0 : .05 * S(time * 5)), m.z); b.o.rotation.set(clip ? 0 : clamp(lz, -.3, .3), m.state === 'on' ? yaw : m.yaw || 0, clip ? 0 : -clamp(lx, -.3, .3), 'YXZ'); b.o.updateMatrixWorld(true);
-    if (y > .15 || m.state !== 'on') for (const s of [1, -1]) { V1.set(s * .32, 1.78, -.62).applyMatrix4(b.o.matrixWorld); fire(V1, V2.set(0, -1, -.36).transformDirection(b.o.matrixWorld), .15, .75); }
-    V1.set(.85 * (m.side || 1), 1.72, 1.3).applyMatrix4(b.o.matrixWorld).toArray(out.gun); [1, -1].forEach((s, i) => V1.set(s * .5, 3, .12).applyMatrix4(b.o.matrixWorld).toArray(out.pods[i])); out.covers = m.state === 'on' || y < (m.state === 'start' ? 2.6 : 3.3); return out;
-  };
-}
-
 // ---- everything in a level ----
 const THROWN = new Set(['ball', 'spear', 'boomerang', 'fireball']), SWUNG = new Set(['shovel', 'hammer', 'ninja', 'buster']);
 export const styleOf = id => id === 'broom' ? 'broom' : SWUNG.has(id) ? 'swing' : THROWN.has(id) ? 'throw' : 'aim';
@@ -129,7 +97,6 @@ export function createGear({ scene, gl, cam, ground, puff, ringAt, fx, ranger, b
     const room = new THREE.Scene(), sky = new THREE.SphereGeometry(10, 16, 12), P = sky.attributes.position, C = new Float32Array(P.count * 3), c = new THREE.Color(); for (let i = 0; i < P.count; i++) { const y = P.getY(i) / 10; c.set(y > .55 ? '#ffffff' : y > 0 ? '#cfe3e8' : '#e0c58e').toArray(C, i * 3); } sky.setAttribute('color', new THREE.BufferAttribute(C, 3)); room.add(new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide }))); const made = new THREE.PMREMGenerator(gl); scene.environment = made.fromScene(room, .04).texture; scene.environmentIntensity = .6; made.dispose(); };
   ready = async n => { try { await gl.compileAsync(n, cam, scene); } catch { /* it compiles on first use instead */ } };
   const flocks = {}, flock = (n, cap) => flocks[n] ??= new Flock(n, cap, scene), hand = new THREE.Group(); hand.visible = false; ranger.ch.add(hand); let holding = '', roll = null, pop = 1, item = null, muzzle = [0, 0, 0], hornAt = -9, was = -9;
-  if (!godBy) setGod(standGod({ scene, puff })); if (!mechaBy) setMecha(standMecha({ scene, puff, ringAt, ground, fire: fx.flame }));
   const demons = new Map(), idle = { demon_melee: [], demon_ranged: [], demon_flying: [] }, off = new Map();
   // what RangerMotion needs to know about the item in hand. null is the broom.
   const G = { id: '', name: '', style: '', left: 0, right: 0, age: 9, gone: false, combo: 0 };
@@ -145,14 +112,15 @@ export function createGear({ scene, gl, cam, ground, puff, ringAt, fx, ranger, b
     const x = V3.crossVectors(up, d); M1.makeBasis(x, up, d); hand.quaternion.setFromRotationMatrix(M1); hand.position.set(...bar.a); hand.scale.setScalar(ease(pop) * (g.id === 'fireball' ? 1 + .08 * S(performance.now() * .02) : 1) / scale);
   }
   const tip = v => { hand.updateWorldMatrix(true, false); return v.set(...muzzle).applyMatrix4(hand.matrixWorld); };
-  // rockets take turns between the pods. Returns null when the mecha gave no such point.
-  let podN = 0; const muzzleOf = (m, kind) => kind === 'rocket' && m.pods?.length ? m.pods[podN++ % m.pods.length] : m.gun || null;
-  function shots(s, dt, time, guns) {
+  // the mecha draws its own bullets and rockets. pod: where its rockets start
+  const rockets = [];
+  function shots(s, dt, time, pod) {
+    rockets.length = 0;
     for (const n of SHOTS) flocks[n]?.open();
     for (const b of s.shots || []) {
-      const n = 'shot_' + b.kind; if (!MODEL[n]) continue; const own = b.src && b.src === s.arms?.now?.id && !s.powers?.mecha; let o = off.get(b.id); const y = ground(b.x, b.z) + (b.y ?? 1);
-      if (!o) { o = [0, 0, 0, 0]; off.set(b.id, o); const from = b.src === 'mecha' && guns ? muzzleOf(guns, b.kind) : null; if ((own || from) && b.t < .1) { if (from) V1.set(...from); else tip(V1); const L = Math.hypot(V1.x - b.x, V1.z - b.z); if (L < (from ? 4 : 2.5)) { o[0] = V1.x - b.x; o[1] = V1.y - y; o[2] = V1.z - b.z; } } } else { const k = Math.exp((b.src === 'mecha' ? -8 : -14) * dt); o[0] *= k; o[1] *= k; o[2] *= k; } o[3] = time;
-      V1.set(b.x + o[0], y + o[1], b.z + o[2]); const yaw = b.yaw || 0; if (b.kind === 'ball') EUL.set(b.t * 11, yaw, 0, 'YXZ'); else if (b.kind === 'boomerang') EUL.set(.18, time * 22, .12, 'YXZ'); else EUL.set(0, yaw, 0, 'YXZ'); flock(n, 64).put(M1.compose(V1, Q1.setFromEuler(EUL), UNIT));
+      const n = 'shot_' + b.kind, suit = b.src === 'mecha'; if (!MODEL[n] || suit && b.kind === 'bullet') continue; const own = b.src && b.src === s.arms?.now?.id && !s.powers?.mecha; let o = off.get(b.id); const y = ground(b.x, b.z) + (b.y ?? 1);
+      if (!o) { o = [0, 0, 0, 0]; off.set(b.id, o); const from = suit && pod; if ((own || from) && b.t < .1) { if (from) V1.copy(pod); else tip(V1); const L = Math.hypot(V1.x - b.x, V1.z - b.z); if (L < (from ? 4 : 2.5)) { o[0] = V1.x - b.x; o[1] = V1.y - y; o[2] = V1.z - b.z; } } } else { const k = Math.exp((suit ? -8 : -14) * dt); o[0] *= k; o[1] *= k; o[2] *= k; } o[3] = time;
+      V1.set(b.x + o[0], y + o[1], b.z + o[2]); const yaw = b.yaw || 0; if (suit) { rockets.push({ x: V1.x, y: V1.y, z: V1.z, dx: S(yaw), dy: 0, dz: K(yaw) }); continue; } if (b.kind === 'ball') EUL.set(b.t * 11, yaw, 0, 'YXZ'); else if (b.kind === 'boomerang') EUL.set(.18, time * 22, .12, 'YXZ'); else EUL.set(0, yaw, 0, 'YXZ'); flock(n, 64).put(M1.compose(V1, Q1.setFromEuler(EUL), UNIT));
       if (b.kind === 'rocket' && Math.random() < dt * 60) puff(V1.x - S(yaw) * .35, V1.y, V1.z - K(yaw) * .35, 1, { sp: .5, up: .4, g: -.6, life: .55, r: .12, c: ['#fff6dc', '#dcd3c0', '#f7a23b'] }); else if ((b.kind === 'fireball' || b.kind === 'demon') && Math.random() < dt * 45) puff(V1.x, V1.y, V1.z, 1, { sp: .6, up: .7, g: -1, life: .35, r: .09, c: b.kind === 'demon' ? ['#c58cff', '#7b3fc4'] : ['#f7a23b', '#e4572e', '#fff2b0'] });
     }
     for (const n of SHOTS) flocks[n]?.close(); if (off.size) for (const [id, o] of off) if (o[3] !== time) off.delete(id);
@@ -178,11 +146,10 @@ export function createGear({ scene, gl, cam, ground, puff, ringAt, fx, ranger, b
     // where the blade starts and ends now, from js/slots.js
     blade(g, a, b) { const s = MODEL[g.name]; hand.updateWorldMatrix(true, false); a.set(0, 0, s.grip.right + .16).applyMatrix4(hand.matrixWorld); b.set(0, 0, s.size).applyMatrix4(hand.matrixWorld); },
     get muzzle() { return hand.visible; }, horn(t) { hornAt = t; },
-    muzzleOf: (m, kind) => kind === 'rocket' && m?.pods?.length ? m.pods[podN % m.pods.length] : m?.gun || null,
-    // guns: what drawMecha returned
-    draw(s, dt, time, guns) { shots(s, dt, time, guns); drawDemons(s, dt, time); traps(s); },
+    rockets,
+    draw(s, dt, time, pod) { shots(s, dt, time, pod); drawDemons(s, dt, time); traps(s); },
     // starts loading what this player has
-    reset(s) { off.clear(); hornAt = was = -9; for (const [, a] of demons) { a.o.visible = false; idle[a.name].push(a); } demons.clear(); for (const w of s.arms?.list || []) if (w.id !== 'broom') get(heldModel(w.id, w.level)); const own = s.powers?.own || {}; for (const [id, n] of [['turret', TURRET[(own.turret || 1) - 1]], ['jets', 'jets'], ['gopro', 'gopro'], ['snack', 'snack'], ['poison', 'snack_poison'], ['mecha', 'mecha'], ['god', 'god']]) if (own[id]) get(n); if (own.demon) for (const t of s.powers.picks || []) if (MODEL['demon_' + t]) get('demon_' + t); for (const w of s.arms?.list || []) { const n = 'shot_' + ({ paintgun: 'paint', gun: 'bullet' }[w.id] || w.id); if (MODEL[n]) get(n); } if (own.turret) get('shot_' + ['paint', 'pellet', 'laser'][own.turret - 1]); },
+    reset(s) { off.clear(); hornAt = was = -9; for (const [, a] of demons) { a.o.visible = false; idle[a.name].push(a); } demons.clear(); for (const w of s.arms?.list || []) if (w.id !== 'broom') get(heldModel(w.id, w.level)); const own = s.powers?.own || {}; for (const [id, n] of [['turret', TURRET[(own.turret || 1) - 1]], ['jets', 'jets'], ['gopro', 'gopro'], ['snack', 'snack'], ['poison', 'snack_poison']]) if (own[id]) get(n); if (own.demon) for (const t of s.powers.picks || []) if (MODEL['demon_' + t]) get('demon_' + t); for (const w of s.arms?.list || []) { const n = 'shot_' + ({ paintgun: 'paint', gun: 'bullet' }[w.id] || w.id); if (MODEL[n]) get(n); } if (own.turret) get('shot_' + ['paint', 'pellet', 'laser'][own.turret - 1]); },
     // one of each kind of draw call, for the first draw
     warm(on) { const f = flock('shot_paint', 64); f.open(); if (on) f.put(ONE); f.close(); },
   };
