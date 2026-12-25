@@ -5,7 +5,7 @@ import { T_RIG, H_RIG, R_RIG, RC_RIG, gRig, posePerson, poseTurtle, poseGull, po
 import { RangerMotion, TeenMotion } from './people.js';
 import { TOON, GRASS, FLASH, PAINTED, SLOWED, SICK, baked, shadowMap, loadModel, loadPicture } from './paint.js';
 import { h, shore } from './terrain.js';
-import { createSignature } from './signature.js';
+import { createSignature, turtleRoom } from './signature.js';
 import { createGear, styleOf } from './gear.js';
 import { createFx, SWING } from './effects.js';
 import { createGod, wideView } from './god.js';
@@ -65,7 +65,7 @@ export async function createView(canvas, over, onProgress) {
   // the Buster Sword's cuts leave a trail behind the real blade. True while one is going on.
   const bA = new THREE.Vector3(), bB = new THREE.Vector3(), SPARK = ['#2b2326', '#ff5a2a', '#ffb03a']; let landed = null;
   // everyone the Buster Sword's fangs must not bite
-  const AWAY = new Set(['nest', 'held', 'lost', 'sea']), onSand = s => [s.ranger, ...s.turtles.filter(t => !AWAY.has(t.state))];
+  const AWAY = new Set(['nest', 'held', 'lost']), onSand = s => [s.ranger, ...s.turtles.filter(t => !AWAY.has(t.state)).map(turtleRoom)];
   function blade(s, dt, time) {
     const p = s.ranger, a = p.act, G = a?.k === 'swat' && a.combo != null && !under ? gear.grip(s) : null; if (!G) { fx.ribbon.draw(time, ground); return false; }
     const W = s.arms.moves().swat, end = a.combo === 2, q = a.t; if (dt > 0 && q > (end ? .05 : W.from - .02) && q < W.to + (end ? .06 : .05)) {
@@ -143,7 +143,7 @@ export async function createView(canvas, over, onProgress) {
     if (e.k === 'slam') { const y = ground(e.x, e.z) + .05, id = game?.arms.now?.id || 'broom', R = (game?.arms.moves().heavy.radius ?? 1.85) + .1, big = id === 'buster' ? 2 : id === 'hammer' ? 1 : 0; ringAt(e.x, y, e.z, R, .34); puff(e.x, y, e.z, 18 + big * 8, { sp: 4.6 + big, up: 1.5 + big * .7, r: .11 + big * .02, life: .5, c: SANDC }); shake = Math.max(shake, .16 + big * .12); if (big === 1) { fx.water(e.x, y + .1, e.z, 26, 1.5); ringAt(e.x, y + .12, e.z, R * 1.15, .55, '#3fb5c4'); } if (big) { if (big === 1) fx.crack(e.x, e.z, R); ringAt(e.x, y + .02, e.z, R * 1.35, .5, big > 1 ? '#e8322a' : '#ffffff'); if (big > 1) { ringAt(e.x, y + .35, e.z, R, .26, '#fff4d2'); fx.flash(e.x, y + .3, e.z, 3); } } }
     if (e.k === 'fire') { const mine = e.src === game?.arms.now?.id && !game.powers?.mecha, st = styleOf(e.src || ''); if (mine && st === 'aim') { gear.tip(tmp); fx.flash(tmp.x, tmp.y, tmp.z, e.src === 'rocket' ? 1.35 : e.src === 'paintgun' ? .4 : .6); if (e.src === 'paintgun') fx.paint(tmp.x, tmp.y, tmp.z, 2); if (e.src === 'rocket') { puff(p0.x, ground(p0.x, p0.z) + 1.4, p0.z, 8, { sp: 1.8, up: .8, g: -.6, r: .16, life: .7, c: ['#fff6dc', '#dcd3c0', '#b3a995'] }); shake = Math.max(shake, .14); } } else if (!mine && st !== 'throw') fx.flash(e.x, ground(e.x, e.z) + (e.y ?? 1), e.z, .5); }
     if (e.k === 'shotend' && e.kind === 'paint' && !e.hit) splash(e, ground(e.x, e.z) + (e.y ?? .5), 4); // a hit makes its own
-    if (e.k === 'boom' && styleOf(e.src || '') === 'swing') { const y = ground(e.x, e.z) + .06; ringAt(e.x, y, e.z, e.r, .5, '#e8322a'); ringAt(e.x, y + .15, e.z, e.r * .82, .42, '#ffb03a'); if (e.src === 'buster') sig.fangs(e.x, e.z, e.r * .6); puff(e.x, y, e.z, 20, { sp: e.r * 2.2, up: 1.6, r: .12, life: .55, c: SANDC }); shake = Math.max(shake, .4); }
+    if (e.k === 'boom' && styleOf(e.src || '') === 'swing') { const y = ground(e.x, e.z) + .06; ringAt(e.x, y, e.z, e.r, .5, '#e8322a'); ringAt(e.x, y + .15, e.z, e.r * .82, .42, '#ffb03a'); if (e.src === 'buster') sig.fangs(e.x, e.z, e.r * .6, onSand(game)); puff(e.x, y, e.z, 20, { sp: e.r * 2.2, up: 1.6, r: .12, life: .55, c: SANDC }); shake = Math.max(shake, .4); }
     else if (e.k === 'boom') { fx.boom(e.x, e.z, e.r || 2, e.src); shake = Math.max(shake, e.src === 'fireball' ? .16 : .42); }
     if (e.k === 'horn') { gear.horn(game?.t ?? 0); fx.horn(e.x, e.z, e.r || 3); shake = Math.max(shake, .08); }
     if (e.k === 'hit' && e.src === 'ninja') sig.slash(e.x, ground(e.x, e.z) + (e.kind === 'gull' ? e.y : .9), e.z);

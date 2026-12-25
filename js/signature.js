@@ -4,9 +4,11 @@ import * as THREE from '../lib/three.module.min.js';
 import { TOON } from './paint.js';
 const S = Math.sin, K = Math.cos, PI = Math.PI, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const GHOSTS = 4, FADE = .38, FANGS = 28, RISE = .09, HOLD = .34, SINK = .26, SLASHES = 16;
-// Where fangs come up on a circle: { i, x, z }. None within NEAR metres of a point in `avoid`.
+// Where fangs come up on a circle: { i, x, z }. None near a point in `avoid`: { x, z, near }, NEAR metres if it has no `near`.
 const NEAR = .6;
-const clear = (x, z, avoid) => avoid.every(p => Math.hypot(p.x - x, p.z - z) >= NEAR);
+const clear = (x, z, avoid) => avoid.every(p => Math.hypot(p.x - x, p.z - z) >= (p.near ?? NEAR));
+// A turtle's head and flippers reach .62 from its middle, and a fang leans .31. The rest is how far it walks while a fang sinks. A dash or a blast is about four times as fast.
+export const turtleRoom = t => ({ x: t.x, z: t.z, near: t.jetT > 0 || t.sprintT > 0 ? 1.3 : 1.05 });
 export function fangSpots(x, z, r, n, avoid = []) { return Array.from({ length: n }, (_, i) => { const a = i / n * PI * 2, q = r * (i % 2 ? 1 : .93); return { i, a, x: x + S(a) * q, z: z + K(a) * q, low: 0 }; }).filter(f => clear(f.x, f.z, avoid)); }
 export function createSignature({ scene, cam, ground, ranger, broom }) {
   const O = new THREE.Object3D(), V = new THREE.Vector3();
@@ -30,17 +32,19 @@ export function createSignature({ scene, cam, ground, ranger, broom }) {
   const thick = (g, k) => { const P = g.attributes.position, { mid, off } = g.userData; for (let i = 0; i < mid.length; i++) P.array[i] = mid[i] + off[i] * k; P.needsUpdate = true; };
   const rift = [['#3a1719', .075, 3], ['#f0452a', .034, 4]].map(([color, w, order]) => { const m = new THREE.Mesh(jag(w), new THREE.MeshBasicMaterial({ color, depthWrite: false, side: THREE.DoubleSide })); m.renderOrder = order; m.frustumCulled = false; m.visible = false; scene.add(m); return m; }); let riftT = 0; const RIFT = 1.1;
   for (const m of [slashM, fangM]) { m.frustumCulled = false; m.count = 0; m.visible = false; scene.add(m); } slashM.renderOrder = 9;
+  // 0 while a copy covers the ranger on screen, 1 beside her. A copy behind her is hidden by her
+  const beside = (x, z) => { const e = cam.matrixWorld.elements, across = x * e[0] + z * e[2], up = x * e[4] + z * e[6]; return up > 0 ? 1 : ease((Math.hypot(across / .6, up / 1.6) - 1) / .3); };
   return {
     ghost,
     // a cross, or one mark for each when several land within .1 s
     slash(x, y, z) { const crowd = lastCut < .1; if (crowd && second) second.t = 0; second = null; lastCut = 0; for (const q of crowd ? [0] : [0, 1]) { const m = slashes[si = (si + 1) % SLASHES]; Object.assign(m, { t: .2, x, y, z, a: (q ? -.5 : .35) + Math.random() * .3, l: .4 + Math.random() * .08, c: q }); if (q) second = m; } },
-    // avoid: turtles and people, { x, z }
+    // avoid: turtles and people, { x, z, near }
     fangs(x, z, r, avoid) { bite = { t: 0, r, spots: fangSpots(x, z, r, Math.min(FANGS, Math.round(r * 7)), avoid) }; riftT = RIFT; rift.forEach((m, i) => { m.position.set(x, ground(x, z) + .035 + i * .01, z); m.rotation.y = x * 7; }); },
     reset() { for (const g of ghosts || []) { g.t = 0; g.visible = false; } for (const q of slashes) q.t = 0; bite.t = 9; riftT = 0; for (const m of rift) m.visible = false; },
     // at: the ranger. avoid: a fang sinks when one of them comes near
     step(dt, at, avoid) {
       if (riftT > 0) { riftT -= dt; const k = bite.r * 1.25 * ease(.35 + (RIFT - riftT) * 8); rift.forEach((m, i) => { m.visible = riftT > 0; m.scale.set(k, 1, k); thick(m.geometry, ease(riftT / (i ? .95 : .75))); m.updateMatrixWorld(); }); }
-      for (const g of ghosts || []) if (g.t > 0) { g.t -= dt; const k = ease((Math.hypot(at.x - g.x, at.z - g.z) - .5) / .5) * ease(Math.max(0, g.t) / FADE); g.visible = k > .02; g.material.opacity = .62 * k; }
+      for (const g of ghosts || []) if (g.t > 0) { g.t -= dt; const k = ease((Math.hypot(at.x - g.x, at.z - g.z) - .5) / .5) * beside(g.x - at.x, g.z - at.z) * ease(Math.max(0, g.t) / FADE); g.visible = k > .02; g.material.opacity = .62 * k; }
       lastCut += dt; let n = 0; for (const q of slashes) if (q.t > 0) { q.t -= dt; const u = Math.max(0, q.t) / .2; O.position.set(q.x, q.y, q.z); O.quaternion.copy(cam.quaternion); O.rotateZ(q.a); O.scale.set(q.l * (1.05 - u * .25), 1.5 * u, 1); O.updateMatrix(); slashM.setMatrixAt(n, O.matrix); slashM.setColorAt(n++, TINT[q.c]); } slashM.count = n; slashM.visible = n > 0; if (n) slashM.instanceMatrix.needsUpdate = slashM.instanceColor.needsUpdate = true;
       n = 0; if (bite.t < RISE + HOLD + SINK + .1) { bite.t += dt; for (const f of bite.spots) { const { i, a, x, z } = f, late = (i * 7 % 5) * .02, t = bite.t - late, up = (t < RISE ? 1 - (1 - clamp(t / RISE, 0, 1)) ** 3 : 1 - ease((t - RISE - HOLD) / SINK)) * (1 - f.low); if (!clear(x, z, avoid)) f.low = Math.min(1, f.low + dt / .08); if (up <= .01) continue; const k = (i % 2 ? 1.05 : .72) * (.8 + bite.r * .08); O.position.set(x, ground(x, z) - k * (1 - up) * 1.1 - .04, z); O.rotation.set(0, a + PI / 2, 0); O.scale.setScalar(k); O.updateMatrix(); fangM.setMatrixAt(n++, O.matrix); } } fangM.count = n; fangM.visible = n > 0; if (n) fangM.instanceMatrix.needsUpdate = true;
     },
