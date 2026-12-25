@@ -1,11 +1,11 @@
 // Clicks through the result clipboard, the pegboard store, hooks, undo, reload, next level, a failed level, two tabs, and the store without 3D.
-// Usage: node tests/browser/flow.mjs [folder for screenshots] [1, 2 or 3 to run only that part]. Needs Playwright on the machine, not in this project.
+// Usage: node tests/browser/flow.mjs [folder for screenshots] [1 to 4 to run only that part]. Needs Playwright on the machine, not in this project.
 import { createServer } from 'node:http'; import { readFile, mkdir } from 'node:fs/promises'; import { createRequire } from 'node:module'; import { extname, join, normalize } from 'node:path'; import { fileURLToPath } from 'node:url'; import assert from 'node:assert/strict';
 const { chromium } = createRequire('/')('playwright'), root = fileURLToPath(new URL('../../', import.meta.url)), shots = process.argv[2], PORT = 8140;
 const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.png': 'image/png' };
 const server = createServer(async (q, r) => { try { const p = decodeURIComponent(new URL(q.url, 'http://x').pathname), body = await readFile(join(root, normalize(p === '/' ? '/index.html' : p))); r.writeHead(200, { 'content-type': TYPE[extname(p)] || 'text/html' }).end(body); } catch { r.writeHead(404).end(); } });
 await new Promise((ok, no) => server.on('error', no).listen(PORT, ok)); if (shots) await mkdir(shots, { recursive: true });
-// Three parts side by side, each in its own browser with its own save.
+// Four parts side by side, each in its own browser with its own save.
 let nth = 0; const only = +process.argv[3] || 0;
 const part = async test => {
   if (++nth !== only && only) return;
@@ -13,7 +13,7 @@ const part = async test => {
   const context = await browser.newContext({ viewport: { width: 1024, height: 640 } }), page = await context.newPage(), errors = [], outside = [];
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) errors.push(m.text()); }); page.on('request', q => { if (!/^(http:\/\/localhost:8140|data:|blob:)/.test(q.url())) outside.push(q.url()); });
   const K = k => page.locator(`#store [data-k="${k}"]`), text = s => page.locator(s).innerText(), mode = () => page.evaluate(() => document.body.dataset.mode), P = () => page.evaluate(() => game.player), rest = () => page.waitForTimeout(650), set = o => page.evaluate(o => { game.player = { ...game.player, ...o }; }, o);
-  const redraw = async () => { await page.evaluate(() => game.store.open()); await page.waitForTimeout(400); await run(.5); };
+  const redraw = async () => { await page.evaluate(() => game.store.open()); await rest(); await run(.5); };
   const run = s => page.evaluate(s => { for (let i = 0; i < s * 30; i++) game.store.frame(1 / 30); }, s), said = async t => assert.equal(await text('#said'), t), focusOn = s => page.waitForFunction(s => document.activeElement?.matches(s), s, { timeout: 5000 });
   const load = async () => { await page.goto(`http://localhost:${PORT}/index.html#test`); await page.reload(); await page.waitForFunction(() => window.game?.store.ready, null, { timeout: 90000 }); };
   const shot = async name => { if (shots) await page.screenshot({ path: join(shots, name + '.png') }); };
@@ -25,7 +25,7 @@ const part = async test => {
       await page.setViewportSize({ width, height }); await page.waitForTimeout(80); await run(.1); await shot(`${name}-${width}`);
       const bad = await page.evaluate(() => {
         const out = [], W = innerWidth, H = innerHeight, box = e => e.getBoundingClientRect(), hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2; if (scrollY || document.scrollingElement.scrollTop || document.body.scrollTop) out.push('page scrolled');
-        for (const e of document.querySelectorAll('#store *, #end *, #title button')) { const r = box(e), s = getComputedStyle(e); if (!r.width || e.closest('svg, #flat, .more, #final') || e.matches('#paper header') /* stamps are tilted */ || s.visibility === 'hidden') continue; if (e.scrollWidth > e.clientWidth + 1 && s.display !== 'inline' && !e.matches('.item, #goods, #store')) out.push('cut off sideways: ' + (e.dataset.k || e.id || e.className || e.tagName) + ' ' + e.textContent.slice(0, 40)); if (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1) out.push('off screen: ' + (e.dataset.k || e.id || e.className || e.tagName)); }
+        for (const e of document.querySelectorAll('#store *, #end *, #title button')) { const r = box(e), s = getComputedStyle(e); if (!r.width || e.closest('svg, #flat, .more, #final') || e.matches('#paper header') /* stamps are tilted */ || s.visibility === 'hidden') continue; if (e.scrollWidth > e.clientWidth + 1 && s.display !== 'inline' && !e.matches('.item, #goods, #store, #foot')) out.push('cut off sideways: ' + (e.dataset.k || e.id || e.className || e.tagName) + ' ' + e.textContent.slice(0, 40)); if (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1) out.push('off screen: ' + (e.dataset.k || e.id || e.className || e.tagName)); }
         if (document.body.dataset.mode === 'store') { const T = [...document.querySelectorAll('.item:not([hidden]):not(:hover):not(:focus-visible) .tag')]; for (const a of T) for (const b of T) if (a !== b && hit(box(a), box(b))) out.push('tags overlap: ' + a.textContent.slice(0, 20) + ' / ' + b.textContent.slice(0, 20)); }
         const p = document.querySelector('#paper'); if (document.body.dataset.mode === 'end' && p.scrollHeight > p.clientHeight + 1) out.push('paper is too long'); return out;
       }); assert.deepEqual(bad, [], `${name} at ${width}x${height}`);
@@ -117,5 +117,40 @@ const results = await Promise.allSettled([
     // the graphics are lost while the board turns: the flat store still has its goods at full size
     await K('sign-weapons').click(); await run(.4); await shot('lost-before'); assert.equal(await page.evaluate(() => game.store.truck.flipping), true); await page.evaluate(() => document.querySelector('#view').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()); await page.waitForFunction(() => document.body.classList.contains('flat')); await page.waitForTimeout(500); await shot('lost-in-turn');
     const tall = await page.evaluate(() => [...document.querySelectorAll('.item:not([hidden])')].map(b => { const r = b.getBoundingClientRect(); return getComputedStyle(b).visibility === 'visible' && Math.abs(r.height - b.offsetHeight) < 1 && r.top > 60 && r.bottom < 500; })); assert.equal(tall.length, 13); assert.ok(tall.every(Boolean)); errors.splice(0, errors.length, ...errors.filter(e => !/context lost/i.test(e)));
+  }),
+  // mashing, the AK-47's picture, and where the message shows
+  part(async ({ page, K, mode, P, rest, set, redraw, run, said, shot, flip, fresh }) => {
+    // Presses are sent from inside the page, so the gaps are what they say even when the machine is slow.
+    const tap = (n, gap) => page.evaluate(async ([n, gap]) => { for (let i = 0; i < n; i++) { const e = document.activeElement; if (e.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', bubbles: true, cancelable: true }))) e.click(); await new Promise(ok => setTimeout(ok, gap)); } }, [n, gap]);
+    const at = async l => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const mash = ([x, y], n, gap) => page.evaluate(async ([x, y, n, gap]) => { for (let i = 0; i < n; i++) { const e = document.elementFromPoint(x + i % 3, y), o = { clientX: x + i % 3, clientY: y, bubbles: true, cancelable: true, detail: 1 }; e.dispatchEvent(new MouseEvent('mousedown', o)); e.dispatchEvent(new MouseEvent('click', o)); await new Promise(ok => setTimeout(ok, gap)); } }, [x, y, n, gap]);
+    await fresh(5000); const start = { money: 5000, owned: { broom: 1 }, slots: ['broom', null, null] };
+    for (const gap of [100, 200, 400]) { // Enter for 5 seconds
+      await set(start); await redraw(); await rest(); await K('item-shovel').focus(); await tap(5000 / gap, gap); const p = await P(); assert.equal(await mode(), 'store'); assert.equal(p.owned.shovel, 1, `Enter every ${gap} ms`); assert.equal(p.money, 4850); await page.keyboard.press('Escape'); await rest();
+    }
+    await set(start); await redraw(); await rest(); await K('item-shovel').focus(); await tap(3, 700); assert.deepEqual((await P()).slots, ['broom', 'shovel', null]); await tap(2, 700); assert.equal((await P()).owned.shovel, 2); await page.keyboard.press('Escape'); await rest(); // open, buy, hang, open, buy
+    await page.focus('#undo'); await tap(15, 200); assert.equal((await P()).owned.shovel, 1); assert.equal(await mode(), 'store'); await page.keyboard.press('Escape'); await rest();
+    const full = ['broom', 'ball', 'airhorn'];
+    for (const gap of [100, 200, 400]) { // clicks on Buy for 5 seconds, all hooks full
+      await set({ money: 5000, owned: { broom: 1, ball: 1, airhorn: 1 }, slots: full }); await redraw(); await rest(); await K('item-shovel').click(); await rest(); await mash(await at(K('buy')), 5000 / gap, gap); const p = await P(); assert.deepEqual(p.slots, full, `a click every ${gap} ms`); assert.equal(p.money, 4850); assert.equal(await page.locator('.slots').isVisible(), true); if (gap < 400) { await K('later').click(); await rest(); }
+    }
+    await K('hang0').click(); assert.deepEqual((await P()).slots, ['shovel', 'ball', 'airhorn']); await page.click('#undo'); assert.deepEqual((await P()).slots, full); await rest(); // another button works at once
+
+    // the real gun at level 2 is drawn as the AK-47: board, hook, list, card, flat store. Undo brings the handgun back.
+    const drawn = () => page.evaluate(() => { const p = game.store.truck.pictures; return { board: p.gun, hook: p.hooks[0] }; });
+    await flip('weapons'); await set({ money: 5000, owned: { broom: 1, paintgun: 1, gun: 1 }, slots: ['gun', null, null] }); await redraw(); assert.deepEqual(await drawn(), { board: 'gun', hook: 'gun' }); assert.match(await K('item-gun').innerText(), /AK-47/);
+    await K('item-gun').click(); await K('buy').click(); await run(1); assert.deepEqual(await drawn(), { board: 'ak47', hook: 'ak47' }); await shot('ak47-card'); await rest(); await page.keyboard.press('Escape'); await run(1); await shot('ak47-board'); await K('hook0').click(); assert.match(await page.locator('#kit [data-id=gun] img').evaluate(async e => { await e.decode(); return e.src; }), /ak47\.webp$/); await shot('ak47-list'); await page.keyboard.press('Escape');
+    await page.click('#undo'); await run(1); assert.deepEqual(await drawn(), { board: 'gun', hook: 'gun' }); await rest();
+
+    // the message covers no button at any size, card open or closed
+    const clear = async name => { for (const [width, height] of [[1024, 640], [1280, 720], [1440, 810], [1920, 1080]]) {
+      await page.setViewportSize({ width, height }); await page.waitForTimeout(80); await run(.1); await shot(`${name}-${width}`);
+      assert.deepEqual(await page.evaluate(() => { const box = e => e.getBoundingClientRect(), a = box(document.querySelector('#said')), out = []; if (!a.width || a.left < 0 || a.right > innerWidth || a.top < 0 || a.bottom > innerHeight) out.push('off screen'); for (const e of document.querySelectorAll('#store button, #mute')) { const b = box(e); if (b.width && getComputedStyle(e).visibility !== 'hidden' && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) out.push(e.dataset.k || e.id); } return out; }), [], `${name} at ${width}x${height}`);
+    } await page.setViewportSize({ width: 1280, height: 720 }); await run(.1); };
+    await set({ money: 5000, owned: { broom: 1, fireball: 1, hammer: 1, airhorn: 1 }, picks: {}, slots: ['hammer', 'broom', 'airhorn'] }); await redraw(); await flip('sorcery'); await K('item-demon').click(); await K('kind-flying').click(); await K('buy').click(); await run(1); await said('Bought Demon. Always on.'); await clear('message-card');
+    await page.keyboard.press('Escape'); await page.focus('[data-k=hook2]'); await page.evaluate(() => { document.querySelector('#hooks').children[0].click(); document.querySelector('#kit [data-id=airhorn]').click(); }); await run(1); await said('Air horn is on hook 1. Two-handed hammer moved to hook 3.'); await clear('message-board');
+    await set({ slots: [null, null, null] }); await redraw(); await flip('sorcery'); await K('item-god').click(); await K('buy').click(); await clear('message-broom');
+    // no 3D: the same picture of the AK-47
+    await set({ money: 5000, owned: { broom: 1, paintgun: 1, gun: 2 }, slots: ['gun', null, null] }); await page.keyboard.press('Escape'); await flip('weapons'); await page.evaluate(() => game.store.flat()); await redraw(); assert.match(await K('item-gun').evaluate(e => e.style.backgroundImage), /ak47\.webp/); assert.match(await K('hook0').locator('img').getAttribute('src'), /ak47/); await K('item-gun').click(); assert.match(await page.locator('#card > img').getAttribute('src'), /ak47/); await page.waitForTimeout(400); await shot('ak47-flat');
   }),
 ]); server.close(); const bad = results.filter(r => r.status === 'rejected'); for (const r of bad) console.error(r.reason); if (bad.length) process.exitCode = 1; else console.log('ok');

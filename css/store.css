@@ -104,7 +104,8 @@ body.waiting:is([data-mode=store],[data-mode=end]) #view{visibility:hidden}body.
 #kit .g{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem}#store #kit .g button{background:#47706a;border-radius:.7rem;padding:.35rem .25rem .3rem;text-align:center;font-size:.92rem;line-height:1.08;min-height:6.7rem;display:flex;flex-direction:column;align-items:center}#store #kit .g button:hover{background:#5b8880}#kit .g img{width:3.9rem;height:3.9rem;object-fit:contain}#kit small{font-weight:500;font-size:.9rem;color:#ffe7a6}#store #kit .cur{background:var(--yellow)!important;color:var(--ink)}#kit .cur small{color:var(--ink)}#kit .plain{margin-top:.8rem}
 
 #foot{position:absolute;left:50%;bottom:.95rem;transform:translateX(-50%);z-index:7}#foot #undo{position:absolute;right:calc(100% + 1rem);top:50%;translate:0 -55%}#next small{display:block;font:700 .92rem/1.1 'Grandstander',sans-serif}
-#said{position:absolute;left:50%;bottom:4.9rem;translate:-50% 0;background:var(--ink);color:#fff6e3;border-radius:.7rem;padding:.6rem .95rem .45rem;z-index:10;width:max-content;max-width:34rem;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none}#said.on{opacity:1}
+/* beside the Start button, where no button ever is */
+#said{position:absolute;left:calc(100% + 1rem);top:50%;translate:0 -50%;background:var(--ink);color:#fff6e3;border-radius:.7rem;padding:.6rem .95rem .45rem;z-index:10;width:max-content;max-width:27rem;line-height:1.15;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none}#said.on{opacity:1}
 .drag{position:fixed;left:0;top:0;width:7.4rem;height:7.4rem;object-fit:contain;pointer-events:none;z-index:30;filter:drop-shadow(0 .5rem .4rem rgba(30,20,10,.45))}
 
 /* no 3D: the same screens in plain CSS */
