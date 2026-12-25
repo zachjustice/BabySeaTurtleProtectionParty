@@ -2,10 +2,11 @@
 //   node tools/career.mjs [players] [rounds] [plan]     whole careers
 //   node tools/career.mjs levels [seeds]                each level with no upgrades, health on and off
 //   node tools/career.mjs worth [level] [seeds]         what each item adds to one level, bought at its top rank
+import { realpathSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
-import { playLevel, SKILL } from './bots.mjs';
+import { playLevel, SKILL, worth } from './bots.mjs';
 import { ITEM, ITEMS, isWeapon, maxLevel } from '../js/catalog.js';
 import { newPlayer, buy, canBuy, equip, finishLevel } from '../js/player.js';
 import { rng, CFG } from '../js/sim.js';
@@ -20,7 +21,7 @@ export const PLANS = {
 };
 const pickFor = (id, n) => ITEM[id].options?.[n % ITEM[id].options.length].id;
 // fill the three slots with the weapons worth most
-export function arm(p) { const own = Object.keys(p.owned).filter(isWeapon).sort((a, b) => cost(b) - cost(a)).slice(0, 3); for (let i = 0; i < 3; i++) p = equip(p, null, i); own.forEach((id, i) => { p = equip(p, id, i); }); return p; }
+export function arm(p) { const own = Object.keys(p.owned).filter(isWeapon).sort((a, b) => worth({ id: b, level: p.owned[b] }) - worth({ id: a, level: p.owned[a] })).slice(0, 3); for (let i = 0; i < 3; i++) p = equip(p, null, i); own.forEach((id, i) => { p = equip(p, id, i); }); return p; }
 export function shop(p, plan, random) {
   if (plan === 'none') return p; const count = {};
   const next = () => { if (plan !== 'random') for (const id of PLANS[plan]) { count[id] = (count[id] || 0) + 1; if ((p.owned[id] || 0) < count[id]) return id; } const L = ITEMS.filter(i => canBuy(p, i.id, pickFor(i.id, 0)).ok).map(i => i.id); return plan === 'random' ? L[Math.floor(random() * L.length)] : L.sort((a, b) => canBuy(p, a, pickFor(a, 0)).price - canBuy(p, b, pickFor(b, 0)).price)[0]; };
@@ -31,7 +32,7 @@ export function career(seed, skill, plan, rounds) {
   for (let k = 0; k < rounds; k++) { const r = playLevel(p, seed * 1000 + k, SKILL[skill]); p = finishLevel(p, r); log.push({ level: r.level, saved: r.saved, passed: r.passed, time: r.time, pay: r.pay.total, by: r.by }); p = shop(p, plan, random); log.at(-1).owned = Object.values(p.owned).reduce((a, b) => a + b) - 1; log.at(-1).left = p.money; }
   return { log, player: p };
 }
-// a player who owns ids (with what they need) at top rank, but is only armed with ids
+// a player who owns the broom and ids at top rank, without what ids need
 export function outfit(ids, level, rank = Infinity) { let p = { ...newPlayer(), level, owned: { broom: 1 } }; for (const id of ids) { p.owned[id] = Math.min(maxLevel(id), rank); if (ITEM[id].options) p.picks = { ...p.picks, [id]: Array.from({ length: p.owned[id] }, (_, i) => pickFor(id, i)) }; } return arm(p); }
 const JOBS = {
   career: ([seed, skill, plan, rounds]) => career(seed, skill, plan, rounds),
@@ -57,4 +58,6 @@ async function main([a, b, c]) {
     sets.forEach(([s, p], k) => { const S = R.slice(k * N, k * N + N); console.log(s.padEnd(8), p.padEnd(9), Array.from({ length: rounds }, (_, r) => f1(mean(S.map(x => x.log[r].saved)))).join(''), ' | level', mean(S.map(x => x.player.level)).toFixed(1), 'bought', mean(S.map(x => x.log.at(-1).owned)).toFixed(0), '$' + mean(S.map(x => x.log.reduce((q, e) => q + e.pay, 0))).toFixed(0), '$' + mean(S.map(x => x.player.money)).toFixed(0)); });
   }
 }
-if (isMainThread) { if (process.argv[1] === me) await main(process.argv.slice(2)); } else if (workerData?.kind) parentPort.postMessage(workerData.jobs.map(([i, j]) => [i, JOBS[workerData.kind](j)]));
+// run by name, also through a link
+const direct = () => { try { return realpathSync(process.argv[1]) === realpathSync(me); } catch { return false; } };
+if (isMainThread) { if (direct()) await main(process.argv.slice(2)); } else if (workerData?.kind) parentPort.postMessage(workerData.jobs.map(([i, j]) => [i, JOBS[workerData.kind](j)]));

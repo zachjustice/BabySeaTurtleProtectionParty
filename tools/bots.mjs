@@ -5,24 +5,33 @@ const threat = f => f.state === 'hold' || f.state === 'away' || (f.kind === 'tee
 export const playLevel = (player, seed, B, cfg) => { const s = startLevel(player, seed, cfg); play(seed, B, null, s); return s.result(); };
 // finish: people keep after what they just hit, if it is still in reach of a broom. BOTS don't, so old measurements still compare.
 const chase = (f, B) => threat(f) && !f.dead || (B.finish && !f.dead && !f.safe && f.hurt && f.y < 2.5);
-// ready weapon worth most that reaches, else the one in hand
-const worth = w => ITEM[w.id].price.slice(0, w.level).reduce((a, b) => a + b, 0) + w.level;
-const best = (s, d) => { let b = -1; s.arms.list.forEach((w, i) => { if (!(w.cool > 0) && d <= w.range * .977 && (b < 0 || worth(w) > worth(s.arms.list[b]))) b = i; }); return b; };
+// what was paid for the ranks owned
+export const worth = w => ITEM[w.id].price.slice(0, w.level).reduce((a, b) => a + b, 0) + w.level;
+// these don't hurt anyone: one use on each enemy, then something that does
+const CONTROL = new Set(['paintgun', 'airhorn']);
+const near = w => w.range * 1.5 / 2.15, far = w => w.range * 2.1 / 2.15; // where to stand, where to attack from. Broom: 1.5 and 2.1
+// weapon to use on f, d metres away: a control weapon first, then the one worth most. If none reaches, the longest. -1: all reloading
+const best = (s, f, d, tried) => {
+  const all = s.arms.list, only = all.every(w => CONTROL.has(w.id)), fresh = !(f.slowT > 0) && !(f.stunT > 0) && !tried.has(f);
+  const L = all.filter(w => !(w.cool > .5) && (only || fresh || !CONTROL.has(w.id))), R = L.filter(w => d < far(w)), v = w => worth(w) + (CONTROL.has(w.id) && !only ? 1e6 : 0);
+  return all.indexOf(R.length ? R.reduce((a, b) => v(b) > v(a) ? b : a) : L.reduce((a, b) => !a || b.range > a.range ? b : a, null));
+};
 const ready = (s, id) => s.powers.dials[id] && !(s.powers.dials[id].cool > 0) && !(s.powers.dials[id].on > 0);
 export function play(seed, B, cfg, s = new Sim(seed, cfg || {})) {
-  const inp = { mx: 0, mz: 0, ax: 0, az: 0, down: false }; let focus = null, wait = 0, press = 0, cool = 0, swap = 0; const log = { grabs: 0, idle: 0, busy: 0 };
+  const inp = { mx: 0, mz: 0, ax: 0, az: 0, down: false }; let focus = null, wait = 0, press = 0, cool = 0, swap = 0, big = 0; const tried = new Set(), log = { grabs: 0, idle: 0, busy: 0 };
   while (!s.done && s.t < 400) {
-    const p = s.ranger, dt = 1 / 60, L = s.foes.filter(threat); inp.mx = inp.mz = 0; swap -= dt;
+    const p = s.ranger, dt = 1 / 60, L = s.foes.filter(threat); inp.mx = inp.mz = 0; swap -= dt; big -= dt;
     if (B.act) {
       if (!focus || !chase(focus, B)) { focus = null; if (L.length) { wait += dt; if (wait > B.react) { L.sort((a, b) => (b.held ? b.held.danger : .2) * 4 - (a.held ? a.held.danger : .2) * 4 + Math.hypot(a.x - p.x, a.z - p.z) * .4 - Math.hypot(b.x - p.x, b.z - p.z) * .4); focus = L[0]; wait = 0; } } else wait = 0; }
       if (focus) {
         const dx = focus.x - p.x, dz = focus.z - p.z, d = Math.hypot(dx, dz); inp.ax = focus.x + Math.sin(s.t * 3) * B.wobble; inp.az = focus.z + Math.cos(s.t * 2.3) * B.wobble;
-        if (press <= 0 && swap <= 0 && s.arms.list.length > 1) { const i = best(s, d); if (i >= 0 && i !== s.arms.i) { inp.slot = i; swap = .2 + B.react * .2; } }
-        const reach = s.arms.now.range; if (d > reach * .7) { inp.mx = dx / d; inp.mz = dz / d; } cool -= dt;
-        if (press <= 0 && cool <= 0 && swap <= 0 && d < reach * .977 && !(s.arms.now.cool > 0)) { press = B.heavy > ((seed * 7 + Math.floor(s.t)) % 10) / 10 ? .5 : .08; inp.press = true; }
+        const i = best(s, focus, d, tried); if (press <= 0 && swap <= 0 && i >= 0 && i !== s.arms.i) { inp.slot = i; swap = .2 + B.react * .2; }
+        const w = s.arms.now, soft = CONTROL.has(w.id); if (d > near(w)) { inp.mx = dx / d; inp.mz = dz / d; } cool -= dt;
+        if (press <= 0 && cool <= 0 && swap <= 0 && d < far(w) && i === s.arms.i && !(w.cool > 0)) { press = !soft && B.heavy > ((seed * 7 + Math.floor(s.t)) % 10) / 10 ? .5 : .08; inp.press = true; if (soft) tried.add(focus); }
         if (press > 0) { press -= dt; inp.down = true; if (press <= 0) { inp.down = false; cool = B.cool; } } else inp.down = false;
         if (d > 4 && ready(s, 'dash')) inp.dash = true; else if (d > 2 && d < 6 && ready(s, 'slam')) inp.slam = true;
-        if (L.length > 2) { if (ready(s, 'god')) inp.god = true; else if (ready(s, 'mecha')) inp.mecha = true; }
+        // the big two hit everyone, so count everyone on the beach: three, or all a lower level allows if this one is out of reach. Never both together.
+        const n = s.foes.filter(f => !f.safe && !f.dead).length; if (big <= 0 && (n > 2 || (n >= s.C.active && d > far(w)))) { const k = ['god', 'mecha'].find(k => ready(s, k)); if (k) { inp[k] = true; big = 8; } }
       }
       else { press = 0; inp.down = false; const T = s.turtles.filter(t => t.state === 'crawl' || t.state === 'block'); if (T.length) { const cx = T.reduce((a, t) => a + t.x, 0) / T.length, d = Math.hypot(cx - p.x, p.z); inp.ax = cx + 2; inp.az = 0; if (d > 1.5) { inp.mx = (cx - p.x) / d; inp.mz = -p.z / d; } } }
     }

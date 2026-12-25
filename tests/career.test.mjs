@@ -1,14 +1,95 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { career, outfit, path, PLANS, shop } from '../tools/career.mjs'; import { playLevel, SKILL } from '../tools/bots.mjs'; import { ITEM } from '../js/catalog.js'; import { newPlayer } from '../js/player.js';
-const spent = p => Object.entries(p.owned).reduce((a, [id, n]) => a + ITEM[id].price.slice(0, n).reduce((x, y) => x + y, 0), 0);
-test('a simulated career is repeatable and its money adds up', () => {
-  const a = career(3, 'average', 'cheapest', 3), b = career(3, 'average', 'cheapest', 3); assert.deepEqual(a, b);
-  assert.equal(a.log.reduce((q, r) => q + r.pay, 0), spent(a.player) + a.player.money); assert.ok(a.player.money >= 0);
+import { execFileSync } from 'node:child_process'; import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path'; import { fileURLToPath } from 'node:url';
+import { arm, career, outfit, path, PLANS, shop } from '../tools/career.mjs'; import { BOTS, play, playLevel, SKILL } from '../tools/bots.mjs'; import { ITEM } from '../js/catalog.js'; import { newPlayer } from '../js/player.js'; import { levelCfg } from '../js/levels.js'; import { rng, Sim } from '../js/sim.js';
+const price = (id, n) => ITEM[id].price.slice(0, n).reduce((x, y) => x + y, 0), spent = p => Object.entries(p.owned).reduce((a, [id, n]) => a + price(id, n), 0);
+// A level with made-up weapons or dials, so these tests don't depend on real balance. `log` lists what the bot used.
+const FAKE = { rocket: { range: 9, wait: 3, dmg: 9 }, gun: { range: 9, wait: .4, dmg: 1 }, paintgun: { range: 7, wait: .4, slow: [.4, 3], light: true }, airhorn: { range: 4, wait: 6, stun: 2.5 }, broom: { range: 2.15, wait: .3, dmg: 1 }, shovel: { range: 9, wait: .3, dmg: 1 } };
+function fake(ids, dials, level, seed) {
+  const s = new Sim(seed, levelCfg(level), { weapons: ids.map(id => ({ id, level: 1 })), powers: {}, demons: [] }, level), A = s.arms, P = s.powers, log = [];
+  A.list = ids.map(id => ({ id, level: 1, cool: 0, wait: FAKE[id].wait, range: FAKE[id].range, area: 0 })); A.i = 0; A.pick = i => { A.i = i; log.push({ id: 'swap', t: s.t }); };
+  A.step = dt => { for (const w of A.list) w.cool = Math.max(0, w.cool - dt); };
+  A.use = (dt, inp) => { // hits the nearest in reach
+    const w = A.now, p = s.ranger, go = inp.press || inp.down; inp.press = false; if (!go || w.cool > 0) return true; const far = f => Math.hypot(f.x - p.x, f.z - p.z);
+    const f = s.foes.filter(f => !f.safe && !f.dead && f.y < 4.6 && far(f) < w.range).sort((a, b) => far(a) - far(b))[0]; w.cool = w.wait; log.push({ id: w.id, t: s.t, f, held: !!(f?.slowT > 0 || f?.stunT > 0) }); if (f) s.hit(f, { ...FAKE[w.id], x: p.x, z: p.z, src: w.id }); return true;
+  };
+  P.dials = Object.fromEntries(dials.map(k => [k, { cool: 0, wait: 30, on: 0 }])); P.move = P.use = () => false;
+  P.step = (dt, inp) => { for (const k of dials) { const d = P.dials[k]; d.cool = Math.max(0, d.cool - dt); if (inp[k]) { inp[k] = false; assert.equal(d.cool, 0, `${k} pressed while reloading`); d.cool = d.wait; log.push({ id: k, t: s.t, n: s.foes.filter(f => !f.safe).length }); } } };
+  return { s, log };
+}
+const go = (ids, dials, level, skill, seeds = 5) => { let saved = 0; const log = []; for (let i = 1; i <= seeds; i++) { const g = fake(ids, dials, level, i); play(i, SKILL[skill], null, g.s); saved += g.s.saved / seeds; log.push(g.log); } return { saved, log, n: id => log.flat().filter(e => e.id === id).length }; };
+
+test('a simulated career is repeatable, its money adds up and passed levels move on', () => {
+  for (const plan of ['cheapest', 'random']) {
+    const a = career(3, 'average', plan, 4), b = career(3, 'average', plan, 4); assert.deepEqual(a, b);
+    assert.equal(a.log.reduce((q, r) => q + r.pay, 0), spent(a.player) + a.player.money); assert.ok(a.player.money >= 0);
+    let level = 1; for (const r of a.log) { assert.equal(r.level, level); if (r.passed) level++; } assert.equal(a.player.level, level); assert.ok(level > 1);
+  }
 });
-test('every shopping plan can be bought to the end, with three weapons in hand', () => {
-  for (const [k, plan] of Object.entries(PLANS)) { if (!plan) continue; const p = shop({ ...newPlayer(), money: 1e6 }, k); for (const id of plan) assert.ok(p.owned[id], `${k} buys ${id}`); assert.equal(new Set(p.slots.filter(Boolean)).size, 3); }
+test('a random shopper buys by its seed', () => {
+  const bag = n => JSON.stringify(shop({ ...newPlayer(), money: 3000 }, 'random', rng(n)).owned); assert.equal(bag(1), bag(1)); assert.ok(new Set([1, 2, 3, 4, 5, 6].map(bag)).size > 3);
+});
+test('every shopping plan buys each rank it lists and nothing else, with its exact price in hand', () => {
+  for (const [k, plan] of Object.entries(PLANS)) {
+    if (!plan) continue; const want = { broom: 1 }; for (const id of plan) want[id] = (want[id] || 0) + 1;
+    const p = shop({ ...newPlayer(), money: spent({ owned: want }) }, k); assert.deepEqual(p.owned, want, k); assert.equal(p.money, 0, k);
+    assert.equal(new Set(shop({ ...newPlayer(), money: 1e6 }, k).slots.filter(Boolean)).size, 3);
+  }
   for (const id of path('mecha')) assert.ok(ITEM[id]);
+});
+test('weapons are picked by the ranks owned, not by what all ranks cost', () => {
+  const owned = { broom: 1, shovel: 1, hammer: 1, ninja: 1, buster: 1, paintgun: 1, gun: 1, airhorn: 1 }, slots = o => arm({ ...newPlayer(), owned: { ...owned, ...o } }).slots;
+  assert.deepEqual(slots({}), ['buster', 'ninja', 'hammer']); assert.deepEqual(slots({ airhorn: 3 }), ['airhorn', 'buster', 'ninja']);
+});
+test('while the rocket reloads, the bot closes in and uses the broom', () => {
+  const both = go(['rocket', 'broom'], [], 5, 'average'), one = go(['broom'], [], 5, 'average');
+  assert.ok(both.n('rocket') > 30 && both.n('broom') > 30, `rocket ${both.n('rocket')} broom ${both.n('broom')}`); assert.ok(both.saved >= one.saved, `${both.saved} against ${one.saved} with the broom alone`);
+});
+test('the bot keeps the better weapon in hand between quick shots', () => {
+  const r = go(['broom', 'gun'], [], 3, 'average'); assert.ok(r.n('gun') > 50); assert.equal(r.n('broom'), 0); assert.equal(r.n('swap'), 5); // once a round
+  assert.equal(go(['gun', 'shovel'], [], 3, 'average').n('shovel'), 0);
+});
+test('a paint gun or air horn is used once on each enemy, then something that hurts', () => {
+  for (const id of ['paintgun', 'airhorn']) {
+    const r = go([id, 'broom'], [], 3, 'average'), soft = r.log.map(L => L.filter(e => e.id === id && e.f)); assert.ok(r.n(id) > 20 && r.n('broom') > r.n(id), `${id} ${r.n(id)} broom ${r.n('broom')}`); assert.ok(r.saved > 9, `${id} saved ${r.saved}`);
+    assert.ok(soft.flat().filter(e => e.held).length <= soft.flat().length * .1, `${id} on enemies already held`);
+    for (const L of soft) assert.ok(L.length <= new Set(L.map(e => e.f)).size * 1.2, `${id} again and again`);
+    // everyone looks slowed, or stunned, to the bot: never used
+    for (const k of ['slowT', 'stunT']) { const { s, log } = fake([id, 'broom'], [], 3, 1), step = s.step.bind(s), mark = v => s.foes.forEach(f => { f[k] = v; }); s.step = (dt, inp) => { mark(0); step(dt, inp); mark(1); }; play(1, SKILL.average, null, s); assert.ok(log.some(e => e.id === 'broom')); assert.ok(!log.some(e => e.id === id), `${id} with ${k}`); }
+  }
+});
+test('a paint gun goes first even when a better gun reaches', () => {
+  const r = go(['gun', 'paintgun'], [], 5, 'average'); assert.ok(r.n('paintgun') > 30 && r.n('gun') > 30, `${r.n('paintgun')} ${r.n('gun')}`);
+});
+test('with nothing else in hand, the bot goes on using a paint gun or an air horn', () => {
+  for (const id of ['paintgun', 'airhorn']) { const g = fake([id], [], 1, 1); play(1, SKILL.average, null, g.s); assert.ok(g.log.length > new Set(g.log.map(e => e.f)).size * 1.3, `${id} ${g.log.length}`); }
+});
+test('abilities are used on every kind of level, the big two on a crowd and never together', () => {
+  const all = ['dash', 'slam', 'god', 'mecha'];
+  for (const [level, crowd] of [[1, 1], [2, 2], [5, 3]]) {
+    const r = go(['broom'], all, level, 'average', 4); for (const k of all) assert.ok(r.n(k) >= 4, `${k} on level ${level}: ${r.n(k)}`);
+    for (const L of r.log) { const big = L.filter(e => e.id === 'god' || e.id === 'mecha'); big.forEach((e, i) => { assert.ok(e.n >= crowd, `${e.id} on ${e.n} at level ${level}`); if (i) assert.ok(e.t - big[i - 1].t > 5, 'one right after the other'); }); }
+  }
 });
 test('an average player with three weapons finishes level 1 easily', () => {
   const r = playLevel(outfit(['shovel', 'gun', 'airhorn'], 1), 2, SKILL.average); assert.equal(r.turtles, 12); assert.ok(r.saved >= 11);
 });
+test('career.mjs runs through a link', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'party-')), at = join(dir, 'go.mjs');
+  try { symlinkSync(fileURLToPath(new URL('../tools/career.mjs', import.meta.url)), at); assert.match(execFileSync(process.execPath, [at, '1', '1', 'none'], { encoding: 'utf8' }), /^1 players each, 1 rounds[^]*expert/); } finally { rmSync(dir, { recursive: true }); }
+});
+// the bots as they were before weapons and upgrades, so level 1 can still be measured against old numbers
+const OLD = { idle: { act: false }, weak: { act: true, react: 1.6, wobble: 1.3, heavy: 0, cool: .7 }, average: { act: true, react: .7, wobble: .6, heavy: .35, cool: .35 }, strong: { act: true, react: .25, wobble: .15, heavy: .8, cool: .15 } };
+function first(seed, B) {
+  const threat = f => f.state === 'hold' || f.state === 'away' || (f.kind === 'teen' && f.state === 'block'), s = new Sim(seed), inp = { mx: 0, mz: 0, ax: 0, az: 0, down: false }; let focus = null, wait = 0, press = 0, cool = 0; const log = { grabs: 0, idle: 0, busy: 0 };
+  while (!s.done && s.t < 400) {
+    const p = s.ranger, dt = 1 / 60; inp.mx = inp.mz = 0;
+    if (B.act) {
+      if (!focus || !threat(focus) || focus.dead) { focus = null; const L = s.foes.filter(threat); if (L.length) { wait += dt; if (wait > B.react) { L.sort((a, b) => (b.held ? b.held.danger : .2) * 4 - (a.held ? a.held.danger : .2) * 4 + Math.hypot(a.x - p.x, a.z - p.z) * .4 - Math.hypot(b.x - p.x, b.z - p.z) * .4); focus = L[0]; wait = 0; } } else wait = 0; }
+      if (focus) { const dx = focus.x - p.x, dz = focus.z - p.z, d = Math.hypot(dx, dz); inp.ax = focus.x + Math.sin(s.t * 3) * B.wobble; inp.az = focus.z + Math.cos(s.t * 2.3) * B.wobble; if (d > 1.5) { inp.mx = dx / d; inp.mz = dz / d; } cool -= dt; if (d < 2.1 && press <= 0 && cool <= 0) press = B.heavy > ((seed * 7 + Math.floor(s.t)) % 10) / 10 ? .5 : .08; if (press > 0) { press -= dt; inp.down = true; if (press <= 0) { inp.down = false; cool = B.cool; } } else inp.down = false; }
+      else { press = 0; inp.down = false; const L = s.turtles.filter(t => t.state === 'crawl' || t.state === 'block'); if (L.length) { const cx = L.reduce((a, t) => a + t.x, 0) / L.length, d = Math.hypot(cx - p.x, p.z); inp.ax = cx + 2; inp.az = 0; if (d > 1.5) { inp.mx = (cx - p.x) / d; inp.mz = -p.z / d; } } }
+    }
+    s.foes.some(threat) ? log.busy += dt : log.idle += dt; s.step(dt, inp); for (const e of s.ev) if (e.k === 'grab') log.grabs++; s.ev.length = 0;
+  }
+  return { saved: s.saved, t: s.t, pay: s.pay().total, ...log };
+}
+for (const [name, B] of Object.entries(OLD)) test(`the old ${name} bot plays level 1 exactly as it always has`, () => { for (let i = 1; i <= 25; i++) assert.deepEqual(play(i, BOTS[name]), first(i, B), `seed ${i}`); });
