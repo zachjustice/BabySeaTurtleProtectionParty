@@ -9,7 +9,7 @@ import { createSignature, turtleRoom } from './signature.js';
 import { createGear, styleOf } from './gear.js';
 import { createFx, SWING } from './effects.js';
 import { createGod, wideView } from './god.js';
-import { createMecha } from './mecha.js';
+import { createMecha, LAND } from './mecha.js';
 const S = Math.sin, K = Math.cos, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, mixA = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
 const ground = (x, z) => Math.max(h(x, z), -.04);
 const FILES = ['level', 'ranger', 'turtle', 'raccoon', 'gull_fly', 'teen_cap', 'teen_long'];
@@ -94,7 +94,7 @@ export async function createView(canvas, over, onProgress) {
   function poseRanger(p, dt, t, C, won) {
     const G = gear.grip(game), m = move.pose(p, dt, t, C, G), bar = m.bar; if (m.shout) faceHold = .25; else faceHold -= dt; ranger.face(faceHold > 0 ? 'shout' : won ? 'happy' : 'smile');
     posePerson(ranger.ch, m.pose, bar); const len = Math.hypot(...bar.d); broom.position.set(...bar.a); broom.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(...bar.d).divideScalar(len));
-    gear.hold(G, bar, dt); ranger.o.position.set(p.x, ground(p.x, p.z) + (p.y || 0) + (m.lift || 0), p.z); ranger.o.rotation.y = p.yaw + m.spin; ranger.o.visible = !under; const cut = p.act && lunge(p.act), rush = cut && p.act.t >= cut.from && p.act.t <= cut.to; if (rush && !under) { if ((ghostT -= dt) <= 0) { ghostT = .045; ranger.o.updateMatrixWorld(true); sig.ghost(p.x, p.z); } } else ghostT = 0; if ((p.dashT > 0 || rush) && dt > 0) { const v = Math.hypot(p.vx, p.vz) || 1, x = rush ? S(p.yaw) : p.vx / v, z = rush ? K(p.yaw) : p.vz / v; for (let i = 0; i < 2; i++) { const q = (Math.random() - .5) * .8; fx.streak(p.x - x * .7 + z * q, ground(p.x, p.z) + .25 + Math.random() * 1.4, p.z - z * .7 - x * q, Math.atan2(x, z), 1.6 + Math.random()); } if (Math.random() < dt * 30) fx.dust(p.x, p.z, 1, 1.3); } if (m.landed) puff(p.x, ground(p.x, p.z) + .04, p.z, 3, { sp: 1.1, up: .7, r: .05, life: .35, c: SANDC }); return bar;
+    gear.hold(G, bar, dt); ranger.o.position.set(p.x, ground(p.x, p.z) + (p.y || 0) + (m.lift || 0), p.z); ranger.o.rotation.y = p.yaw + m.spin; ranger.o.visible = !under || suitAt.state === 'start' && suitAt.t < LAND; /* until the mecha has landed */ const cut = p.act && lunge(p.act), rush = cut && p.act.t >= cut.from && p.act.t <= cut.to; if (rush && !under) { if ((ghostT -= dt) <= 0) { ghostT = .045; ranger.o.updateMatrixWorld(true); sig.ghost(p.x, p.z); } } else ghostT = 0; if ((p.dashT > 0 || rush) && dt > 0) { const v = Math.hypot(p.vx, p.vz) || 1, x = rush ? S(p.yaw) : p.vx / v, z = rush ? K(p.yaw) : p.vz / v; for (let i = 0; i < 2; i++) { const q = (Math.random() - .5) * .8; fx.streak(p.x - x * .7 + z * q, ground(p.x, p.z) + .25 + Math.random() * 1.4, p.z - z * .7 - x * q, Math.atan2(x, z), 1.6 + Math.random()); } if (Math.random() < dt * 30) fx.dust(p.x, p.z, 1, 1.3); } if (m.landed) puff(p.x, ground(p.x, p.z) + .04, p.z, 3, { sp: 1.1, up: .7, r: .05, life: .35, c: SANDC }); return bar;
   }
   // everyone else
   function drawTurtle(t, a, dt, time) {

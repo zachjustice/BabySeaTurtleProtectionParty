@@ -4,7 +4,8 @@ import { real, loadModel, loadPicture, TOON } from './paint.js';
 import { createPuffs, NOISE } from './fx.js';
 import { h } from './terrain.js';
 const S = Math.sin, C = Math.cos, PI = Math.PI, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = x => { x = clamp(x); return x * x * (3 - 2 * x); }, step = (a, b, x) => ease((x - a) / (b - a)), wrap = a => a - 2 * PI * Math.round(a / (2 * PI)), R = Math.random;
-const SIZE = .84, HIP = 1.88, LAND = .42, SAND = '#dcc08a', SHOTS = 10, CASES = 24, ROCKETS = 24; // model scale, hip height in the model, seconds until it hits the sand
+const SIZE = .84, HIP = 1.88, SAND = '#dcc08a', SHOTS = 10, CASES = 24, ROCKETS = 24; // model scale, hip height in the model
+export const LAND = .42; // seconds until it hits the sand
 const RANGE = 6, CHEST = .8; // how far ahead and how high above the sand the bullets cross the aim line
 const MUZZLE = [-1.3, 2.7, 1.7]; // the gun's mouth on the stand-in, for when the model isn't there
 // how much of a state has passed, 0 to 1. No length means it is over
