@@ -1,0 +1,27 @@
+// Writes ../../models/<name>.gltf.json from the board's items. `node build.mjs` for all, or name some: `node build.mjs rocket jets`
+import http from 'http'; import fs from 'fs'; import path from 'path'; import { chromium } from 'playwright';
+const ROOT = path.resolve(import.meta.dirname, '../..'), TYPE = { '.js': 'text/javascript', '.html': 'text/html' };
+const server = http.createServer((q, r) => { const f = path.join(ROOT, path.normalize(new URL(q.url, 'http://x').pathname)); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': TYPE[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); }).listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
+function gltf(m) {
+  const bin = [], views = [], acc = []; let at = 0;
+  const add = (arr, type, comp, o = {}, target) => { const b = Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength), pad = -b.length & 3; views.push({ buffer: 0, byteOffset: at, byteLength: b.length, ...(target && { target }) }); bin.push(b, Buffer.alloc(pad)); at += b.length + pad; acc.push({ bufferView: views.length - 1, componentType: comp, count: arr.length / { SCALAR: 1, VEC3: 3, VEC4: 4, MAT4: 16 }[type], type, ...o }); return acc.length - 1; };
+  const F = 5126, U8 = 5121, range = (a, n) => { const min = Array(n).fill(1e9), max = Array(n).fill(-1e9); a.forEach((v, i) => { min[i % n] = Math.min(min[i % n], v); max[i % n] = Math.max(max[i % n], v); }); return { min, max }; };
+  const J = m.joints || [], nodes = J.map(j => { const p = J.find(q => q.name === j.parent); return { name: j.name, translation: j.at.map((v, i) => v - (p ? p.at[i] : 0)) }; }); J.forEach((j, i) => { const c = J.flatMap((q, k) => q.parent === j.name ? [k] : []); if (c.length) nodes[i].children = c; });
+  const top = J.flatMap((j, i) => j.parent ? [] : [i]), meshes = m.meshes.map(q => {
+    const P = Float32Array.from(q.P), n = q.J.length, attributes = { POSITION: add(P, 'VEC3', F, range(P, 3), 34962), NORMAL: add(Float32Array.from(q.N), 'VEC3', F, {}, 34962), COLOR_0: add(Uint8Array.from(q.C), 'VEC4', U8, { normalized: true }, 34962) };
+    if (q.W) { const j = new Uint8Array(n * 4), w = new Float32Array(n * 4); q.W.forEach((l, i) => { const t = l.reduce((a, e) => a + e[1], 0); l.forEach(([a, b], k) => { j[i * 4 + k] = a; w[i * 4 + k] = b / t; }); }); attributes.JOINTS_0 = add(j, 'VEC4', U8, {}, 34962); attributes.WEIGHTS_0 = add(w, 'VEC4', F, {}, 34962); }
+    return { name: q.name, primitives: [{ attributes, indices: add(Uint16Array.from(q.I), 'SCALAR', 5123, {}, 34963), material: 0 }] };
+  });
+  meshes.forEach((q, i) => { top.push(nodes.length); nodes.push({ name: q.name, mesh: i, ...(J.length && { skin: 0 }) }); }); if (m.muzzle) { top.push(nodes.length); nodes.push({ name: 'muzzle', translation: m.muzzle }); }
+  const out = { asset: { version: '2.0', generator: 'art/board/build.mjs' }, scene: 0, scenes: [{ nodes: top }], nodes, meshes, materials: [{ name: 'm' }] };
+  if (J.length) {
+    out.skins = [{ joints: J.map((_, i) => i), inverseBindMatrices: add(Float32Array.from(J.flatMap(j => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...j.at.map(v => -v), 1])), 'MAT4', F) }];
+    out.animations = m.clips.map(c => { const T = Float32Array.from(c.keys, (_, i) => i / (c.keys.length - 1) * c.time), input = add(T, 'SCALAR', F, range(T, 1)), channels = [], samplers = []; J.forEach((j, i) => { for (const [p, k, type] of [['rotation', 'r', 'VEC4'], ['translation', 't', 'VEC3'], ['scale', 's', 'VEC3']]) { const vals = c.keys.map(q => { const v = q[j.name][k]; return k === 't' ? v.map((e, n) => e + nodes[i].translation[n]) : k === 's' ? [v, v, v] : v; }), still = k === 'r' ? [0, 0, 0, 1] : k === 's' ? [1, 1, 1] : nodes[i].translation; if (vals.every(v => v.every((e, n) => Math.abs(e - still[n]) < 1e-5))) continue; channels.push({ sampler: samplers.length, target: { node: i, path: p } }); samplers.push({ input, output: add(Float32Array.from(vals.flat()), type, F), interpolation: 'LINEAR' }); } }); return { name: c.name, channels, samplers }; });
+  }
+  const B = Buffer.concat(bin); return JSON.stringify({ ...out, accessors: acc, bufferViews: views, buffers: [{ byteLength: B.length, uri: 'data:application/octet-stream;base64,' + B.toString('base64') }] });
+}
+const browser = await chromium.launch({ executablePath: process.env.CHROME }), page = await browser.newPage(); page.setDefaultTimeout(0); page.on('pageerror', e => console.error(e.message)); page.on('console', m => m.type() === 'error' && console.error(m.text()));
+try {
+  await page.goto(`http://127.0.0.1:${server.address().port}/art/board/page.html`); await page.waitForFunction('window.make', null, { timeout: 60000 }); const names = process.argv.slice(2); console.log('worn models sit at', JSON.stringify(await page.evaluate('places()')));
+  for (const n of await page.evaluate('NAMES')) if (!names.length || names.includes(n)) { const m = await page.evaluate(n => make(n), n), json = gltf(m), L = m.meshes.flatMap(q => q.P), r = [0, 1, 2].map(k => { const v = L.filter((_, i) => i % 3 === k); return [v.reduce((a, b) => Math.min(a, b)), v.reduce((a, b) => Math.max(a, b))].map(e => e.toFixed(2)).join('..'); }); fs.writeFileSync(`${ROOT}/models/${n}.gltf.json`, json); console.log(n, m.tris, 'tris', json.length >> 10, 'KB, off by', (m.err * 1000).toFixed(1), 'mm, box', r.join(' ')); }
+} finally { await browser.close(); server.close(); }

@@ -38,6 +38,9 @@ Static site: plain JS modules, no build step. Pushing `main` deploys to GitHub P
 ## Change a weapon model
 `models/shovel`, `hammer`, `ninja` and `buster` come from `art/gear/`. See its README, then run `python3 art/gear/pack.py`, and `python3 art/gear/picture.py` for the store pictures.
 
+## Change another weapon, a demon, turtle gear or a snack
+The store pictures and the game's models come from the same shapes, in `art/board/items.js`. See `art/board/README.md`. Change both together. The AK-47 is the exception: it is drawn by `STAND` in `js/gear.js`.
+
 ## Change models or the beach
 Never edit `models/` by hand. Edit `art/src/`, then:
 
