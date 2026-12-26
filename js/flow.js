@@ -1,6 +1,6 @@
 // What happens between levels: result, store, slots, next level. No DOM. Rules live in player.js.
 // js/store.js draws this. A new look replaces js/store.js and css/store.css and keeps this file.
-import { ITEMS, ITEM, BRANCHES, isWeapon, maxLevel, textFor } from './catalog.js';
+import { ITEMS, ITEM, BRANCHES, ATTACKS, isWeapon, maxLevel, textFor } from './catalog.js';
 import * as P from './player.js';
 
 export function createFlow({ load = P.load, save = P.save, player = load() } = {}) {
@@ -13,7 +13,7 @@ export function createFlow({ load = P.load, save = P.save, player = load() } = {
   const sync = () => { if (playing) return false; const now = onDisk(); if (now === seen) return false; seen = now; player = JSON.parse(now); last = asking = null; return true; };
   const firstPick = () => (ITEMS.find(i => ['buy', 'option'].includes(item(i.id).state)) || ITEMS.find(i => !i.free)).id;
 
-  // state: 'buy', 'option' (buy with one of options), 'short' (by short), 'locked' (needs lists what is missing), 'complete'.
+  // state: 'buy', 'option' (buy with one of options), 'short' (by short), 'locked' (needs lists what is missing), 'closed' (needs lists the attacks that open its board), 'complete'.
   // level is what the player has, 0 for none. text is that level's, nextText is what the next one gives. slot is -1 when not equipped.
   function item(id) {
     const it = ITEM[id], level = P.owned(player, id), max = maxLevel(id), can = P.canBuy(player, id), complete = can.why === 'max';
@@ -44,8 +44,10 @@ export function createFlow({ load = P.load, save = P.save, player = load() } = {
     get slots() { return player.slots.map((id, slot) => ({ slot, id, name: id && ITEM[id].name, level: id ? P.owned(player, id) : 0, max: id ? maxLevel(id) : 0 })); },
     // "Equip this new weapon?" or null. free is the slot it would go in, -1 when all are full: then ask which one comes out.
     get question() { return asking && { id: asking, name: ITEM[asking].name, free: P.freeSlot(player) }; },
+    // The attacks open every other board. have: how many of them are owned.
+    get gate() { const have = ATTACKS.map(id => P.owned(player, id) > 0); return { open: !P.missing(player).length, attacks: have, have: have.filter(Boolean).length }; },
     item, sync,
-    branches: () => BRANCHES.map(b => ({ ...b, items: ITEMS.filter(i => i.branch === b.id).map(i => item(i.id)) })),
+    branches: () => BRANCHES.map(b => ({ ...b, open: P.isOpen(player, b.id), items: ITEMS.filter(i => i.branch === b.id).map(i => item(i.id)) })),
     weapons: () => ITEMS.filter(i => isWeapon(i.id) && P.owned(player, i.id)).map(i => item(i.id)),
 
     // a level ended. Returns false if this result was already paid.
