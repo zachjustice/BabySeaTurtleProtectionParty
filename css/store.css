@@ -10,7 +10,7 @@ body:is([data-mode=store],[data-mode=end]) #over{display:none}
 #store h2{font-size:2rem;line-height:1.05;text-align:left}
 #store kbd{font:inherit;font-size:.82em;border:.1rem solid currentColor;border-radius:.35rem;padding:.12em .4em 0;margin-left:.45em;opacity:.8}#store .kind kbd{margin:0 .1em;font-weight:800;opacity:1}
 /* until the scene is ready */
-body.waiting:is([data-mode=store],[data-mode=end]) #view{visibility:hidden}body.waiting #signs,body.waiting #goods,body.waiting #hooks{visibility:hidden}
+body.waiting:is([data-mode=store],[data-mode=end]) #view{visibility:hidden}body.waiting #signs,body.waiting #gate,body.waiting #goods,body.waiting #hooks{visibility:hidden}
 /* the cut from the level */
 #end.cover:before{content:'';position:absolute;inset:0;background:#f1ddb0;animation:clear .45s .05s both;pointer-events:none;z-index:9}@keyframes clear{to{opacity:0}}
 #was{position:absolute;inset:0;width:100%;height:100%;animation:clear .22s both;pointer-events:none}

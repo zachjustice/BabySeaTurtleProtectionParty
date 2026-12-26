@@ -251,7 +251,7 @@ export async function createTruck(view, lens, names) {
   }
   const spot = id => items[id].m.getWorldPosition(V()), hookAt = i => hooks[i].m.getWorldPosition(V());
   // Load every picture now and draw one frame, so the first real one is quick.
-  await Promise.all([...ITEMS.map(i => i.id), 'ak47', ...ITEM.demon.options.map(o => 'demon-' + o.id)].map(id => picture(id).catch(() => null))); for (const id in items) { const it = items[id]; await it.m.show(id, it.w, it.h); it.sh.show(id, it.w, it.h); if (it.m.u.map.value) gl.initTexture(it.m.u.map.value); await pause(); } for (const c of ORDER) { gl.initTexture(sides[c].userData.T); await pause(); }
+  await Promise.all([...ITEMS.map(i => i.id), 'ak47', 'turret-paint', 'turret-laser', ...ITEM.demon.options.map(o => 'demon-' + o.id)].map(id => picture(id).catch(() => null))); for (const id in items) { const it = items[id]; await it.m.show(id, it.w, it.h); it.sh.show(id, it.w, it.h); if (it.m.u.map.value) gl.initTexture(it.m.u.map.value); await pause(); } for (const c of ORDER) { gl.initTexture(sides[c].userData.T); await pause(); }
   set('weapons'); step(0);
   return {
     // Moves everything and draws if something changed. Returns true when it drew.
