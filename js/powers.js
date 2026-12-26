@@ -12,7 +12,7 @@ export const POWERS = {
   heavier: { pace: [.87, .75, .65] }, // how fast a thief moves and counts down
   bite: { after: .9, dmg: 1, push: 5, stun: 1.2 },
   // slow: [pace, seconds]
-  turret: { shot: ['paint', 'pellet', 'laser'], range: [3.6, 4, 4.5], every: [1.6, 1.4, 1.3], dmg: [0, .12, .25], speed: [11, 14, 24], slow: [[.7, 1.2], [.7, 1.2], [.75, 1]], turn: 7 },
+  turret: { shot: ['paint', 'pellet', 'laser'], range: [3, 3.2, 3.5], every: [1.6, 1.4, 1.3], dmg: [0, .08, .15], speed: [11, 14, 24], slow: [[.8, 1], [.8, 1], [.8, 1]], turn: 7 },
   headstart: { ahead: 2.5 },
   gopro: { each: [5, 10, 15] }, // money a turtle, before the level's multiplier
   snack: { spots: [[-14.6, -4.6], [-9.2, 4.9], [-17.2, 4.4], [-9.6, -4.3]], smell: 4.2, eat: 6, refill: 5, full: [.6, 10] }, // full: [pace, seconds] after a meal
