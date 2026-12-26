@@ -1,0 +1,12 @@
+# Board items
+
+The store's boards show pictures of these items, and the game uses the same shapes in the level.
+
+- `items.js` builds each item as pictured. A piece marked `as('picture', …)` is only for the picture, such as sound lines.
+- `export.js` turns an item into a game model: which pieces, which way it faces, how big, how many triangles.
+- `moves.js` has the demons' joints and their `idle`, `move` and `attack`.
+- `cd art && npm i && node board/build.mjs` writes `../models/`. Name some to build only those: `node board/build.mjs rocket jets`. Set `CHROME` to use a browser you already have.
+
+If a grip, muzzle or size changes, change `js/slots.js` too. If a joint `worn` models sit on moves, the script prints the new spots for `SHELL` and `GOGGLES` in `js/gear.js`.
+
+The board shows one turtle turret, the pellet gun. The paint and laser levels are the same gun with purple or glowing red barrels.
