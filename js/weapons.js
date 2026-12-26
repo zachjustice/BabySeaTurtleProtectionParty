@@ -6,7 +6,7 @@
 // time from to sweep: seconds. half: radians each side. reach ahead radius: metres. push: m/s. wait: seconds between uses.
 // A hit is a sweep (half, reach) or a smash (hit, ahead, radius), or only a lunge. link: when the next hit may start. big: counts as a heavy hit.
 // style: how the screen shows it, 'cut', 'spin', 'smash' or 'thrust'. step: { dist, from, to } the ranger steps in.
-// lunge: { dist, from, to, wide } the same, and cuts everyone within `wide`. fling: { t, dmg, push } crash after a hit.
+// lunge: { dist, from, to, wide } the same, and cuts everyone within `wide`. In a dash attack with style 'cut' they are hit once the sweep is halfway, in front. fling: { t, dmg, push } crash after a hit.
 // wave: { r, dmg, push } ring around a heavy hit. auto: hold to fire. spread: radians.
 // land: [min, max] metres, flies to the aim point. away: the hands are empty while it reloads.
 import { POWERS } from './powers.js';
@@ -100,13 +100,15 @@ export class Arms {
   lunge(dt, inp) {
     const sim = this.sim, p = sim.ranger, a = p.act, M = a && this.of(a), L = M && (M.lunge || this.combos && M.step); if (!L) return;
     if (a.yaw == null) { a.yaw = this.aim(inp)[0]; a.x = p.x; a.z = p.z; if (a.k === 'heavy') a.fired = true; } if (a.t < L.to) p.yaw = a.yaw;
-    const k = t => clamp((t - L.from) / (L.to - L.from), 0, 1), go = (k(a.t + dt) - k(a.t)) * L.dist, n = Math.ceil(go / .2), heavy = a.k === 'heavy' || !!M.big, B = sim.C.bounds;
+    const k = t => clamp((t - L.from) / (L.to - L.from), 0, 1), go = (k(a.t + dt) - k(a.t)) * L.dist, n = Math.ceil(go / .2), near = a.near ??= new Set(), heavy = a.k === 'heavy' || !!M.big, B = sim.C.bounds;
     for (let i = 0; i < n; i++) {
       if (!L.wide && sim.foes.some(f => !f.safe && f.y < 2.5 && hyp(f.x - p.x, f.z - p.z) < 1.1 && (f.x - p.x) * Math.sin(a.yaw) + (f.z - p.z) * Math.cos(a.yaw) > 0)) break; // a step stops short of whoever is ahead
       p.x = clamp(p.x + Math.sin(a.yaw) * go / n, B.x0, B.x1); p.z = clamp(p.z + Math.cos(a.yaw) * go / n, B.z0, B.z1);
       sim.clear(p);
-      if (L.wide) for (const f of sim.foes) if (!a.hit.has(f) && !f.safe && f.y <= 2.5 && hyp(f.x - p.x, f.z - p.z) < L.wide + sim.C[f.kind].r) { a.hit.add(f); sim.hit(f, { dmg: M.dmg, x: a.x, z: a.z, push: M.push, heavy, src: this.now.id }); this.struck(f, M); }
+      if (L.wide) for (const f of sim.foes) if (!a.hit.has(f) && !f.safe && f.y <= 2.5 && hyp(f.x - p.x, f.z - p.z) < L.wide + sim.C[f.kind].r) near.add(f);
     }
+    if (a.k === 'dash' && M.style === 'cut' && a.t + dt < M.from + M.sweep / 2) return; // the weapon isn't there yet
+    for (const f of near) if (!f.safe) { a.hit.add(f); sim.hit(f, { dmg: M.dmg, x: a.x, z: a.z, push: M.push, heavy, src: this.now.id }); this.struck(f, M); } near.clear();
   }
   // after each swing hit
   struck(f, M) { const F = spec(this.now).fling; if (F && (M.big || !this.combos || M === this.moves().heavy)) f.fling = { ...F, src: this.now.id, x: f.x, z: f.z, hit: new Set([f]) }; }

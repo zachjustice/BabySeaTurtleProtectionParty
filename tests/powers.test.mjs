@@ -30,6 +30,25 @@ test('jump attack: a click in the air dives at the cursor, once, and does not sw
 test('jump attack: knocks down a gull that flies too high for a swing', () => {
   const go = (P, press) => { const s = make(P), p = s.ranger, g = foe(s, 'gull', p.x + 1.5, p.z, { state: 'none', y: 3.8, hp: 9 }), inp = input({ jump: true, ax: p.x + 1.5, az: p.z }); run(s, .25, inp); inp.press = press; run(s, .1, inp); return g.hp; }; assert.equal(go({ jump: 1, slam: 1 }, true), 6); assert.equal(go({ jump: 1, slam: 1 }, false), 9); assert.equal(go({ jump: 1 }, true), 9);
 });
+test('a dash in a jump ends it: smooth in place and height, on any spot', () => {
+  for (const dt of [1 / 60, 1 / 144]) for (const click of [0, 1]) for (const wait of [.05, .25, .45]) for (const [sx, sz] of [[-9, 0], ...make().C.solids]) {
+    const s = make({ dash: 1, jump: 1, dashattack: 1, slam: 1, combo: 1 }), p = s.ranger, inp = input({ jump: true }), go = (sec, max) => { for (let i = Math.round(sec / dt); i > 0; i--) { const { x, z, y } = p; s.step(dt, inp); assert.ok(H(p.x - x, p.z - z) < max * dt + .02, `moved ${H(p.x - x, p.z - z)} at ${sx} ${sz}`); assert.ok(Math.abs(p.y - y) < 14 * dt); } };
+    p.x = sx - 9 * wait > -19 ? sx - 9 * wait : -19; p.z = Math.max(-6, Math.min(6, sz)); inp.ax = p.x + 4.5; inp.az = p.z; go(wait, 60); assert.ok(p.air && p.y > .3); inp.dash = true; inp.mx = 1; inp.ax = 9; const x = p.x, y = p.y; go(dt, 31); assert.equal(p.air, null); assert.ok(p.dashT > 0 && p.y < y && p.y > 0); if (click) inp.press = true; go(.3, 31); assert.equal(p.y, 0); assert.ok(p.x > Math.min(x + 1.5, .9)); if (click) assert.equal(p.act?.k, 'dash'); inp.mx = 0; go(.6, 28); const [a, b] = s.powers.stand(p.x, p.z); near(H(a - p.x, b - p.z), 0, .01);
+  }
+});
+test('a dash or a jump pressed a little early is kept, but not past the end, the mecha or a pause', () => {
+  const P = { dash: 1, jump: 1, slam: 1, mecha: 1 };
+  for (const k of ['dash', 'jump']) for (const [left, stop, n] of [[.14, null, 1], [.2, null, 0], [.1, s => { s.done = true; }, 0], [.1, s => s.powers.forget(), 0], [.1, (s, inp) => { inp.mecha = true; }, 0]]) { const s = still(make(P)), inp = input({ [k]: true }); s.powers.dials.mecha.cool = 0; s.powers.dials[k].cool = left; let ev = run(s, .05, inp); stop?.(s, inp); ev = ev.concat(run(s, stop ? 20 : .4, inp)); assert.equal(ev.filter(e => e.k === k).length, n, `${k} ${left} ${stop}`); }
+  const s = make(P), inp = input({ jump: true }), log = run(s, .2, inp); inp.press = true; log.push(...run(s, .1, inp)); assert.ok(s.ranger.air.dive); inp.dash = true; log.push(...run(s, DT, inp)); assert.ok(s.ranger.air.dive, 'the dive goes on'); log.push(...run(s, .3, inp)); assert.deepEqual(kinds(log).filter(k => ['jump', 'jumpattack', 'land', 'dash'].includes(k)), ['jump', 'jumpattack', 'land', 'dash']);
+});
+test('jump attack: each enemy once, also a gull at the start of the dive', () => {
+  for (const y of [2.2, 2.6, 3, 3.8]) for (const wait of [.05, .25, .45]) { const s = make({ jump: 1, slam: 1 }), p = s.ranger, g = foe(s, 'gull', p.x + 1.5, p.z, { state: 'none', y, hp: 50 }), inp = input({ jump: true, ax: p.x + 1.5, az: p.z }), ev = run(s, wait, inp); inp.press = true; ev.push(...run(s, .4, inp, () => { g.y = Math.min(g.y, s.ranger.air ? y : 2.5); })); const n = ev.filter(e => e.k === 'hit').length; assert.ok(n < 2 && (n || y > 3), `${y} ${wait} ${n}`); }
+});
+test('the buttons for dash and jump show ready, in use, then waiting', async () => {
+  const made = [], el = () => { const e = { style: {}, className: '', children: [], append(...c) { e.children.push(...c); }, remove() {}, setAttribute() {}, classList: { toggle() {} }, querySelector: () => e.ring ??= el(), get firstChild() { return e.p ??= el(); } }; made.push(e); return e; }; globalThis.document = { createElement: el, head: el(), body: el() };
+  try { const hud = (await import('../js/hud.js')).createHud(document.body), s = make({ dash: 1, jump: 1, god: 1, mecha: 1 }); hud.draw(s, 0); const [a, b] = made.filter(e => e.className.startsWith('slot')), look = () => { hud.draw(s, 0); return [a, b].map(e => e.className.replace(/slot ?| ?ready/g, '')); }; for (const k of ['dash', 'jump', 'god', 'mecha']) assert.ok(!s.powers[k], k + ' is not active');
+    assert.deepEqual(look(), ['', '']); run(s, .1, input({ jump: true })); assert.deepEqual(look(), ['', 'on']); run(s, .1, input({ dash: true })); assert.deepEqual(look(), ['on', 'wait']); run(s, .2); assert.deepEqual(look(), ['wait', 'wait']); run(s, 1.5); assert.deepEqual(look(), ['', '']); } finally { delete globalThis.document; }
+});
 test('faster, sprint and jets', () => {
   const go = (P, x) => { const s = make(P), t = walker(s); if (x != null) foe(s, 'teen', x, 5, { state: 'none' }); let on = 0; run(s, 3, input(), () => { if (t.sprintT > 0 || t.jetT > 0) on += DT; }); return [t.x + 8, on]; };
   assert.ok(go({ faster: 1 })[0] > go({})[0] * 1.15); assert.ok(go({ faster: 3 })[0] > go({ faster: 1 })[0] * 1.2);
