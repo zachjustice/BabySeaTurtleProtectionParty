@@ -66,6 +66,7 @@ export class Legs {
 }
 // ranger
 // legs follow movement, the rest follows the cursor
+const REACH = .44, BODY = .17; // from a shoulder to a hand, and from the middle of her body to a handle beside it
 export class RangerMotion {
   constructor(scale) { this.legs = new Legs(scale); this.lean = new Spring([0, 0], 2.6, .62); this.tw = new Spring([0], 3.4, .72); this.hand = new Spring([0, 0, 0], 3.2, .5); this.braid = new Spring([.15, 0], 1.9, .32); this.pel = new Spring([0, .84, 0], 5, .75); this.last = null; this.act = null; this.off = this.offT = 0; this.v = [0, 0]; this.yaw = null; this.rest = 9; this.arms = 0; }
   // up: which way the back of a blade faces. The broom ignores it.
@@ -73,8 +74,8 @@ export class RangerMotion {
   // how each held item is carried. twist: shoulders. A null grip leaves that hand free: L and R say where it goes.
   // back and rise: recoil.
   static CARRY = {
-    shovel: { a: [.18, .94, .25], d: [-.42, .8, .16], up: [0, .2, -1] }, hammer: { a: [.06, .88, .28], d: [-.78, .45, .42], up: [0, .2, -1] }, // The camera looks down at 45 degrees. A blade that points at it disappears, so these two stay low or lie flat.
-    ninja: { a: [-.06, .96, .27], d: [-.85, -.2, -.75], up: [1, .15, -.4], turn: -.3 }, buster: { a: [-.09, 1.3, .44], d: [-.3, .1, -1], up: [1, .1, -.3], turn: -.42, over: { a: [-.1, 1.15, .46], d: [-.9, .7, .7] } },
+    shovel: { a: [.18, .94, .25], d: [-.42, .8, .16], up: [0, .2, -1] }, hammer: { a: [.06, .88, .28], d: [-.78, .45, .42], up: [0, .2, -1], butt: .32 }, // The camera looks down at 45 degrees. A blade that points at it disappears, so these two stay low or lie flat.
+    ninja: { a: [-.06, .96, .27], d: [-.85, -.2, -.75], up: [1, .15, -.4], turn: -.3 }, buster: { a: [-.09, 1.3, .44], d: [-.3, .1, -1], up: [1, .1, -.3], turn: -.42, butt: .19, over: { a: [-.1, 1.15, .46], d: [-.9, .7, .7] } },
     paintgun: { a: [-.1, 1.12, .2], d: [.05, 0, 1], twist: -.62, back: .05, rise: .1 }, handgun: { a: [-.02, 1.22, .4], d: [.02, 0, 1], twist: -.08, back: .07, rise: .35 }, ak47: { a: [-.1, 1.15, .17], d: [.05, 0, 1], twist: -.72, back: .05, rise: .07 }, rocket: { a: [-.2, 1.27, .17], d: [.05, .02, 1], twist: -.6, back: .16, rise: .22 },
     airhorn: { a: [-.25, 1.06, .3], d: [.12, .35, 1], one: true }, ball: { a: [0, 1.02, .4], d: [0, 0, 1], two: .25 }, spear: { a: [-.2, 1.02, -.36], d: [.12, .06, 1], twist: .35 }, boomerang: { a: [-.27, 1, .32], d: [0, 1, .25], one: true }, fireball: { a: [-.24, 1.38, .4], d: [0, 0, 1], palm: true },
   };
@@ -105,7 +106,14 @@ export class RangerMotion {
     return { bar: { a: [.02 * K(r) + .28 * S(r), y, .28 * K(r) + (n === 1 ? .15 * e : 0)], d, up: up.map((v, i) => v + f[i] * k), tL: G.left, tR: G.right }, phi, e, spin, lift, way };
   }
   // stab: the whole length goes forward with the dash. e: 0 pulled back, 1 all the way out
-  static stab(e, G) { return { a: [mix(-.26, -.06, e), mix(1.04, 1.12, e), mix(-.12, .44, e)], d: [mix(.12, .02, e), mix(.08, -.06, e), 1], up: [0, 1, 0], tL: G.left, tR: G.right }; }
+  static stab(e, G) { return { a: [mix(-.26, -.12, e), mix(1.04, .96, e), mix(-.02, .5, e)], d: [mix(.12, .02, e), mix(.08, -.06, e), 1], up: [0, 1, 0], tL: G.left, tR: G.right }; }
+  // The end of the handle passes beside her, not through her, and both hands stay in reach. It goes on her right, or in front of her on the left when the item points right. butt: how far it goes on behind bar.a. The body is a round post from the hips to the chest.
+  static beside(bar, butt, hips, chest, yaw) {
+    const unit = v => { const l = Math.hypot(...v) || 1; return v.map(q => q / l); }, dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2], d = unit(bar.d), u = unit(chest.map((v, i) => v - hips[i])), k = dot(d, u), f = d.map((v, i) => v - u[i] * k), flat = Math.hypot(...f); if (flat < .05) return bar;
+    const n = f.map(v => v / flat), c = [u[2] * n[1] - u[1] * n[2], u[0] * n[2] - u[2] * n[0], u[1] * n[0] - u[0] * n[1]], a = bar.a.map((v, i) => v - hips[i]), z = dot(a, n) - butt * flat, x = dot(a, c), tall = dot(a, u) - k * dot(a, n) / flat, R = BODY + .08 * ease((tall - .22) / .15), w = ease((n[0] * S(yaw) + n[2] * K(yaw) + .3) / .4) * ease((R - z) / .06) * ease((flat - .05) / .3), need = Math.sqrt(R * R - clamp(z, 0, R) ** 2), t = ease((-n[0] - .35) / .3), out = (Math.max(0, need - x) * (1 - t) + Math.min(0, -need - x) * t) * w; if (!out) return bar;
+    const b = bar.a.map((v, i) => v + c[i] * out), r = [K(yaw), 0, -S(yaw)], m = dot(r, u), far = [[1, bar.tL], [-1, bar.tR]].map(([e, t]) => { const q = b.map((v, i) => v + d[i] * t - hips[i] - u[i] * .475 - (r[i] - u[i] * m) * .158 * e), g = dot(q, d); return Math.sqrt(Math.max(0, REACH * REACH - dot(q, q) + g * g)) - g; }), on = Math.min(...far) * Math.min(1, Math.abs(out) / .06);
+    return { ...bar, a: b.map((v, i) => v + d[i] * on) };
+  }
   // G: the item in hand, from js/gear.js. null is the broom. C.now: the numbers of the swing going on. C.len: from the hands to the tip. C.ground: height of the sand.
   pose(p, dt, t, C = {}, G = null) {
     const R = RangerMotion, hold = G && R.CARRY[G.name], k = this.legs.k, dts = Math.max(dt, .004), len = C.len || 1.4, a = p.act, mode = a || (p.air ? p.air.dive ? 'dive' : 'air' : p.y > .05 ? 'drop' : p.hold > .1 ? 'hold' : 'free'), fresh = mode !== this.mode || G?.name !== this.item;
@@ -138,7 +146,7 @@ export class RangerMotion {
       else { const at = W.from + W.sweep; const land = ease((q - at + .09) / .09); spin = c.spin; if (q > at + .02) spin *= 1 - ease((q - at - .02) / .25); lean = [sd * .1 * B, mix(.1, .28, land)]; drop = mix(.1 * w * (1 - ease((q - .05) / .08)), .19, land); shift = [0, .08 * land]; step = { w: (1 - go) * land, u: 1, s: -sd, far: .26 }; }
     } else if (kind === 'cut') { // starts from wherever the last swat ended
       const W = N, q = a.t, sd = a.side, wind = clamp(q / W.from, 0, 1), u = clamp((q - W.from) / W.sweep, 0, 1), e = u * u * (3 - 2 * u), over = .16 * ease((q - W.from - W.sweep + .01) / .06), half = Math.min(W.half || 1.4, 1.5), phi = sd * (mix(-half, half, e) + over);
-      from = W.from; bar = R.swat(q < from ? -sd * half : phi); if (hold) { bar.tL = G.left; bar.tR = G.right; if (sd < 0) bar.up = bar.up.map(v => -v); } twist = q < W.from ? mix(this.fromTw, -sd * .98, ease(wind)) : phi * .85; stiff = 1; arms = q < W.from ? ease(wind) : 1;
+      from = W.from; bar = R.swat(q < from ? -sd * half : phi); if (hold) { bar.tL = G.left; bar.tR = G.right; if (sd < 0) bar.up = bar.up.map(v => -v); } twist = q < W.from ? mix(this.fromTw, -sd * .98, ease(wind)) : phi * (hold?.butt && phi < 0 ? .4 : .85); stiff = 1; arms = q < W.from ? ease(wind) : 1;
       hipTo = sd * mix(-.3, .42, ease((q - .01) / .12)); lean = [lean[0] + sd * mix(-.03, .05, e), lean[1] + .1]; drop = .045 * S(clamp(q / .3, 0, 1) * Math.PI); shift = [sd * mix(-.035, .045, e), .03]; shout = true;
       if (N.step || N.lunge) { const f = ease(q / W.from) * (1 - ease((q - W.to) / .12)); step = { w: (1 - go) * f, u: clamp(q / (W.from + .05), 0, 1), s: sd, far: .24 }; lean[1] += (a.k === 'dash' ? .24 : .07) * f; if (a.k === 'dash') drop += .1 * f; }
     } else if (kind === 'thrust') {
@@ -174,9 +182,9 @@ export class RangerMotion {
     if (up) { const q = up * (1 - ease((fly - .85) / .15)); L.footL = [.13, mix(L.footL[1], .34, q), mix(L.footL[2], .16, q)]; L.footR = [-.13, mix(L.footR[1], .2, q), mix(L.footR[2], -.2, q)]; L.pitchL = .3 * q; L.pitchR = .9 * q; L.kneeL = [.15, 0, 1]; L.kneeR = [-.15, 0, 1]; }
     if (step?.w > 0) { const k = step.w, z = step.far, s = step.s; L.footR = [L.footR[0] - .05 * k, L.footR[1] + (s > 0 ? .1 * S(PI * step.u) : 0), L.footR[2] + (s > 0 ? z : -z * .6) * k]; L.footL = [L.footL[0] + .05 * k, L.footL[1] + (s < 0 ? .1 * S(PI * step.u) : 0), L.footL[2] + (s < 0 ? z : -z * .6) * k]; if (s > 0) L.pitchL += .35 * k; else L.pitchR += .35 * k; }
     if (lift > 0) { const k = Math.min(1, lift / .2); L.footL = [.14, mix(L.footL[1], .16, k), mix(L.footL[2], .12, k)]; L.footR = [-.14, mix(L.footR[1], .24, k), mix(L.footR[2], -.16, k)]; L.pitchL = .3 * k; L.pitchR = .8 * k; }
-    this.last = bar; bar.thumb = 1; this.spun = spin; this.drawn = yaw + spin;
+    this.last = bar; const chest = [pel[0] * .55 + le[0] + idle * .006, pel[1] + .38 + breathe * .006, pel[2] + le[1]]; if (hold?.butt) bar = R.beside(bar, hold.butt, pel, chest, tw); bar.thumb = 1; this.spun = spin; this.drawn = yaw + spin;
     const aL = [.6, 0, -1], aR = [-.6, 0, -1], m = (A, B) => A.map((v, i) => mix(v, B[i], arms));
-    return { bar, shout, yaw, spin, lift, pose: { ...(hands?.L && { handL: hands.L }), ...(hands?.R && { handR: hands.R }), pelvis: pel, hips: [le[1] * .45, hip, o.roll - le[0] * .4], chest: [pel[0] * .55 + le[0] + idle * .006, pel[1] + .38 + breathe * .006, pel[2] + le[1]], yaw: tw, headRot: [clamp(le[1] * .3 - o.bob * .8, -.2, .25) + breathe * .012, tw * .12, -le[0] * .35 + idle * .015], footL: L.footL, footR: L.footR, pitchL: L.pitchL, pitchR: L.pitchR, toeL: L.toeL, toeR: L.toeR, kneeL: L.kneeL, kneeR: L.kneeR, poleL: m(aL, [.4, -1, 0]), poleR: m(aR, [-.4, -1, 0]), braid: [clamp(br[0], -.35, .95), 0, clamp(br[1], -.8, .8)] }, landed: L.landed && run > .5 };
+    return { bar, shout, yaw, spin, lift, pose: { ...(hands?.L && { handL: hands.L }), ...(hands?.R && { handR: hands.R }), pelvis: pel, hips: [le[1] * .45, hip, o.roll - le[0] * .4], chest, yaw: tw, headRot: [clamp(le[1] * .3 - o.bob * .8, -.2, .25) + breathe * .012, tw * .12, -le[0] * .35 + idle * .015], footL: L.footL, footR: L.footR, pitchL: L.pitchL, pitchR: L.pitchR, toeL: L.toeL, toeR: L.toeR, kneeL: L.kneeL, kneeR: L.kneeR, poleL: m(aL, [.4, -1, 0]), poleR: m(aR, [-.4, -1, 0]), braid: [clamp(br[0], -.35, .95), 0, clamp(br[1], -.8, .8)] }, landed: L.landed && run > .5 };
   }
 }
 // teenagers
