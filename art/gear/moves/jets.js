@@ -1,0 +1,68 @@
+// Jet boosters. A turtle crawls, a raccoon is about to grab it, the jets fire and the raccoon is left in a cloud of sand.
+import * as THREE from '/lib/three.module.min.js';
+import { PI, S, C, V, clamp, mix, ease, out, rnd, kit, G } from './airhorn.js';
+import { TS, FIX, AY, AX, BACK, turtle, gear, clean, stick, blob, chase, line } from './turret.js';
+G.flame ??= new THREE.LatheGeometry([[0, 0], [.8, .0], [1.06, .1], [1, .24], [.74, .45], [.42, .7], [.16, .9], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y)), 14);
+
+// ------------------------------------------------------------------ the run, worked out from the time alone
+const T0 = .66, YAW = 1.17, D = [S(YAW), C(YAW)], WALK = .62, S0 = -1.12, S1 = S0 + WALK * .54, LEAP = 1.95, OFF = T0 + .52, END = 1.42;
+const along = t => t < .54 ? S0 + WALK * t : t < T0 ? S1 - .07 * ease((t - .54) / (T0 - .54)) : S1 - .07 + LEAP * (1 - Math.exp(-4.2 * (t - T0))) + .35 * Math.max(0, t - 1.2) * clamp((t - 1.2) / .3);
+const power = t => t < T0 ? 0 : clamp((t - T0) / .05) * (1 - ease((t - OFF) / (END - OFF)));
+const squat = t => ease((t - .5) / .14) * (1 - ease((t - T0) / .05)), pitchAt = t => t < T0 ? .13 * squat(t) : -.34 * ease((t - T0) / .07) * (1 - ease((t - 1.02) / .22)) + .1 * S(PI * clamp((t - 1.2) / .22)), hop = t => t < T0 ? 0 : .26 * S(PI * clamp((t - T0) / .5)) ** .8 + .05 * S(PI * clamp((t - 1.2) / .16));
+// i-th cartoon cloud ball with a darker back
+const puff = (K, p, r, c, dark, a = 1) => { if (r < .008) return; K.put(G.ball, dark, p.clone().addScaledVector(BACK, -r * 1.2), r * 1.16, null, a, 4); K.put(G.ball, c, p, r, null, a, 5); };
+
+function design(id, L) {
+  const AXLE = L.axle, M = { ally: true, len: 2, foes: [{ a: YAW + PI, r: 2.4 }], parts: null,
+    cams: { near: { pit: .46, dist: 10.9, fov: 23, yaw: .06, up: .5, dx: .0, dz: -.42 }, hold: { pit: .36, dist: 5.6, fov: 20, yaw: .1, up: .33, dx: .0, dz: -.05 } },
+    load: async get => { clean(); M.parts = [await get(`${id}_base1`), await get(`${id}_gun1`)]; },
+    extra: X => { const K = kit(X, FIX), { t } = X, A = X.at, hold = X.cam === 'hold', at = q => [A[0] + D[0] * along(q), A[1] + D[1] * along(q)];
+      const wear = (i, o) => { const a = turtle(X, i, o), g = gear(a, () => { const g = new THREE.Group(), p = new THREE.Group(); g.add(M.parts[0].clone(), p); p.add(M.parts[1].clone()); p.position.set(...AXLE); g.pivot = p; return g; }); return [a, g.pivot]; };
+      if (hold) { wear(0, { x: A[0] + .2, z: A[1] + .5, yaw: .55, dist: 1.02, happy: false }); wear(1, { x: A[0] - .22, z: A[1] - .78, yaw: 2.35, dist: 1.3 }); return; }
+      const [x, z] = at(t), pw = power(t), [a, P] = wear(0, { x, z, yaw: YAW, dist: 1 + (along(Math.min(t, T0)) - S0) * 1.1 + Math.max(0, t - T0) * 1.1, y: hop(t), happy: t > T0 + .1 }); a.ch.rotation.x = pitchAt(t); a.ch.scale.set(1 + .06 * squat(t) - .05 * pw, 1 - .13 * squat(t), 1 - .05 * squat(t) + .08 * pw); P.rotation.set(0, 0, 0); P.scale.set(1, 1, 1); P.position.set(...AXLE); L.live(P, t, pw);
+      // a point or direction of the turtle's own space at time q
+      const world = (p, q = t, dir = false) => { const v = V(p).multiplyScalar(dir ? 1 : TS).applyAxisAngle(AX, pitchAt(q)).applyAxisAngle(AY, YAW); if (dir) return v; const [x, z] = at(q); return v.add(V([x, X.h(x, z) + hop(q), z])); };
+      const f = chase(K, X, 0, [A[0] + D[0] * (S1 - .98), A[1] + D[1] * (S1 - .98)], YAW + PI, T0, 1.35, YAW); if (!f?.fig) return; f.flash = Math.min(f.flash, .03); const F = p => V([f.x + p[0], X.h(f.x, f.z) + p[1], f.z + p[2]]);
+      if (!f.hit) { const u = ease((t - .4) / .22); f.fig.rotation.set(.3 * u, 0, 0); f.fig.position.set(0, .09 * u, .1 * u); }
+      const u = K.daze(0, T0 + .03, .8, YAW + PI), old = t - T0;
+      // what comes out of the nozzles
+      L.jet(K, X, { t, pw, world, u, F, f, old });
+      if (old > 0 && pw > .05) for (let i = 0; i < 9; i++) { const w = (t * 3.4 + rnd(i)) % 1, s = [(rnd(i * 3) - .5) * 1.1, .1 + .75 * rnd(i * 7), -.35 - 1.5 * w], b = [s[0], s[1], s[2] - .5]; line(K, world(s), world(b), .013 * pw * S(PI * w), i % 2 ? L.speed : '#ffffff'); }
+      // the sand it kicks up: a big cloud round the raccoon and small ones along the track
+      if (old > 0) { const g = V([A[0] + D[0] * (S1 - .5), 0, A[1] + D[1] * (S1 - .5)]); for (let i = 0; i < 15; i++) { const b = i * .016, w = (old - b) / (.36 + .24 * rnd(i * 3)); if (w <= 0 || w >= 1) continue; const an = i * 2.4, R = (.25 + .62 * rnd(i * 5)) * out(w * 1.6), px = g.x + S(an) * R - D[0] * .75 * out(w * 1.3), pz = g.z + C(an) * R * .8 - D[1] * .75 * out(w * 1.3); puff(K, V([px, X.h(px, pz) + .06 + (.1 + .22 * rnd(i * 11)) * out(w) , pz]), (.1 + .1 * rnd(i * 7)) * S(PI * w ** .62), L.sand[i % 3], L.sandDark, 1); }
+        for (let i = 0; i < 16; i++) { const q = T0 + .02 + i * .034, w = (t - q) / .5; if (w <= 0 || w >= 1) continue; const [px, pz] = at(q), s = i % 2 ? 1 : -1, r = .2 + .35 * w; const X2 = px + D[1] * s * r - D[0] * .4, Z2 = pz - D[0] * s * r - D[1] * .4; puff(K, V([X2, X.h(X2, Z2) + .06 + .28 * out(w), Z2]), .1 * S(PI * w ** .6) * (1 - i / 28), L.sand[i % 3], L.sandDark); }
+        for (let i = 0; i < 16; i++) { const w = old / .55; if (w >= 1) continue; const an = YAW + PI + (rnd(i) - .5) * 2.4, v = 1.4 + 2.2 * rnd(i * 3), px = g.x + S(an) * v * old, pz = g.z + C(an) * v * old, y = (1.5 + 2.4 * rnd(i * 9)) * old - 6.5 * old * old; if (y > 0) K.put(G.chunk, L.sandDark, V([px, X.h(px, pz) + y, pz]), .035 * (1 - w * .5)); } }
+      if (u > 0) { if (u < .32) { f.fig.rotation.set(-.3 * S(PI * u / .32), .12 * S(u * 60), .1 * S(u * 48)); f.fig.position.set(0, .1 * S(PI * u / .32), 0); } else K.sway(0, u - .2, .9); K.stars(0, u - .42, 4, L.stars);
+        const g = stick(f, 'chest', () => { const g = new THREE.Group(); [[[0, .1, .15], [.13, .12, .06]], [[.09, 0, .13], [.06, .06, .05]], [[-.09, .16, .11], [.06, .06, .05]], [[-.04, -.05, .14], [.05, .05, .04]]].forEach(([p, s]) => blob(g, L.mess, p, s, G.ball)); return g; }), k = stick(f, 'head', () => { const g = new THREE.Group(); [[[.05, .17, .1], [.1, .07, .08]], [[-.08, .13, .1], [.07, .07, .06]], [[-.01, .06, .2], [.05, .045, .04]]].forEach(([p, s]) => blob(g, L.mess, p, s, G.ball)); return g; }); [g, k].forEach(q => { q && (q.visible = u > .04); }); }
+      K.say(L.word, T0 + .03, .66, V([A[0] + .05, X.h(...A) + 1.75, A[1]]), .62, L.wordC || '#fffaf0', L.wordLine, .05, .2);
+    } }; return M; }
+
+// ------------------------------------------------------------------ what each one blows out
+// bits: thrown backwards from the nozzles all through the burst. o: n per step, v speed, g gravity, life, r, cols, dark, land (they lie there as flat spots)
+const bits = (K, X, e, noz, { step = .02, n = 1, v = 2.4, g = 3, life = .55, r = .07, spread = .5, cols, dark, seed = 0, grow = 1, land = 0, a = 1 }) => { for (let q = T0, i = 0; q < OFF + .14; q += step, i++) { const w = (e.t - q) / life; if (w <= 0 || w >= 1) continue; const p0 = noz.map(p => e.world(p, q)), d = e.world([0, .06, -1], q, true), k = power(q) * .5 + .5; for (let j = 0; j < n; j++) { const s = i * 7 + j * 13 + seed, o = p0[(i + j) % p0.length], A = e.t - q, p = o.clone().addScaledVector(d, v * (.6 + .7 * rnd(s)) * A * (1 - .4 * w)).add(V([(rnd(s + 1) - .5) * spread * A * 3, (rnd(s + 2) - .25) * spread * A * 3 - g * A * A, (rnd(s + 3) - .5) * spread * A * 3])), y = X.h(p.x, p.z), R = r * (.55 + .8 * rnd(s + 4)) * k * (grow > 1 ? mix(.5, grow, out(w)) : 1) * clamp((1 - w) * 3); if (p.y < y + .03) { if (land) { p.y = y + .03; K.put(G.ball, dark, p, [R * 1.5, .012, R * 1.5], null, a, 3); } continue; } const c = cols[s % cols.length]; if (dark) puff(K, p, R, c, dark, a); else K.put(G.ball, c, p, R, null, a); } } };
+export default {
+  jets_a: design('jets_a', { axle: [0, .335, -.1], word: 'FWOOOSH', wordLine: '#0b5b78', speed: '#0b86b0', sand: ['#ffe9b8', '#f0cf93', '#fff6de'], sandDark: '#b98a4d', mess: '#2a2522', stars: ['#19c8ee', '#fff0c9'],
+    live: (P, t, pw) => { P.rotation.x = t < T0 ? -.3 * squat(t) + .06 * S(t * 60) * squat(t) : -.1 * pw + .03 * S(t * 90) * pw; P.position.z = -.1 + .02 * pw * S(t * 120); },
+    jet: (K, X, e) => { const { t, pw, world } = e, N = [[.185, .335, -.31], [-.185, .335, -.31]], d = world([0, 0, -1], t, true);
+      const pre = squat(t), idle = t < T0 ? .12 + .16 * pre : t > END - .1 ? .13 * clamp((2 - t) * 3) * (.5 + .5 * Math.sign(S(t * 34))) : 0, k = Math.max(pw, idle) * (1 + .14 * S(t * 130)); for (const n of N) { const p = world(t < T0 ? [n[0], n[1] + .21 * S(-.3 * pre), -.1 - .21 * C(.3 * pre)] : n), dd = t < T0 ? world([0, S(-.3 * pre), -C(.3 * pre)], t, true) : d, q = K.toward(dd, [0, 1, 0]), r = .13 * (.45 + .55 * clamp(k * 1.4)), l = 1.5 * k; if (l > .03) { K.put(G.flame, '#0a4fa8', p.clone().addScaledVector(BACK, -.03), [r * 1.18, l * 1.07, r * 1.18], q, 1, 4); K.put(G.flame, '#12b4f5', p, [r, l, r], q, 1, 5); K.put(G.flame, '#7deaff', p.clone().addScaledVector(BACK, r * .6), [r * .62, l * .7, r * .62], q, 1, 6); K.put(G.flame, '#ffffff', p.clone().addScaledVector(BACK, r * 1.0), [r * .34, l * .44, r * .34], q, 1, 7); } }
+      if (e.old > 0 && e.old < .09) for (const n of N) K.put(G.burst, '#7deaff', world(n, T0), .5 * (1 - e.old * 5), K.toward(BACK), 1, 6);
+      bits(K, X, e, N, { step: .03, n: 2, v: 5, g: 2, life: .3, r: .04, spread: .4, cols: ['#12b4f5', '#ffffff', '#ffb81c'] });
+      // warm nozzles smoke at the end
+      if (t > OFF + .1) for (let j = 0; j < 8; j++) { const w = (t * 1.5 + j / 8) % 1; const p = world(N[j % 2]).add(V([.05 * S(j * 3), .55 * w, 0])); K.put(G.ball, j % 2 ? '#b9ad98' : '#8b837a', p, .07 * S(PI * w) * clamp((t - OFF - .1) * 5) * clamp((2.05 - t) * 5)); } } }),
+  jets_b: design('jets_b', { axle: [0, .27, -.1], word: 'FSSSHHH', wordLine: '#c4281a', speed: '#a5561f', sand: ['#fff6e6', '#f2d5a0', '#ffffff'], sandDark: '#b9823f', mess: '#fff3dc', stars: ['#ff4a3c', '#ffd23c'],
+    live: (P, t, pw) => { const sh = clamp((t - .12) / .5) * (t < T0 ? 1 : 0); P.rotation.set(.05 * sh * S(t * 95) + .04 * pw * S(t * 80), .05 * sh * S(t * 77), .1 * sh * S(t * 63)); P.position.y = .27 + .02 * sh * Math.abs(S(t * 60)); const s = 1 + .05 * squat(t); P.scale.set(s, s, 1); },
+    jet: (K, X, e) => { const { t, pw, world } = e, N = [[.098, .325, -.36], [-.098, .325, -.36], [0, .452, -.36]], d = world([0, .03, -1], t, true), q = K.toward(d, [0, 1, 0]);
+      if (t < T0) { const s = clamp((t - .2) / .4); for (let i = 0; i < 9; i++) { const w = (t * 3 + i / 9) % 1; K.put(G.ball, i % 3 ? '#fff3dc' : '#c98a52', world(N[i % 3]).add(V([.12 * S(i * 4) * w, .12 * w - .3 * w * w, .1 * C(i * 5) * w])), .04 * s * S(PI * w)); } }
+      if (pw > .03) for (const n of N) { const p = world(n), l = .75 * pw * (1 + .12 * S(t * 110 + n[0] * 40)); K.put(G.flame, '#8a4a20', p.clone().addScaledVector(BACK, -.04), [.1 * pw, l * 1.08, .1 * pw], q, 1, 4); K.put(G.flame, '#ffe7bd', p, [.082 * pw, l, .082 * pw], q); K.put(G.flame, '#ffffff', p.clone().addScaledVector(BACK, .05), [.045 * pw, l * .8, .045 * pw], q, 1, 6); }
+      if (e.old > 0 && e.old < .5) N.forEach((n, i) => { const p = world(n, T0), A = e.old, v = p.add(V([-D[0] * 2.2 * A + .5 * (i - 1) * A, (3.4 + i * .4) * A - 7 * A * A, .9 * A])); if (v.y > X.h(v.x, v.z)) K.put(G.rod, '#ff7a1a', v, [.045, .05, .045], new THREE.Quaternion().setFromEuler(new THREE.Euler(A * 22, i, A * 15))); }); // the caps
+      bits(K, X, e, N, { step: .012, n: 3, v: 3.6, g: 4.2, life: .6, r: .075, spread: .5, grow: 1.5, land: 1, cols: ['#fffaf0', '#ffeccb', '#fffaf0', '#d99a5e'], dark: '#a5652f' });
+      if (t > OFF + .05) for (let i = 0; i < 9; i++) { const w = (t * 2.2 + i / 9) % 1, p = world(N[i % 3]); p.y -= .5 * w * w; K.put(G.ball, i % 2 ? '#fffaf0' : '#d99a5e', p, .04 * (1 - w) * clamp((t - OFF) * 5) * clamp((2.1 - t) * 2.5)); } } }),
+  jets_c: design('jets_c', { axle: [0, .33, -.13], word: 'BLOOOSH', wordLine: '#26247c', wordC: '#ffd3e2', speed: '#3b3fb0', sand: ['#ffe9b8', '#f0cf93', '#fff6de'], sandDark: '#b98a4d', mess: '#26247c', stars: ['#ff4a86', '#ffe3a6'],
+    live: (P, t, pw) => { const br = .025 * S(t * 7), full = ease((t - .22) / .36) * (1 - ease((t - T0) / .05)), pulse = pw * (.5 + .5 * S((t - T0) * 38 + 1.5)); P.scale.set(1 + br + .22 * full - .16 * pulse, 1 + br + .16 * full - .12 * pulse, 1 - .1 * full + .16 * pulse); P.rotation.x = -.05 * full + .05 * pw * S(t * 60); },
+    jet: (K, X, e) => { const { t, pw, world } = e, N = [[0, .303, -.27]], d = world([0, .1, -1], t, true), q = K.toward(d, [0, 1, 0]), pulse = .72 + .28 * S((t - T0) * 38 + 1.5), p = world(N[0]);
+      if (pw > .03) { const r = .15 * pw * pulse, l = 1.05 * pw * (.8 + .2 * pulse); K.put(G.flame, '#14133f', p.clone().addScaledVector(BACK, -.04), [r * 1.2, l * 1.06, r * 1.2], q, 1, 4); K.put(G.flame, '#2f2ea0', p, [r, l, r], q); K.put(G.flame, '#6f7cf0', p.clone().addScaledVector(BACK, r * .75), [r * .3, l * .6, r * .3], q, 1, 6); }
+      bits(K, X, e, N, { step: .013, n: 3, v: 3.4, g: 2.6, life: .62, r: .095, spread: .55, grow: 1.5, land: 1, cols: ['#2f2ea0', '#3b3fb0', '#2f2ea0', '#5a63dc'], dark: '#14133f' });
+      // ink on the sand
+      if (e.old > .1) { [[-.75, .55, 3], [-.05, .3, 5], [.6, .2, 8]].forEach(([s, R, sd], i) => { const c = V([X.at[0] + D[0] * (S1 + s), 0, X.at[1] + D[1] * (S1 + s)]), w = (e.old - .1 - i * .06) / .14, k = 1 - .25 * ease((t - 1.5) / .5); K.splat(c, R * k, '#14133f', sd, w, { spiky: .5 }); K.splat(c, R * .88 * k, '#2f2ea0', sd, w, { spiky: .5, lift: .04, order: 2 }); }); }
+      if (t > OFF + .05) for (let i = 0; i < 5; i++) { const w = (t * 2 + i / 5) % 1, b = world(N[0]).add(V([.04 * S(i * 3), -.42 * w * w, 0])); K.put(G.ball, '#2f2ea0', b, .035 * (1 - w) * clamp((t - OFF) * 5) * clamp((2.05 - t) * 3)); } } }),
+};

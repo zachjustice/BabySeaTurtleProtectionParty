@@ -62,6 +62,7 @@ Until a slot in `js/slots.js` has a `file`, the game draws a placeholder. To swa
 - `prop`: origin on the ground.
 - An empty named `muzzle` sets where shots start on screen.
 - `held`: a blade's cutting edge faces -y. A mesh or group named `food...` in a snack is hidden when the bowl is empty.
+- `worn`: a mesh named `straps` stays with the shell when a turret turns, and is drawn once however much a turtle carries. One named `head` follows the head.
 - `look: 'toon'`: vertex colours, 8-bit RGBA. Alpha is how much light and shadow apply (255 normal, 0 glows). No textures. `look: 'own'` keeps the file's materials.
 - Animation clips by name if the model has them: `idle`, `move`, `attack`.
 - Under 3,000 triangles for held, worn, shots and props. Under 8,000 for bodies in toon.

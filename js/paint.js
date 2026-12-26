@@ -38,7 +38,7 @@ uniform vec4 tint;
 #endif
 void main() { vec3 n = normalize(vN), C = vC;
 #ifdef PAINT
-float blot = sin(vP.x * 21. + 1.) * sin(vP.z * 17. + 2.) * sin(vP.y * 9. + 1.) + n.y * .55 + .3 * sin(vP.x * 47. + vP.z * 39.) * step(n.y, .55); C = mix(mix(C, vec3(1., .62, .8), .42), vec3(.878, .27, .58), smoothstep(.09, .15, blot));
+float blot = sin(vP.x * 21. + 1.) * sin(vP.z * 17. + 2.) * sin(vP.y * 9. + 1.) + n.y * .55 + .3 * sin(vP.x * 47. + vP.z * 39.) * step(n.y, .55); C = mix(mix(C, vec3(.8, .68, .95), .42), vec3(.541, .388, .659), smoothstep(.09, .15, blot));
 #endif
 #ifdef TINT
 C = mix(C, tint.rgb * (.45 + .75 * dot(C, vec3(.3, .59, .11))), tint.a);

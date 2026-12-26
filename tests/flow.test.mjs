@@ -75,3 +75,7 @@ test('a level finished in a stale tab adds its pay to the newer save', () => {
   assert.equal(a.sync(), false); assert.equal(a.player.rounds, 0); // not in the middle of a level
   assert.equal(a.finish(result()), true); const q = d.load(); assert.equal(q.money, p.money + 225); assert.equal(q.rounds, 3); assert.equal(q.level, 3); assert.equal(q.owned.shovel, 1); assert.deepEqual(a.player, q); assert.equal(a.finish(result()), false); assert.equal(d.load().money, q.money);
 });
+test('buying, equipping and undoing say so, so models can load ahead', () => {
+  const d = disk(), n = []; d.save({ ...newPlayer(), money: 500 }); const f = createFlow({ ...d, changed: () => n.push([f.question?.id, ...f.player.slots]) });
+  f.buy('shovel'); assert.deepEqual(n.at(-1), ['shovel', 'broom', null, null]); f.equip('shovel', 1); assert.deepEqual(n.at(-1).slice(1), ['broom', 'shovel', null]); f.undo(); assert.deepEqual(n.at(-1).slice(1), ['broom', null, null]); const k = n.length; f.select('gun'); f.buy('rocket'); assert.equal(n.length, k);
+});
