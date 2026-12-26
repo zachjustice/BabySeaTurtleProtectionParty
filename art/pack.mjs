@@ -2,7 +2,7 @@
 import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS, KHRMeshQuantization } from '@gltf-transform/extensions'; import { prune } from '@gltf-transform/functions'; import { MeshoptSimplifier as MS } from 'meshoptimizer';
 await MS.ready; const enc = c => { c = Math.min(1, Math.max(0, c)); return Math.round(255 * (c <= .0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - .055)); };
 // largest shape error allowed, in metres
-const ERR = { ranger: .0027, teen_cap: .0026, teen_long: .0026, turtle: .0022, raccoon: .0024, gull_fly: .0022, level: .005 };
+const ERR = { ranger: .0028, teen_cap: .0027, teen_long: .0027, turtle: .0014, raccoon: .0017, gull_fly: .0016, level: .005 };
 export async function pack(name, glb) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS), doc = await io.readBinary(glb);
   doc.createExtension(KHRMeshQuantization).setRequired(true); const buf = doc.getRoot().listBuffers()[0], mat = doc.createMaterial('m'); doc.getRoot().listNodes().find(n => n.getName() === 'ground')?.dispose(); for (const m of doc.getRoot().listMeshes()) if (!doc.getRoot().listNodes().some(n => n.getMesh() === m)) m.dispose();
