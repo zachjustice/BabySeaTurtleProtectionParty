@@ -53,6 +53,10 @@ test('dash attack: a click in a dash or just after cuts through, and the combo g
   const late = rig(['broom'], [], 50, FIGHT); late.inp.dash = true; late.run(.5); late.tap(.1); assert.equal(late.ev('dashattack').length, 0); const not = rig(['broom'], [], 50, { dash: 1 }); not.inp.dash = true; not.run(.05).tap(.1); assert.equal(not.ev('dashattack').length, 0);
   const shot = P => { const g = rig(['spear'], [[3, 0]], 50, P); g.inp.dash = true; g.inp.mz = 1; g.run(.02); g.inp.mz = 0; g.inp.ax = -7; return g.tap(.5).hurt()[0]; }; assert.equal(shot(FIGHT), shot({ dash: 1 }) * 1.5);
 });
+test('a dash keeps the combo: hit, hit, dash, click is still the big one', () => { const g = rig(['broom'], [], 50, FIGHT).tap(.36).tap(.36); g.inp.dash = true; g.run(.08).tap(.1); assert.equal(g.s.ranger.act.combo, 2); assert.equal(g.ev('dashattack').length, 0); const h = rig(['broom'], [], 50, FIGHT).tap(.36); h.inp.dash = true; h.run(.08).tap(.5); assert.equal(h.ev('dashattack').length, 1); h.tap(.05); assert.equal(h.s.ranger.act.combo, 2); });
+test('thieves show it before they grab, and a hit in that time stops them', () => {
+  for (const hit of [false, true]) { const g = rig(['broom'], [[4, 0, 'raccoon']]), t = g.s.turtles[0], f = g.all[0]; for (const q of g.s.turtles) q.wait = 1e9; Object.assign(t, { state: 'crawl', x: -5, z: 0, lane: 0 }); f.state = 'in'; while (!g.ev('warn').length) g.run(1 / 60); const at = g.s.t; if (hit) g.s.hit(f, { dmg: 0, x: f.x - 1, z: f.z, src: 'jump' }); g.run(.55); assert.equal(g.ev('grab').length, hit ? 0 : 1); if (!hit) assert.ok(g.s.t - at > .35); }
+});
 test('buster: three swings, the third biggest, starts over after a pause', () => {
   const g = rig(['buster'], [[2, 0]], 500, FIGHT), seen = [], swing = () => { g.tap(1 / 60); const a = g.s.ranger.act; seen.push(a.combo); assert.equal(a.id, 'buster'); const M = g.s.arms.moves().swat; assert.equal(M, WEAPONS.buster[0].combo[a.combo]); let t = 0; while (g.s.ranger.act === a) { g.run(1 / 60); t += 1 / 60; } assert.ok(Math.abs(t - M.time) < .03); };
   for (let i = 0; i < 4; i++) swing(); g.run(.8); swing(); swing(); assert.deepEqual(seen, [0, 1, 2, 0, 0, 1]);
