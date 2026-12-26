@@ -53,7 +53,7 @@ export const TOON = mat({}, { SHADOWED: 1 }), PAINTED = mat({}, { SHADOWED: 1, P
 // The store is lit by a low evening sun.
 export const EVENING_FROM = new THREE.Vector3(-13, 19, 17), EVENING = mat({ fragmentShader: shade(lin('#ffe2ae', .74), lin('#e6b79a', .42), lin('#d3cfe0', .46), EVENING_FROM) }, { SHADOWED: 1 });
 // Realistic look for the turtle god and the mecha. c: colour, alpha glows. n: red and green normal, blue roughness, alpha metal.
-// opt: wet 0..1, gain (brightness), glow (strength of the glowing parts)
+// opt: wet 0..1, gain (brightness), glow (strength of the glowing parts), rim (warm light along the outline, on what faces up)
 export function real(c, n, opt = {}) {
   return new THREE.ShaderMaterial({ uniforms: { live: uni.live, still: uni.fixed, liveM: uni.liveM, fixedM: uni.fixedM, tc: { value: c }, tn: { value: n }, wet: { value: opt.wet ?? 0 }, gain: { value: opt.gain ?? 1 }, glow: { value: opt.glow ?? 1 }, flash: { value: 0 }, waterY: { value: opt.waterY ?? -99 } },
     vertexShader: `varying vec2 vU; varying vec3 vN, vW, vL, vF; uniform mat4 liveM, fixedM;
@@ -72,7 +72,7 @@ float under = smoothstep(.5, -.1, vW.y - waterY), W = clamp(wet + under, 0., 1.)
 col *= mix(1., .12, C.a * (1. - min(glow, 1.))); vec3 L = vec3(${DIR}), H = normalize(L + V); float s = texture(live, vL) * texture(still, vF), nl = max(dot(n, L), 0.) * s, nv = max(dot(n, V), .03), nh = max(dot(n, H), 0.), al = rough * rough, a2 = al * al, D = a2 / (3.1416 * pow(nh * nh * (a2 - 1.) + 1., 2.)), kk = al * .5, G = .25 / ((nv * (1. - kk) + kk) * (max(dot(n, L), .03) * (1. - kk) + kk));
 vec3 F0 = mix(vec3(.04 + .03 * W), col, metal), F = F0 + (1. - F0) * pow(1. - max(dot(V, H), 0.), 5.), Fe = F0 + (max(vec3(1. - rough), F0) - F0) * pow(1. - nv, 5.);
 vec3 amb = mix(vec3(.36, .29, .20), vec3(.62, .70, .74), n.y * .5 + .5), sun = vec3(3.3, 2.95, 2.4);
-vec3 o = col * (1. - metal) * (amb * .8 + sun * nl * .42) + min(D * G, 9.) * F * sun * nl * .8 + env(reflect(-V, n), rough) * Fe * mix(.9, .55, rough);
+vec3 o = col * (1. - metal) * (amb * .8 + sun * nl * .42) + min(D * G, 9.) * F * sun * nl * .8 + env(reflect(-V, n), rough) * Fe * mix(.9, .55, rough);${opt.rim ? ` o += vec3(1., .74, .42) * ${opt.rim.toFixed(3)} * pow(1. - max(dot(g, V), 0.), 2.5) * smoothstep(-.35, .5, g.y);` : ''}
 o = o * (2.51 * o + .03) / (o * (2.43 * o + .59) + .14); o = pow(clamp(o, 0., 1.), vec3(1. / 2.2)); o = mix(o, min(C.rgb * (1. + .8 * glow), 1.), C.a * min(glow, 1.)); gl_FragColor = vec4(mix(o, vec3(1., .97, .91), flash), 1.); }`.replace('float(FLIP)', opt.flip ? '-1.' : '1.') });
 }
 // Sand and sea have light and fixed shadows baked in. Alpha: how much sun is left to block.

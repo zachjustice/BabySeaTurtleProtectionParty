@@ -51,8 +51,9 @@ def thin(objs, count, name, small=0., voxel=0.):
 def remesh(o, voxel):
     """Clean closed skin: no crumbs, no inner walls. Do this to sculpts before thin()."""
     m = o.modifiers.new('r', 'REMESH'); m.mode = 'VOXEL'; m.voxel_size = voxel; pick([o], o); bpy.ops.object.modifier_apply(modifier='r'); return o
-def unwrap(objs, scale=None, relax=None, angle=66, margin=.002):
-    """One uv sheet for all objs. relax: {object: passes} cuts the sheet on a smoothed copy of a bumpy mesh, so it falls into few large pieces. -1 keeps the uv an object already has. scale: {object: more or less room than its size gives}."""
+def unwrap(objs, scale=None, relax=None, angle=66, margin=.002, even=None):
+    """One uv sheet for all objs. relax: {object: passes} cuts the sheet on a smoothed copy of a bumpy mesh, so it falls into few large pieces. -1 keeps the uv an object already has. scale: {object: more or less room than its size gives}.
+    even: {object: f(places) -> room} keeps only the cuts of that sheet and flattens each piece again on the true shape, so nothing smears; f gives some places more room."""
     for o in objs:
         me = o.data; me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool)); n = (relax or {}).get(o, 0); P = verts(o)
         if n > 0:
@@ -62,9 +63,35 @@ def unwrap(objs, scale=None, relax=None, angle=66, margin=.002):
             me.vertices.foreach_set('co', Q.astype(np.float32).ravel()); me.update()
         pick([o], o); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); n < 0 or bpy.ops.uv.smart_project(angle_limit=math.radians(angle), island_margin=0, area_weight=.3); bpy.ops.object.mode_set(mode='OBJECT')
         if n > 0: me.vertices.foreach_set('co', P.astype(np.float32).ravel()); me.update()
+        if even and o in even: flatten(o, even[o])
         # true size on the sheet, then the wanted share
         me.calc_loop_triangles(); t = np.array([x.loops[:] for x in me.loop_triangles]); uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers.active.data.foreach_get('uv', uv); uv = uv.reshape(-1, 2); a, b, c = uv[t[:, 0]], uv[t[:, 1]], uv[t[:, 2]]; area = np.abs((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])).sum() / 2; k = math.sqrt(sum(p.area for p in me.polygons) / max(area, 1e-9)) * (scale or {}).get(o, 1) * .02; me.uv_layers.active.data.foreach_set('uv', (uv * k).ravel())
-    pick(objs, objs[0]); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, margin=margin, shape_method='CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT')
+    pick(objs, objs[0]); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, margin=margin, shape_method='CONCAVE', **({'margin_method': 'ADD'} if even else {})); bpy.ops.object.mode_set(mode='OBJECT')
+def flatten(o, room):
+    """Flattens the pieces of o's uv sheet again with the least stretch. room(places) -> how much more sheet each piece gets."""
+    from bpy_extras.mesh_utils import mesh_linked_uv_islands
+    me = o.data; C = np.array([p.center[:] for p in me.polygons]); isl = mesh_linked_uv_islands(me); tag = np.zeros(len(C), int); pick([o], o)
+    for i, f in enumerate(isl): tag[f] = i
+    side = {}
+    for p in me.polygons:
+        for k in p.edge_keys: side.setdefault(k, []).append(p.index)
+    keys = [e.key for e in me.edges]
+    for go in range(9):
+        me.edges.foreach_set('use_seam', [len({tag[f] for f in side[k]}) > 1 for k in keys]); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.unwrap(method='ANGLE_BASED', fill_holes=False, margin=0); bpy.ops.uv.unwrap(method='MINIMUM_STRETCH', fill_holes=False, margin=0, iterations=40); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode='OBJECT')
+        uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers.active.data.foreach_get('uv', uv); uv = uv.reshape(-1, 2); q, w = stretch(o, True); bad = 0
+        for f in mesh_linked_uv_islands(me):      # a piece that has shrunk to a dot or smears is cut in two across its longest side
+            f = np.array(f); i = [j for g in f for j in me.polygons[g].loop_indices]
+            if len(f) > 3 and (np.ptp(uv[i], axis=0).max() < 1e-5 or (q[f] > 1.8) @ w[f] > .25 * w[f].sum()): ax = np.ptp(C[f], axis=0).argmax(); tag[f[C[f][:, ax] > np.median(C[f][:, ax])]] += 1000000 * (go + 1) + int(f[0]) * 100; bad += 1
+        if not bad: break
+    L = me.uv_layers.active.data; uv = np.empty(len(me.loops) * 2, np.float32); L.foreach_get('uv', uv); uv = uv.reshape(-1, 2); k = room(C); isl = mesh_linked_uv_islands(me)
+    for f in isl: i = [j for q in f for j in me.polygons[q].loop_indices]; m = uv[i].mean(0); uv[i] = (uv[i] - m) * float(np.mean(k[f])) + m
+    L.foreach_set('uv', uv.ravel()); print('pieces', o.name, len(isl), 'left bad', bad, 'stretch', stretch(o))
+def stretch(o, each=False):
+    """Longest over shortest way a face is pulled on the sheet: middle, worst 10 % and worst 2 % of the surface."""
+    me = o.data; me.calc_loop_triangles(); T = np.array([t.loops[:] for t in me.loop_triangles]); V = np.array([t.vertices[:] for t in me.loop_triangles]); uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers.active.data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)[T].astype(float); P = verts(o)[V]; a, b = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]; x = np.linalg.norm(a, axis=1) + 1e-9; e = a / x[:, None]; c = (b * e).sum(1); d = np.linalg.norm(b - c[:, None] * e, axis=1) + 1e-9
+    M = np.stack([uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]], 2) @ np.linalg.inv(np.stack([np.stack([x, c], 1), np.stack([x * 0, d], 1)], 1)); s = np.linalg.svd(M, compute_uv=False); r = s[:, 0] / np.maximum(s[:, 1], 1e-9); i = np.argsort(r); w = np.cumsum((x * d)[i])
+    if each: k = np.array([t.polygon_index for t in me.loop_triangles]); A = np.bincount(k, x * d); return np.bincount(k, r * x * d) / np.maximum(A, 1e-12), A
+    return [round(float(r[i][np.searchsorted(w, w[-1] * q)]), 2) for q in (.5, .9, .98)]
 
 def show_uv(objs, path, n=1000):
     """Picture of the uv sheet, one colour for each object."""
@@ -100,10 +127,11 @@ def _show(mats, kind):
             if old is not None: nt.links.new(old, out.inputs[0])
     return back
 def bake(high, low, path, size=2048, reach=.12, samples=8, ao=24, ao_dist=1.5, ao_dark=.75):
-    """Bakes high onto low (which has a uv map) and writes <path>_c.png and <path>_n.png. reach: how far, in metres, the two surfaces may be apart.
+    """Bakes high onto low (which has a uv map) and writes <path>_c.png and <path>_n.png. reach: how far, in metres, the two surfaces may be apart (one number, or one for each group).
     high and low may be equal-length lists of groups: each group is baked only from its own sources, so neighbours don't bleed into each other."""
     from PIL import Image
     if not isinstance(low, (list, tuple)): high, low = [high], [low]
+    reach = list(reach) if isinstance(reach, (list, tuple)) else [reach] * len(low)
     s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.use_denoising = False; s.render.bake.use_selected_to_active = True; s.render.bake.margin = 0; s.view_settings.view_transform = 'Standard'; s.view_settings.look = 'None'; s.view_settings.exposure = 0
     if s.world is None: s.world = bpy.data.worlds.new('w')
     s.world.light_settings.distance = ao_dist; mats = {m for g in high for o in g for m in o.data.materials if m and m.use_nodes}; tm = bpy.data.materials.new('target'); tm.use_nodes = True; tn = tm.node_tree.nodes.new('ShaderNodeTexImage'); tm.node_tree.nodes.active = tn; I = {}
@@ -112,9 +140,9 @@ def bake(high, low, path, size=2048, reach=.12, samples=8, ao=24, ao_dist=1.5, a
     for o in bpy.data.objects: o.hide_render = True
     def run(kind, typ, n, **k):
         im = bpy.data.images.new('b_' + kind, size, size, alpha=False, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; tn.image = im; s.cycles.samples = n; t = time.time()
-        for i, (g, l) in enumerate(zip(high, low)):
+        for i, (g, l, far) in enumerate(zip(high, low, reach)):
             for o in g: o.hide_render = False
-            l.hide_render = False; pick(list(g) + [l], l); bpy.ops.object.bake(type=typ, use_clear=i == 0, cage_extrusion=reach, max_ray_distance=reach * 2.2, **k)
+            l.hide_render = False; pick(list(g) + [l], l); bpy.ops.object.bake(type=typ, use_clear=i == 0, cage_extrusion=far, max_ray_distance=far * 2.2, **k)
             for o in list(g) + [l]: o.hide_render = True
         a = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(a); I[kind] = a.reshape(size, size, 4)[::-1, :, :3].copy(); bpy.data.images.remove(im); print('baked', kind, f'{time.time() - t:.0f}s', flush=True)
     b = _show(mats, 'colour'); run('colour', 'EMIT', samples); b(); b = _show(mats, 'rest'); run('rest', 'EMIT', samples); b(); run('normal', 'NORMAL', samples, normal_space='TANGENT'); run('ao', 'AO', ao)
@@ -124,10 +152,27 @@ def bake(high, low, path, size=2048, reach=.12, samples=8, ao=24, ao_dist=1.5, a
     for l in low:
         L = l.data.uv_layers.active.data
         for p in l.data.polygons: d.polygon([(L[i].uv[0] * size - .5, (1 - L[i].uv[1]) * size - .5) for i in p.loop_indices], fill=1)
-    near = distance_transform_edt(np.asarray(k) == 0, return_distances=False, return_indices=True)
+    near = distance_transform_edt((np.asarray(k) == 0) | (I['colour'].sum(-1) <= 0) | (I['rest'].sum(-1) <= 0), return_distances=False, return_indices=True)      # a pixel on an edge that no ray reached is black: it is filled too, or it shows as a dark seam
     for n in I: I[n] = I[n][near[0], near[1]]
     enc = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055); q = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8); glow = I['rest'][..., 2:]; shade = np.maximum(1 - ao_dark * (1 - I['ao'][..., :1]), glow)
     Image.fromarray(q(np.dstack([enc(I['colour'] * shade), glow])), 'RGBA').save(path + '_c.png'); Image.fromarray(q(np.dstack([I['normal'][..., :2], I['rest'][..., 0], I['rest'][..., 1]])), 'RGBA').save(path + '_n.png')
+
+def heal(o, path, wide=7.):
+    """Hides the cuts of o's uv sheet in <path>_c.png: along a cut both sides are drawn toward their middle colour, fading out over `wide` pixels. What another piece owns stays as it is."""
+    from PIL import Image, ImageDraw; from scipy.ndimage import distance_transform_edt, map_coordinates; from scipy.spatial import cKDTree; from bpy_extras.mesh_utils import mesh_linked_uv_islands
+    me = o.data; im = np.asarray(Image.open(path + '_c.png')).astype(float); n = im.shape[0]; L = me.uv_layers.active.data; px = lambda i: np.array([L[i].uv[0] * n - .5, (1 - L[i].uv[1]) * n - .5]); k = Image.new('I', (n, n)); d = ImageDraw.Draw(k); side = {}; at = [tuple(round(x, 4) for x in v.co) for v in me.vertices]
+    for t, f in enumerate(mesh_linked_uv_islands(me), 1):
+        for q in f:
+            I = list(me.polygons[q].loop_indices); U = [px(i) for i in I]; d.polygon([tuple(u) for u in U], fill=t); c = np.mean(U, 0)
+            for a, b in zip(range(len(I)), [*range(1, len(I)), 0]): e = sorted([(at[me.loops[I[a]].vertex_index], a), (at[me.loops[I[b]].vertex_index], b)]); side.setdefault((e[0][0], e[1][0]), []).append((U[e[0][1]], U[e[1][1]], c, t))
+    P, D, T = [], [], []; look = lambda p: np.stack([map_coordinates(im[..., j], [p[:, 1], p[:, 0]], order=1, mode='nearest') for j in range(3)], 1)
+    for v in side.values():
+        if len(v) != 2 or max(np.abs(v[0][j] - v[1][j]).max() for j in (0, 1)) < .05: continue
+        m = max(2, int(2 * max(np.linalg.norm(w[1] - w[0]) for w in v))); u = np.linspace(0, 1, m)[:, None]; E = [w[0] * (1 - u) + w[1] * u for w in v]; C = []
+        for w, e in zip(v, E): r = (w[1] - w[0])[::-1] * (-1, 1); r = r / max(np.linalg.norm(r), 1e-9); C.append(look(e + r * np.sign((w[2] - w[0]) @ r) * .6))
+        for w, e, j in zip(v, E, (0, 1)): P.append(e); D.append((C[1 - j] - C[j]) / 2); T.append(np.full(m, w[3]))
+    P, D, T = map(np.concatenate, (P, D, T)); k = np.asarray(k); y, x = np.nonzero(k); g, i = cKDTree(P).query(np.c_[x, y], 24, distance_upper_bound=wide); ok = np.isfinite(g); i[~ok] = 0; ok &= T[i] == k[y, x][:, None]; near = np.where(ok, g, 99).min(1); w = np.where(ok, 1 / (.3 + g) ** 2, 0) * (g < near[:, None] + 1.5); s = np.maximum(w.sum(1), 1e-9)
+    im[y, x, :3] += (D[i] * w[..., None]).sum(1) / s[:, None] * (np.clip(1 - near / wide, 0, 1) ** 1.5)[:, None]; far, j = distance_transform_edt(k == 0, return_indices=True); edge = (far > 0) & (far < 3); im[edge, :3] = im[j[0][edge], j[1][edge], :3]; Image.fromarray((np.clip(im, 0, 255) + .5).astype(np.uint8), 'RGBA').save(path + '_c.png'); print('healed', o.name, len(P))
 
 # ------------------------------------------------------------------ skeleton and file
 def skeleton(bones):
