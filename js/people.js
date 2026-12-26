@@ -72,12 +72,12 @@ export class RangerMotion {
   // up: which way the back of a blade faces. The broom ignores it.
   static READY = { a: [.18, .96, .26], d: [-.42, .8, .22], tL: .05, tR: .24, up: [0, .2, -1] };
   // how each held item is carried. twist: shoulders. A null grip leaves that hand free: L and R say where it goes.
-  // back and rise: recoil. dash: how much further it goes as she leans.
+  // back and rise: recoil. dash: how much further it goes as she leans. right: the same, only when she leans to her right. away: the same for each unit she leans back, less and less from .15 on, as her belly stays where it is.
   static CARRY = {
     shovel: { a: [.18, .94, .25], d: [-.42, .8, .16], up: [0, .2, -1], dash: [.04, -.04, .04] }, hammer: { a: [.06, .88, .28], d: [-.78, .45, .42], up: [0, .2, -1], butt: .32 }, // The camera looks down at 45 degrees. A blade that points at it disappears, so these two stay low or lie flat.
     ninja: { a: [-.06, .96, .27], d: [-.85, -.2, -.75], up: [1, .15, -.4], turn: -.3 }, buster: { a: [-.09, 1.3, .44], d: [-.3, .1, -1], up: [1, .1, -.3], turn: -.42, butt: .19, over: { a: [-.1, 1.15, .46], d: [-.9, .7, .7] }, dash: [-.2, -.06, -.06] },
-    paintgun: { a: [-.14, 1.02, .24], d: [.05, 0, 1], twist: -.62, back: .05, rise: .1, dash: [.02, -.08, -.05] }, handgun: { a: [-.02, 1.22, .4], d: [.02, 0, 1], twist: -.08, back: .07, rise: .35 }, ak47: { a: [-.1, 1.15, .17], d: [.05, 0, 1], twist: -.72, back: .05, rise: .07 }, rocket: { a: [-.31, 1.2, .19], d: [.05, .02, 1], twist: -.6, back: .16, rise: .22 },
-    airhorn: { a: [-.25, 1.06, .3], d: [.12, .35, 1], one: true }, ball: { a: [0, 1.02, .4], d: [0, 0, 1], two: .25 }, spear: { a: [-.2, 1.02, -.36], d: [.12, .06, 1], twist: .35 }, boomerang: { a: [-.27, 1, .32], d: [0, 1, .25], one: true }, fireball: { a: [-.24, 1.38, .4], d: [0, 0, 1], palm: true },
+    paintgun: { a: [-.14, 1.02, .24], d: [.05, 0, 1], twist: -.62, back: .05, rise: .1, dash: [.02, -.08, -.05] }, handgun: { a: [-.02, 1.22, .4], d: [.02, 0, 1], twist: -.08, back: .07, rise: .35 }, ak47: { a: [-.1, 1.15, .17], d: [.05, 0, 1], twist: -.72, back: .05, rise: .07 }, rocket: { a: [-.31, 1.2, .19], d: [.05, .02, 1], twist: -.6, back: .16, rise: .22, right: [-.04, 0, -.04] },
+    airhorn: { a: [-.25, 1.06, .3], d: [.12, .35, 1], one: true }, ball: { a: [0, 1.02, .4], d: [0, 0, 1], two: .25, away: [0, 1.2, 1.1], right: [0, 0, .02] }, spear: { a: [-.2, 1.02, -.36], d: [.12, .06, 1], twist: .35 }, boomerang: { a: [-.27, 1, .32], d: [0, 1, .25], one: true }, fireball: { a: [-.24, 1.38, .4], d: [0, 0, 1], palm: true },
   };
   static swat(phi) { const y = phi * .85; return { a: [.02 * K(y) + .28 * S(y), 1.05, .28 * K(y)], d: [S(phi) * .96, -.02, K(phi)], tL: .05, tR: .2, up: [-K(phi), 0, S(phi)] }; }
   // overhead it goes beside the hat
@@ -173,7 +173,7 @@ export class RangerMotion {
     { // What she holds goes with her shoulders: always if it is aimed or thrown, only in a dash and just after if it is swung. Recoil, throws and swings have their own moves.
       const go = p.dashT > 0 && !up && !a; this.rush = a ? 0 : mix(this.rush, go ? 1 : 0, near(24, dt)); this.late = go ? 1 : a || up ? 0 : this.late * Math.exp(-3 * dt); if (!aimed && a) this.sway.v = [0, 0], this.sway.d = [0, 0];
       const v = this.sway.to(aimed ? up ? lean : dash(tilt).map((e, i) => e - i * .02) : lean.map(e => e * this.late), dt), F = R.follow(v, aimed ? drop : .14 * this.rush, aimed ? HEAD : SHOULDER); if (!aimed) F.forEach((e, i) => { F[i] = e * .9 - (i === 2 ? v[1] * .5 : 0); }); // a swung item goes .5 of the way forward already
-      if (hold?.dash) { const w = ease(Math.hypot(...v) / .3); hold.dash.forEach((e, i) => { F[i] += e * w; }); } const to = q => q.map((e, i) => e + F[i]); bar = { ...bar, a: to(bar.a) }; for (const n in hands) hands[n] = to(hands[n]);
+      if (hold?.dash) { const w = ease(Math.hypot(...v) / .3); hold.dash.forEach((e, i) => { F[i] += e * w; }); } [[!G?.gone && hold?.away, Math.tanh(Math.max(0, -v[1]) / .15) * .15], [hold?.right, ease(-v[0] / .25)]].forEach(([q, w]) => q && q.forEach((e, i) => { F[i] += e * w; })); const to = q => q.map((e, i) => e + F[i]); bar = { ...bar, a: to(bar.a) }; for (const n in hands) hands[n] = to(hands[n]);
     }
     // from the last pose to this one. The further the tip has to go, the longer it takes.
     if (fresh) { this.mode = mode; const far = this.last ? R.gap(this.last, bar, len) : 0; if (G?.name !== this.item) { this.item = G?.name; from = Math.max(from, .16); } this.was = far > .2 || from ? this.last : null; this.wasT = 0; this.wasFor = Math.max(from, clamp(far * .07, 0, a ? .12 : p.air?.dive ? .08 : .28)); }
