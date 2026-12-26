@@ -1,4 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
+import { ITEM } from '../js/catalog.js';
 import { createFlow } from '../js/flow.js';
 import { ITEMS } from '../js/catalog.js';
 import { newPlayer, load, save, buy, equip, startLevel } from '../js/player.js';
@@ -35,7 +36,7 @@ test('leaving the question hangs the weapon on the free hook, or keeps the three
   f.buy('paintgun'); assert.equal(f.leave(), null); assert.equal(f.question, null); f.buy('spear'); assert.deepEqual(f.start().slots, ['broom', 'ball', 'airhorn']); same();
 });
 test('undo takes back one purchase with its money, level, pick and slot', () => {
-  const { f, same } = open({ ...full(), money: 2000 }), start = f.player; f.buy('fireball'); f.equip('fireball', 0); assert.deepEqual(f.lastBuy, { id: 'fireball', name: 'Fireball', price: 250 }); assert.equal(f.undo(), true); assert.deepEqual(f.player, start); assert.equal(f.lastBuy, null); assert.equal(f.undo(), false); same();
+  const { f, same } = open({ ...full(), money: 2000 }), start = f.player; f.buy('fireball'); f.equip('fireball', 0); assert.deepEqual(f.lastBuy, { id: 'fireball', name: 'Fireball', price: ITEM.fireball.price[0] }); assert.equal(f.undo(), true); assert.deepEqual(f.player, start); assert.equal(f.lastBuy, null); assert.equal(f.undo(), false); same();
   f.buy('fireball'); assert.equal(f.undo(), true); assert.equal(f.question, null); f.buy('fireball'); f.buy('demon', 'flying'); assert.deepEqual(f.item('demon').picks, ['Flying']); const money = f.player.money; f.undo(); assert.equal(f.player.money, money + 400); assert.deepEqual(f.item('demon').picks, []); assert.equal(f.player.owned.fireball, 1); same();
 });
 test('undo ends when the level starts and never takes back pay', () => { const { f } = open({ money: 500 }); f.buy('shovel'); assert.equal(f.start(), f.player); assert.equal(f.undo(), false); assert.equal(f.question, null); f.buy('run'); f.finish(result()); assert.equal(f.undo(), false); });
