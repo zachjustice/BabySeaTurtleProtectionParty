@@ -15,10 +15,10 @@ export function createSignature({ scene, cam, ground, ranger, broom }) {
   // copies: the ranger's shape at one moment, in one colour
   let ghosts = null, next = 0; const parts = () => ranger.meshes.filter(m => { if (!m.visible) return false; for (let q = m; q; q = q.parent) if (q === broom) return false; return true; });
   const make = () => { const n = ranger.meshes.reduce((a, m) => a + m.geometry.attributes.position.count, 0), k = ranger.meshes.reduce((a, m) => a + (m.geometry.index?.count || 0), 0); return Array.from({ length: GHOSTS }, () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(k), 1)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#19c8ee', transparent: true })); m.frustumCulled = false; m.visible = false; m.renderOrder = 4; m.t = 0; scene.add(m); return m; }); };
-  function ghost(x, z) {
+  function ghost(x, z, color = '#19c8ee') {
     ghosts ??= make(); const m = ghosts[next = (next + 1) % GHOSTS], P = m.geometry.attributes.position, I = m.geometry.index; let v = 0, i = 0;
     for (const q of parts()) { const c = q.geometry.attributes.position.count, x = q.geometry.index; if (!x) continue; q.updateWorldMatrix(true, false); for (let k = 0; k < c; k++) { q.getVertexPosition(k, V).applyMatrix4(q.matrixWorld); P.setXYZ(v + k, V.x, V.y, V.z); } for (let k = 0; k < x.count; k++) I.array[i++] = x.array[k] + v; v += c; }
-    m.geometry.setDrawRange(0, i); P.needsUpdate = I.needsUpdate = true; m.t = FADE; m.x = x; m.z = z; m.visible = false; // step() shows it once she has left it
+    m.geometry.setDrawRange(0, i); P.needsUpdate = I.needsUpdate = true; m.material.color.set(color); m.t = FADE; m.x = x; m.z = z; m.visible = false; // step() shows it once she has left it
   }
   // slash marks: long thin diamonds that face the camera
   const thin = new THREE.BufferGeometry(); thin.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 0, -.05, 0, 1, 0, 0, 0, .05, 0], 3)); thin.setIndex([0, 1, 2, 0, 2, 3]);
