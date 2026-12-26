@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { godPose, createBlend, headTurn, part, swell, jetFront, wideView, createGod } from '../js/god.js';
+import { godPose, createBlend, headTurn, part, swell, jetFront, wideView, createFollow, createGod } from '../js/god.js';
 import fs from 'fs'; import * as THREE from '../lib/three.module.min.js'; import { startLevel } from '../js/player.js'; import { newPlayer } from '../js/player.js';
 const STATES = ['arrive', 'wait', 'tsunami', 'water', 'leave'], DUR = { arrive: 2.6, wait: 2, tsunami: 3.2, water: 3, leave: 2.2 }, dt = 1 / 60;
 test('the head turns the way the target lies', () => {
@@ -41,4 +41,12 @@ test('the wave is up soon after the slam and stays where the rules have it', asy
 });
 test('nothing breaks on a missing god, a length of 0 or a time that is not a number, and clear() leaves nothing', async () => {
   const scene = new THREE.Scene(), god = createGod(scene); await god.load([rigged(), null, null]); for (const state of STATES) for (const g of [{ t: 0, dur: 0 }, { t: NaN, dur: 2 }, { t: 1, dur: NaN }]) { god.update({ state, x: 5, z: 0, aim: [NaN, 0], ...g }, dt, 1); scene.updateMatrixWorld(true); assert.ok(Number.isFinite(god.o.getObjectByName('hand_l').matrixWorld.elements[12]), `${state} ${JSON.stringify(g)}`); } god.update(null, dt, 2); god.update({ state: 'tsunami', t: .84, dur: 3.2, x: 5, z: 0 }, dt, 3); god.clear(); for (const o of scene.children) assert.ok(!o.visible);
+});
+test('the camera starts toward him gently, and he is in the picture when his head comes up', () => {
+  const near = { x: -10.6, z: 0, far: 1 }, god = { x: -5, z: 0, far: 1.55 }, both = { x: -9, z: -1, far: 1.75 }, f = createFollow(), move = (on, suit) => { const { x, far } = f.at; f.step(dt, false, near, god, both, on, suit); return Math.hypot(f.at.x - x, 25 * (f.at.far - far)); }; f.step(dt, true, near, god, both, false, false); assert.deepEqual(f.at, near);
+  let was = 0; for (let i = 0; i < 48; i++) { const d = move(true, false); if (!i) assert.ok(d < .02, `starts with ${d} m`); assert.ok(d - was < .06, `frame ${i}: ${was} to ${d}`); was = d; } assert.ok(f.at.far > 1.4 && f.at.x > -7, `at .8 s ${f.at.far} ${f.at.x}`);
+  for (let i = 0; i < 200; i++) move(true, false); was = 0; for (let i = 0; i < 60; i++) { const d = move(true, true); assert.ok(d - was < .06, `mecha, frame ${i}: ${d}`); was = d; } for (let i = 0; i < 300; i++) move(false, true); assert.ok(Math.abs(f.at.x - near.x) < .01 && Math.abs(f.at.far - 1) < .01);
+});
+test('he draws his head in from the mecha, his hands stay', async () => {
+  const at = {}; for (const by of [null, { x: 1.3, z: 1 }]) await play('water', (u, get, _, god) => { god.suit = by; if (Math.abs(u - .5) < .003) at[by ? 'by' : 'free'] = ['head', 'hand_l', 'hand_r'].map(n => get(n)); }); const d = i => at.by[i].distanceTo(at.free[i]); assert.ok(at.by[0].x > at.free[0].x + .5, `head ${at.free[0].x} to ${at.by[0].x}`); assert.ok(d(1) < .02 && d(2) < .02, `hands ${d(1)} ${d(2)}`);
 });

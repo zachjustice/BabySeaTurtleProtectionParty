@@ -4,7 +4,7 @@ import { real, loadModel, loadPicture, TOON } from './paint.js';
 import { createPuffs, NOISE } from './fx.js';
 import { h, shore } from './terrain.js';
 const S = Math.sin, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = x => { x = clamp(x); return x * x * (3 - 2 * x); }, step = (a, b, x) => ease((x - a) / (b - a)), bump = (a, b, c, x) => step(a, b, x) * (1 - step(b, c, x)), rnd = n => { const v = S(n * 127.1 + 3.7) * 43758.5; return v - Math.floor(v); };
-const FACE = -Math.PI / 2 + .42, SIZE = .66, WIDE = 15, HIGH = 3, SLAM = .26; // model scale, half length and height of the wave, when the arms land
+const FACE = -Math.PI / 2 + .42, SIZE = .66, WIDE = 15, HIGH = 3, SLAM = .26, SHY = 1.2; // model scale, half length and height of the wave, when the arms land, how far the neck draws in from the mecha
 // Where it is in each state (u: 0 to 1), before easing. rise: 0 under water, 1 up. x, y, roll: head up (minus), toward the camera (plus), tipped. push: toward the beach. pool, view: foam around it, pull on the camera.
 // lean: chest up (plus). pull: neck drawn in. grip: how firmly the hands stay where they stand. splay: arms wide. stepL, stepR: 0 where the hand struck, 1 back in its place.
 // The chest breathes, the neck follows late and the jaw later still. Now and then the head jerks.
@@ -36,6 +36,11 @@ const SPRAY = .17, END = .88;
 export const jetFront = (t, dur) => Math.max(0, t - SPRAY * dur) * 4;
 // True while the camera stands back to show him: until he is under.
 export const wideView = g => !!g && !(g.state === 'leave' && part(g) >= .7);
+// Moves the camera. near: where it wants to be without the god, god: with him, both: with him and the mecha, each { x, z, far }. on: he is out, suit: the mecha is. It starts toward him gently and is as wide as before when his head comes up. When he is under, it goes back as it always did.
+export function createFollow() {
+  let g = 0, m = 0; const at = { x: -9, z: 0, far: 1 };
+  return { at, step(dt, snap, near, god, both, on, suit) { m = snap || !g ? +!!suit : clamp(m + (suit ? dt : -dt) / .3); g = on ? snap ? 1 : clamp(g + dt / .4) : 0; const u = ease(g), v = ease(m); for (const k in at) { const to = mix(near[k], mix(god[k], both[k], v), u); at[k] += (to - at[k]) * (snap ? 1 : 1 - Math.exp(-(k === 'far' ? 2 + 1.5 * u : 3.2 + .8 * u) * dt)); } return at; } };
+}
 let files = null;
 export const loadGod = () => files ??= Promise.all([loadModel('models/god.gltf.json'), loadPicture('models/god_c.webp'), loadPicture('models/god_n.webp')]).catch(e => { files = null; throw e; });
 // The wave: a curling sheet that runs along z. Local x is ahead of the crest line (toward the dunes is minus).
@@ -95,12 +100,12 @@ function spit() {
 }
 export function createGod(scene, { gl, cam } = {}) {
   const o = new THREE.Group(), W = wave(), A = wash(), O = pool(), J = jet(), hits = [splash(), splash(), splash(.45)], fx = createPuffs(scene, 640), D = spit(); o.visible = D.o.visible = false; scene.add(o, D.o, W, A, O, J, ...hits.map(k => k.o)); const water = [W, A, O, J], clock = { value: 0 }, focus = { x: 0, z: 0, k: 0, shake: 0 }, v = new THREE.Vector3(), q = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  let bones = null, last = null, was = '', at = 0, since = 0, slam = false, stand = null, neck = null, chest = null, acc = 0, turned = 0, front = 0, back = 1, aim = null, high = 0, pics = [], kick = 0, foe = null, tick = 0, wetHit = 0, drops = 0; const feet = {}, contact = {}, q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), V = () => new THREE.Vector3(), [t1, t2, t3, t4, t5, t6] = [V(), V(), V(), V(), V(), V()]; const blend = createBlend(), dir = V();
+  let bones = null, last = null, was = '', at = 0, since = 0, slam = false, stand = null, neck = null, chest = null, acc = 0, turned = 0, front = 0, back = 1, aim = null, high = 0, pics = [], kick = 0, foe = null, tick = 0, wetHit = 0, drops = 0, shy = 0; const feet = {}, contact = {}, q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), V = () => new THREE.Vector3(), [t1, t2, t3, t4, t5, t6] = [V(), V(), V(), V(), V(), V()]; const blend = createBlend(), dir = V();
   { const g = new THREE.SphereGeometry(1, 16, 10); g.setAttribute('color', new THREE.Uint8BufferAttribute(new Uint8Array(g.attributes.position.count * 4).fill(0).map((_, i) => [74, 82, 84, 255][i % 4]), 4, true)); stand = new THREE.Group(); for (const [x, y, z, a, b, c] of [[0, 2.2, -2, 5, 3, 5.5], [0, 3, 3, 2, 1.8, 2.4]]) { const m = new THREE.Mesh(g, TOON); m.position.set(x, y, z); m.scale.set(a, b, c); m.layers.set(1); stand.add(m); } o.add(stand); }
   o.rotation.y = FACE; o.scale.setScalar(SIZE);
   const put = ([src, c, n]) => { pics = [c, n]; const skin = real(c, n, { wet: .45, gain: 1.5 }), torso = leather(real(c, n, { wet: .45, gain: 1.5 })), bone = real(c, n, { wet: .5, gain: 2.3 }), eye = real(c, n, { wet: .7, gain: 2.2 }), m = src; for (const k of [skin, torso, bone, eye]) { k.uniforms.waterY.value = .25; waterline(k, clock); } bones = {}; m.traverse(b => { if (b.isBone) { bones[b.name] = b;  } if (b.isMesh) { b.material = /teeth/.test(b.name) ? bone : /eyes/.test(b.name) ? eye : /body/.test(b.name) ? torso : skin; b.frustumCulled = false; b.layers.set(1); } }); for (const k of 'lr') feet[k] = ['hand_', 'fore_', 'arm_', 'body', 'root'].reduce((a, n) => a.add(bones[n.endsWith('_') ? n + k : n].position), V()); neck = bones.neck.position.clone(); chest = bones.body.position.clone(); o.remove(stand); o.add(m); };
   const turn = (n, x, y, z) => { const b = bones[n]; b.rotation.set(x, y, z, 'YXZ'); };
-  const hide = () => { if (!last) return; last = null; was = ''; o.visible = false; D.o.visible = false; for (const m of water) m.visible = false; blend.reset(); turned = front = 0; back = 1; aim = null; high = 0; focus.k = focus.shake = kick = wetHit = 0; foe = null; for (const k of hits) k.stop(); delete contact.l; delete contact.r; };
+  const hide = () => { if (!last) return; last = null; was = ''; o.visible = false; D.o.visible = false; for (const m of water) m.visible = false; blend.reset(); turned = front = 0; back = 1; aim = null; high = 0; focus.k = focus.shake = kick = wetHit = shy = 0; foe = null; for (const k of hits) k.stop(); delete contact.l; delete contact.r; };
   const place = (n, x, y, z) => { o.updateMatrixWorld(true); return v.set(x, y, z).applyMatrix4(bones[n].matrixWorld); };
   // Bends an arm so that its hand comes to p. w: 0 leaves it, 1 all the way.
   const spin = (b, q) => { b.parent.getWorldQuaternion(q2); b.quaternion.premultiply(q2).premultiply(q).premultiply(q2.invert()); };
@@ -117,8 +122,10 @@ export function createGod(scene, { gl, cam } = {}) {
     const to = g.aim && Number.isFinite(g.aim[0] + g.aim[1]) ? g.aim : [g.x - 14, g.z], wet = s === 'water'; if (wet) { const k = aim ? 1 - Math.exp(-60 * dt) : 1; aim ??= [...to]; aim[0] += (to[0] - aim[0]) * k; aim[1] += (to[1] - aim[1]) * k; high += ((g.aimY || 0) - high) * k; }
     let off = -turned; if (wet && bones) { q.copy(place('head', 0, 0, 4)); place('head', 0, 0, 0); off = headTurn(v.x, v.z, ...aim) - headTurn(v.x, v.z, q.x, q.z); } turned = clamp(turned + off * (1 - Math.exp(-(wet ? 9 : 5) * ease(since / .35) * dt)), -1.5, 1.1); // measured on the head itself, because tilting it also swings the beak
     o.visible = true; o.position.set(gx, lift + .07 * S(T * 1.35 - .3), g.z); o.rotation.set(0, FACE, 0);
+    // the mecha flies past his face: he draws the head in and lifts it. The hands stay where they stand
+    { const near = me.suit ? 1 - step(2.2, 4.4, Math.hypot(me.suit.x - gx + 2.6, me.suit.z - g.z - 1.2)) : 0; shy += (near * rise - shy) * (1 - Math.exp(-6 * dt)); }
     // firing knocks the head up and back, the shoulders give, the neck shakes
-    const wetOn = wet && u > SPRAY && u < END, shake = wetOn ? 1 : 0; if (bones) { chest && bones.body.position.set(chest.x, chest.y, chest.z - .22 * kick); bones.neck.position.set(neck.x, neck.y + .12 * p.pull, neck.z - .55 * p.pull - .75 * kick); turn('body', -p.lean - .05 * kick, .02 * S(T * .7), .025 * S(T * .8)); turn('neck', p.x * .4 - .10 * kick, (p.y + turned) * .5 + .014 * shake * S(T * 47), p.roll * .3 + .012 * shake * S(T * 39)); turn('head', p.x * .6 + p.lean * .6 - .03 * S(T * 2.1) - .20 * kick, (p.y + turned) * .5 + .010 * shake * S(T * 53), p.roll * .7); turn('jaw', -.62 * (1 - p.jaw) + .03 * S(T * 31) * step(1.1, 1.3, p.jaw) + .1 * kick, 0, 0);
+    const wetOn = wet && u > SPRAY && u < END, shake = wetOn ? 1 : 0; if (bones) { chest && bones.body.position.set(chest.x, chest.y, chest.z - .22 * kick); bones.neck.position.set(neck.x, neck.y + .12 * p.pull, neck.z - .55 * p.pull - .75 * kick - SHY * shy * (1 - .4 * Math.max(kick, p.pull))); turn('body', -p.lean - .05 * kick, .02 * S(T * .7), .025 * S(T * .8)); turn('neck', p.x * .4 - .10 * kick - .24 * shy, (p.y + turned) * .5 + .014 * shake * S(T * 47), p.roll * .3 + .012 * shake * S(T * 39)); turn('head', p.x * .6 + p.lean * .6 - .03 * S(T * 2.1) - .20 * kick + .10 * shy, (p.y + turned) * .5 + .010 * shake * S(T * 53), p.roll * .7); turn('jaw', -.62 * (1 - p.jaw) + .03 * S(T * 31) * step(1.1, 1.3, p.jaw) + .1 * kick, 0, 0);
       for (const [k, a, d] of [['l', p.armL, 1], ['r', p.armR, -1]]) { turn('arm_' + k, -.55 * a, d * .1 * a, d * .75 * a); turn('fore_' + k, -.25 * a, 0, -d * .25 * a); turn('hand_' + k, .55 * a, 0, -d * .15 * a); const m = d > 0 ? p.stepL : p.stepR; home(k, gx, g.z, lift, p.splay, T, v); if (s === 'tsunami' && u >= SLAM && !slam) contact[k] = v.clone(); if (contact[k]) { v.lerp(contact[k], 1 - m); v.y += .9 * S(Math.PI * clamp(m)); if (m > .999) delete contact[k]; } reach(k, v, p.grip); } }
     if (bones) { o.updateMatrixWorld(true); D.o.visible = true; D.step(bones, dt, 1 - wetOn); for (const [i, k] of [[0, 'r'], [1, 'l']]) if (hits[i].o.visible) { const U = hits[i].arm; place('hand_' + k, 0, -.1, 1.9); U.tip.value.copy(v); place('hand_' + k, 0, 0, 0); U.wrist.value.copy(v); place('fore_' + k, 0, 0, 0); U.elbow.value.copy(v); } }
     // water around it
@@ -144,5 +151,6 @@ export function createGod(scene, { gl, cam } = {}) {
   }
   // Uploads the pictures and builds the shaders, so that its first moment doesn't stutter. Draws nothing.
   async function warm() { for (const t of pics) gl.initTexture(t); await Promise.all([o, D.o, ...water, ...hits.map(k => k.o), fx.mesh].map(m => gl.compileAsync(m, cam, scene))); }
-  return { o, update, focus, load: files => (files ? Promise.resolve(files) : loadGod()).then(f => { if (!bones) { put(f); if (gl && cam) return warm(); } }), clear() { hide(); fx.clear(); }, get ready() { return !!bones; } };
+  // suit: { x, z } of the mecha while it is out, set by the view
+  const me = { o, update, focus, suit: null, load: files => (files ? Promise.resolve(files) : loadGod()).then(f => { if (!bones) { put(f); if (gl && cam) return warm(); } }), clear() { hide(); fx.clear(); }, get ready() { return !!bones; } }; return me;
 }

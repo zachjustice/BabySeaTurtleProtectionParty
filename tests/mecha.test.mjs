@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import { fileURLToPath } from 'node:url';
 import * as THREE from '../lib/three.module.min.js';
-import { createMecha, part, coverAt, sizeOut, startY, target, framing, isGone } from '../js/mecha.js';
-import { h } from '../js/terrain.js';
+import { createMecha, part, coverAt, sizeOut, startY, target, framing, withGod, fallY, LAND, isGone } from '../js/mecha.js';
+import { createFollow } from '../js/god.js'; import { h } from '../js/terrain.js';
 // the real model, read from disk
 const real = globalThis.fetch; globalThis.self ??= globalThis; globalThis.ProgressEvent ??= class extends Event {}; globalThis.createImageBitmap ??= async () => ({ width: 1, height: 1 });
 globalThis.fetch = (u, o) => typeof u === 'string' && u.startsWith('models/') ? Promise.resolve(new Response(fs.readFileSync(fileURLToPath(new URL('../' + u, import.meta.url))))) : real(u, o);
@@ -73,6 +73,18 @@ test('the camera keeps the whole suit in the picture and under the turtle bar, a
     for (const x of [-19.5, -13, -7, -3, 1.3]) for (const z of [-6.1, -3, 0, 3, 6.1]) { const p = { x, z, vx: 0, vz: 0 }; check(p, framing(p, W / H), true); }
     for (const [xa, z0, xb, z1] of [[-19.5, 6.1, -19.5, -6.1], [-19.5, 0, -19.5, -6.1], [1.3, 6.1, -19.5, -6.1], [-19.5, 6.1, 1.3, -6.1], [-9, 6.1, -9, -6.1], [1.3, -6.1, -19.5, 6.1], [-19.5, -6.1, 1.3, 6.1]]) { const p = { x: xa, z: z0, vx: 0, vz: 0 }, e = framing(p, W / H), k = r => 1 - Math.exp(-r / 60);
       for (let i = 0; i < 200; i++) { const dx = Math.sign(Math.round(xb - p.x)), dz = Math.sign(Math.round((z1 - p.z) * 5)), l = Math.hypot(dx, dz) || 1; p.vx += (dx * 9 / l - p.vx) * k(7); p.vz += (dz * 9 / l - p.vz) * k(7); p.x = Math.min(1.3, Math.max(-19.5, p.x + p.vx / 60)); p.z = Math.min(6.1, Math.max(-6.1, p.z + p.vz / 60)); const f = framing(p, W / H), was = e.z; e.x += (f.x - e.x) * k(3.2); e.z += (f.z - e.z) * k(3.2); e.far += (f.far - e.far) * k(2); assert.ok(Math.abs(e.z - was) < .15, 'the camera jumps'); if (i % 4 === 0) check(p, e, false); } } }
+});
+test('with the god out as well the whole suit stays in the picture, at every edge and on the way there, and so does his face', async () => {
+  const cloud = []; for (let a = 0; a < 8; a++) { const { m } = await make(), s = state({ y: 1.2, yaw: a * Math.PI / 4, aim: a * Math.PI / 4, gun: true }); for (let i = 0; i < 60; i++) m.update(s, 1 / 60, i / 60); for (const p of surface(m.o, 199)) cloud.push(p.sub(V(-7, h(-7, 0), 0))); }
+  const cam = new THREE.PerspectiveCamera(24, 1, 1, 200), v = V(), yaw = .14, pit = .78, still = (x, z) => ({ x, z, vx: 0, vz: 0 }); // as in view.js
+  for (const [W, H] of [[1280, 720], [390, 844], [1024, 768], [960, 960], [844, 390]]) { cam.aspect = W / H; cam.setViewOffset(W, H, 0, -H * .05, W, H); const px = (x, y, z) => { v.set(x, y, z).project(cam); return [(v.x + 1) * W / 2, (1 - v.y) * H / 2]; };
+    const check = (p, e, rest) => { const D = 25 * e.far * Math.max(1, 1.5 / cam.aspect), g = Math.max(h(p.x, p.z), 0); cam.position.set(e.x + Math.sin(yaw) * Math.cos(pit) * D, Math.sin(pit) * D, e.z + Math.cos(yaw) * Math.cos(pit) * D); cam.lookAt(e.x, .2, e.z); cam.updateMatrixWorld(); for (const c of cloud) { const [x, y] = px(p.x + c.x, g + c.y, p.z + c.z); assert.ok(x > 0 && x < W && y > 40 && y < H, `${W}x${H} at ${p.x.toFixed(1)} ${p.z.toFixed(1)}: ${x.toFixed()} ${y.toFixed()}`); } if (rest) { const [x, y] = px(2.2, 3.5, 1.6); assert.ok(x < W * .96 && y > 0 && y < H, `${W}x${H}: his face at ${x.toFixed()} ${y.toFixed()}`); } };
+    for (const x of [-19.5, -16, -13, -7, 1.3]) for (const z of [-6.1, -3, 0, 3, 6.1]) check(still(x, z), withGod(still(x, z), W / H), true);
+    for (const [xa, z0, xb, z1] of [[-19.5, 6.1, -19.5, -6.1], [1.3, 6.1, -19.5, -6.1], [-19.5, 6.1, 1.3, -6.1], [1.3, 0, -19.5, 0], [-19.5, 0, 1.3, 0], [1.3, -6.1, -19.5, 6.1], [-19.5, -6.1, 1.3, 6.1]]) { const p = still(xa, z0), f = createFollow(), go = snap => { const e = withGod(p, W / H); return f.step(1 / 60, snap, e, e, e, true, true); }; go(true);
+      for (let i = 0; i < 200; i++) { const dx = Math.sign(Math.round(xb - p.x)), dz = Math.sign(Math.round((z1 - p.z) * 5)), l = Math.hypot(dx, dz) || 1, k = 1 - Math.exp(-7 / 60); p.vx += (dx * 9 / l - p.vx) * k; p.vz += (dz * 9 / l - p.vz) * k; p.x = Math.min(1.3, Math.max(-19.5, p.x + p.vx / 60)); p.z = Math.min(6.1, Math.max(-6.1, p.z + p.vz / 60)); const { x, z } = f.at, e = go(); assert.ok(Math.hypot(e.x - x, e.z - z) < .25, 'the camera jumps'); if (i % 4 === 0) check(p, e); } } }
+});
+test('the ranger falls from where she was when the key was pressed, and stands before the suit lands', () => {
+  for (const y0 of [.3, 1.66, 2.4]) { let was = y0; for (let i = 0; i < 30; i++) { const y = fallY(i / 60, y0); assert.ok(y <= was && was - y < .35, `${was} to ${y}`); was = y; } assert.equal(fallY(LAND - .1, y0), 0); } assert.equal(fallY(1 / 60, 0), 0); assert.equal(fallY(1, undefined), 0); assert.ok(1.66 - fallY(1 / 60, 1.66) < .05 && fallY(.2, 1.66) === 0);
 });
 test('at the end the ranger is back as soon as the model is gone, not before', () => {
   const s = state({ state: 'out', dur: 1.8 }); let back = null; for (let i = 0; i <= 108; i++) { s.t = i / 60; if (isGone(s)) back ??= s.t; assert.equal(isGone(s), sizeOut(s.t, 1.8) === 0); } assert.ok(back > 1.55 && back < 1.62, 'back at ' + back); assert.ok(!isGone(state()) && !isGone(state({ state: 'start', dur: 1.6 })));
