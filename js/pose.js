@@ -36,12 +36,12 @@ export function posePerson(ch, pose = {}, bar = null) {
   setQ(ch, 'pelvis', P.hips ? new THREE.Quaternion().setFromEuler(new THREE.Euler(...P.hips, 'YXZ')) : I.clone().slerp(lean, .45).multiply(I.clone().slerp(qy, .3))); setQ(ch, 'chest', lean.clone().multiply(qy)); setQ(ch, 'head', new THREE.Quaternion().setFromEuler(new THREE.Euler(...P.headRot, 'YXZ')));
   const at = n => headAt(ch, n).toArray();
   for (const [s, k] of [[1, 'L'], [-1, 'R']]) {
-    const S = at('upper' + k), grip = bar && bar['t' + k] != null, fr = handFrame(s), T = grip ? along(bar.a, bar.d, bar['t' + k]) : P['hand' + k]; const mem = ch.userData.grip ??= {}; let W = grip && mem[k] ? add(T, mem[k]) : T.slice(), q;
-    for (let it = 0; it < (grip ? 5 : 1); it++) {
+    const S = at('upper' + k), grip = bar && bar['t' + k] != null, fr = handFrame(s), T = grip ? along(bar.a, bar.d, bar['t' + k]) : P['hand' + k]; const mem = ch.userData.grip ??= {}; let W = grip && mem[k] ? add(T, mem[k]) : T.slice(), q, was = null, much = 1;
+    for (let it = 0; it < (grip ? 8 : 1); it++) {
       const [el, ha] = ik(S, W, U, F, P['pole' + k]); aim(ch, 'upper' + k, sub3(el, S)); aim(ch, 'fore' + k, sub3(ha, el));
       if (!grip) { q = parentQ(ch, 'hand' + k); setQ(ch, 'hand' + k, q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...(P['wrist' + k] || [0, 0, 0]))))); break; }
       q = parentQ(ch, 'hand' + k); const t = V(...fr.t).applyQuaternion(q), D = V(...bar.d).normalize(); if (bar.thumb ? bar.thumb < 0 : t.dot(D) < 0) D.negate(); q = new THREE.Quaternion().setFromUnitVectors(t, D).multiply(q); setQ(ch, 'hand' + k, q);
-      const g = V(...fr.d).multiplyScalar(GRIP[0]).add(V(...fr.n).multiplyScalar(GRIP[1])).applyQuaternion(q); W = sub3(T, g.toArray()); mem[k] = sub3(W, T);
+      const g = V(...fr.d).multiplyScalar(GRIP[0]).add(V(...fr.n).multiplyScalar(GRIP[1])).applyQuaternion(q); const n = sub3(T, g.toArray()), go = sub3(n, W); if (was && dot(go, was) < 0) much *= .6; W = add(W, go, much); was = go; mem[k] = sub3(W, T); // a shorter step each time the last one went too far, or a folded arm swings to and fro and never gets there
     }
     const H = at('thigh' + k), f = P['foot' + k], pi = P['pitch' + k], rp = Math.max(0, pi), dz = .1 * Math.sin(rp) + .1 * (1 - Math.cos(rp)), ty = P['toe' + k], an = [f[0] + Math.sin(ty) * dz, f[1] + .1 * Math.cos(rp) + .1 * Math.sin(rp), f[2] + Math.cos(ty) * dz], [kn, a2] = ik(H, an, .3607, .361, P['knee' + k]);
     aim(ch, 'thigh' + k, sub3(kn, H)); aim(ch, 'shin' + k, sub3(a2, kn)); setQ(ch, 'foot' + k, new THREE.Quaternion().setFromEuler(new THREE.Euler(pi, P['toe' + k], 0, 'YXZ')));
@@ -77,7 +77,7 @@ export function poseGull(ch, o = {}) {
 }
 export function poseRaccoon(ch, o = {}) {
   const { armL = [.25, .37, .24], armR = [-.25, .37, .24], look = [0, 0], step = 0 } = o;
-  ch.userData.bones.body.position.y = .22 + (o.bob || 0); setQ(ch, 'body', new THREE.Quaternion().setFromEuler(new THREE.Euler(o.lean || 0, 0, step * .05))); setQ(ch, 'chest', new THREE.Quaternion().setFromEuler(new THREE.Euler((o.lean || 0) * 1.4, 0, -step * .03))); setQ(ch, 'head', new THREE.Quaternion().setFromEuler(new THREE.Euler(look[1], look[0], look[2] || 0, 'YXZ')));
+  ch.userData.bones.body.position.y = .22 + (o.bob || 0); for (const k of ['legL', 'legR']) ch.userData.bones[k].scale.y = 1 + Math.min(0, o.bob || 0) / .19; /* a low body has short legs: the feet stay on the sand */ setQ(ch, 'body', new THREE.Quaternion().setFromEuler(new THREE.Euler(o.lean || 0, 0, step * .05))); setQ(ch, 'chest', new THREE.Quaternion().setFromEuler(new THREE.Euler((o.lean || 0) * 1.4, 0, -step * .03))); setQ(ch, 'head', new THREE.Quaternion().setFromEuler(new THREE.Euler(look[1], look[0], look[2] || 0, 'YXZ')));
   for (const [s, k, A] of [[1, 'L', armL], [-1, 'R', armR]]) { rel(ch, 'clav' + k, 0, 0, 0); const lift = Math.min(1, Math.max(0, (A[1] - .5) / .3)); if (lift) rel(ch, 'clav' + k, 0, 0, s * lift * .55); const S = headAt(ch, 'upper' + k).toArray(), [el, ha] = ik(S, A, .165, .155, o.pole ? [s * o.pole[0], o.pole[1], o.pole[2]] : [s, -.6, -.4]); aim(ch, 'upper' + k, sub3(el, S)); aim(ch, 'fore' + k, sub3(ha, el)); rel(ch, 'hand' + k, ...(o.wrist || [0, 0, 0])); const u = Math.max(0, step * s); setQ(ch, 'leg' + k, new THREE.Quaternion().setFromEuler(new THREE.Euler(-step * s * .5 - u * .25, 0, 0))); setQ(ch, 'foot' + k, new THREE.Quaternion().setFromEuler(new THREE.Euler(-u * .25, 0, 0))); }
   const w = o.wag || 0; [1, 2, 3, 4].forEach(i => rel(ch, 'tail' + i, 0, w * (.12 + i * .05), 0)); return ch;
 }
