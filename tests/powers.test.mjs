@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { Sim, CFG } from '../js/sim.js'; import { POWERS } from '../js/powers.js'; import { newPlayer, startLevel } from '../js/player.js';
+import { Sim, CFG } from '../js/sim.js'; import { POWERS } from '../js/powers.js'; import { WEAPONS } from '../js/weapons.js'; import { newPlayer, startLevel } from '../js/player.js';
 import { playLevel, BOTS } from '../tools/bots.mjs'; import { playPowers } from '../tools/powers.mjs';
 const DT = 1 / 60, H = Math.hypot, near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m || ''} ${a} is not ${b}`);
 const input = o => ({ mx: 0, mz: 0, ax: -5, az: 0, down: false, ...o });
@@ -15,11 +15,16 @@ test('dash: goes far the way you move, or face, then rests', () => {
   const s = make({ dash: 1 }), p = s.ranger, x = p.x, inp = input({ dash: true, mx: 0, mz: -1 }), z = p.z; const ev = run(s, .25, inp); assert.ok(z - p.z > 3.5); near(p.x, x, .01); assert.deepEqual(kinds(ev), ['dash']); assert.equal(inp.dash, false); assert.equal(p.dashT, 0); assert.ok(s.powers.dials.dash.cool > .3);
   inp.mz = 0; inp.dash = true; assert.ok(!kinds(run(s, .2, inp)).includes('dash')); assert.equal(inp.dash, false); run(s, 2, inp); inp.dash = true; const x2 = p.x; run(s, .3, inp); assert.ok(p.x > x2 + 3, 'faces the sea');
 });
-test('jump: flies, lands within reach on a legal spot, shoves without hurting, no swinging in the air', () => {
+test('jump: flies, lands within reach on a legal spot, a light hit, no swinging in the air', () => {
   const s = make({ jump: 1 }), p = s.ranger, f = foe(s, 'teen', p.x + 4.2, p.z, { state: 'walk', hp: 9 }), inp = input({ jump: true, ax: 9, az: p.z, down: true, press: true }), x = p.x; let top = 0, swung = false;
-  const ev = run(s, .55, inp, () => { top = Math.max(top, p.y); if (p.air) swung ||= !!p.act || p.hold >= 0; }); near(p.x - x, 4.5, .4); assert.ok(top > 1.5); assert.equal(p.y, 0); assert.equal(p.air, null); assert.equal(swung, false); assert.equal(f.hp, 9); assert.equal(f.state, 'flinch'); assert.deepEqual(kinds(ev).filter(k => k === 'jump' || k === 'land'), ['jump', 'land']); assert.equal(ev.find(e => e.k === 'hit').src, 'jump');
+  const ev = run(s, .55, inp, () => { top = Math.max(top, p.y); if (p.air) swung ||= !!p.act || p.hold >= 0; }); near(p.x - x, 4.5, .4); assert.ok(top > 1.5); assert.equal(p.y, 0); assert.equal(p.air, null); assert.equal(swung, false); assert.equal(f.hp, 9 - POWERS.jump.dmg); assert.equal(f.state, 'flinch'); assert.deepEqual(kinds(ev).filter(k => k === 'jump' || k === 'land'), ['jump', 'land']); assert.equal(ev.find(e => e.k === 'hit').src, 'jump');
   const t = walker(s), g = thief(s, 'raccoon', t); s.powers.dials.jump.cool = 0; run(s, .55, input({ jump: true, ax: g.x, az: g.z })); assert.equal(g.held, null, 'a thief lets go');
   for (const [sx, sz, r] of s.C.solids) for (const d of [0, .1, -.4]) { const [a, b] = s.powers.stand(sx + d, sz + d); assert.ok(H(a - sx, b - sz) >= r + .29, `${sx} ${sz}`); assert.ok(a >= s.C.bounds.x0 && a <= s.C.bounds.x1 && Math.abs(b) <= 6.1); }
+});
+test('jump: the landing beats a weak enemy, pays nothing as a heavy hit, and hurts less than any jump attack', () => {
+  const land = press => { const s = make({ jump: 1, ...(press && { slam: 1 }) }), p = s.ranger, L = [0, 1].map(i => foe(s, 'raccoon', p.x + 3, p.z + i * .4, { state: 'none', hp: 2 })), inp = input({ jump: true, ax: p.x + 3, az: p.z }), ev = run(s, .2, inp); inp.press = press; ev.push(...run(s, .5, inp)); return { s, L, hits: ev.filter(e => e.k === 'hit') }; };
+  const a = land(false), b = land(true); assert.ok(a.L.every(f => f.safe)); assert.deepEqual(a.s.stats.by, { jump: 2 }); assert.ok(a.hits.length === 2 && a.hits.every(e => !e.heavy)); assert.equal(a.s.gone, 0); assert.equal(a.s.pay().private, 0); assert.equal(b.s.gone, 2); assert.ok(b.s.pay().private > 0);
+  assert.ok(POWERS.jump.dmg > 0 && POWERS.jump.dmg < POWERS.slam.dmg); for (const L of Object.values(WEAPONS)) for (const w of L) if (w.dive) assert.ok(w.dive.dmg > POWERS.jump.dmg);
 });
 test('jump attack: a click in the air dives at the cursor, once, and does not swing after', () => {
   const s = make({ jump: 1, slam: 1 }), p = s.ranger, x = p.x, f = foe(s, 'teen', x + 3.5, p.z, { state: 'none', hp: 9 }), inp = input({ jump: true, ax: x + 4, az: p.z }); let ev = run(s, .2, inp); inp.press = inp.down = true; ev = ev.concat(run(s, .1, inp)); assert.ok(p.air.dive); inp.down = false; inp.press = true; ev = ev.concat(run(s, .7, inp));
