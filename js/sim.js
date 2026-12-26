@@ -69,7 +69,7 @@ export class Sim {
     const ax = inp.ax - p.x, az = inp.az - p.z; if (hyp(ax, az) > .15) p.yaw = p.act ? turn(p.yaw, Math.atan2(ax, az), 7 * dt) : turn(p.yaw, Math.atan2(ax, az), 22 * dt);
   }
   clear(p, dt) { // out of solid things. After a dash in the air (p.over), only once down, and at 9 m/s. Where that would leave the beach, stop beside them on the edge
-    if (p.over) { if (p.y > 0 || !dt) return; const [x, z] = this.powers.stand(p.x, p.z), d = hyp(x - p.x, z - p.z), k = d ? Math.min(1, 9 * dt / d) : 1; p.x += (x - p.x) * k; p.z += (z - p.z) * k; p.over = k < 1; return; }
+    if (p.over) { if (p.y > 0 || !dt) return; const [x, z] = p.way ||= this.powers.stand(p.x, p.z), d = hyp(x - p.x, z - p.z), k = d ? Math.min(1, 9 * dt / d) : 1; p.x += (x - p.x) * k; p.z += (z - p.z) * k; if (k === 1) { p.over = false; p.way = null; } return; }
     const { solids, bounds: B } = this.C; for (const [x, z, r] of solids) { const dx = p.x - x, dz = p.z - z, d = hyp(dx, dz), q = r + .3; if (d < q && d > 0) { p.x = x + dx / d * q; p.z = z + dz / d * q; } }
     if (p.z >= B.z0 && p.z <= B.z1) return; p.z = clamp(p.z, B.z0, B.z1); for (const [x, z, r] of solids) { const dx = p.x - x, dz = p.z - z, q = r + .3; if (hyp(dx, dz) < q) p.x = x + (dx < 0 ? -1 : 1) * Math.sqrt(q * q - dz * dz); }
   }

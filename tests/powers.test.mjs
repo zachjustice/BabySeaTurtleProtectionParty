@@ -92,6 +92,7 @@ test('a ground demon that has stood still follows again', () => {
 });
 test('after a dash in the air the ranger is back on the ground for good', () => {
   const s = make({ dash: 1, jump: 1 }), p = s.ranger; run(s, .2, input({ jump: true, ax: p.x + 4, az: p.z })); assert.ok(p.air); run(s, .4, input({ dash: true, mx: 1 })); run(s, .5); assert.equal(p.y, 0); assert.equal(p.over, false);
+  const g = make({ dash: 1, jump: 1 }), q = g.ranger, at = (deg, o) => input({ mx: Math.sin(deg * Math.PI / 180), mz: Math.cos(deg * Math.PI / 180), ...o }); q.x = -16.206; q.z = 3.565; run(g, .15, at(45, { jump: true, ax: q.x + 2.121, az: q.z + 2.121 })); run(g, .3, at(45, { dash: true })); run(g, 1, at(315)); assert.equal(q.over, false, 'walking against a rock does not hold her in it');
 });
 test('demons: one per level, every type frees a turtle', () => {
   for (const type of ['melee', 'ranged', 'flying']) for (const kind of ['raccoon', 'gull']) { const s = make({ demon: 1 }, [type]), t = walker(s), f = thief(s, kind, t, { y: kind === 'gull' ? .55 : 0, hp: 1 }); Object.assign(s.powers.demons[0], { x: -9.5, z: 1 }); s.ranger.x = -10; run(s, 6, input({ ax: -13, az: 5 })); assert.equal(s.stats.by.demon, 1, type + kind); assert.notEqual(t.state, 'lost'); }
