@@ -18,3 +18,13 @@ export const MODEL = {
 };
 // what the ranger holds for a weapon at a level. null is the broom, which is part of the ranger file.
 export const heldModel = (id, level = 1) => id === 'broom' ? null : id === 'gun' ? (level > 1 ? 'ak47' : 'handgun') : id;
+export const TURRET = ['turret_paint', 'turret_pellet', 'turret_laser'];
+// every slot a level draws for this loadout() from js/player.js. Loaded ahead, so a level doesn't start with stand-ins.
+// The god and the mecha load in js/view.js.
+export function needed({ weapons = [], powers = {}, demons = [] }) {
+  const out = new Set(), add = n => { if (MODEL[n]) out.add(n); };
+  for (const { id, level } of weapons) { add(heldModel(id, level)); add('shot_' + ({ paintgun: 'paint', gun: 'bullet' }[id] || id)); }
+  for (let i = 0; i < (powers.demon || 0); i++) { const t = demons[i] || 'melee'; add('demon_' + t); if (t === 'ranged') add('shot_demon'); }
+  if (powers.turret) { const n = TURRET[powers.turret - 1]; add(n); add(n.replace('turret', 'shot')); }
+  for (const id of ['jets', 'gopro', 'snack']) if (powers[id]) add(id); if (powers.poison) add('snack_poison'); return [...out];
+}

@@ -1,5 +1,5 @@
 // The model files against docs/CONTRACT.md.
-import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import { MODEL } from '../js/slots.js';
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import { MODEL, needed } from '../js/slots.js'; import { ITEMS, maxLevel, isWeapon } from '../js/catalog.js'; import { loadout, newPlayer } from '../js/player.js';
 const read = f => JSON.parse(fs.readFileSync(new URL('../models/' + f, import.meta.url))), tris = g => g.meshes.flatMap(m => m.primitives).reduce((n, p) => n + g.accessors[p.indices].count / 3, 0);
 const slots = Object.entries(MODEL).filter(([, s]) => s.file && s.look === 'toon'), spot = (g, n) => g.nodes.find(e => e.name === n)?.translation;
 test('every model file fits its slot', () => {
@@ -15,4 +15,10 @@ test('snacks can be empty, and turtle gear has loose straps', () => {
   const names = f => read(MODEL[f].file).meshes.map(m => m.name);
   for (const n of ['snack', 'snack_poison']) { assert.ok(names(n).includes('food'), n); assert.ok(names(n).length > 1, n + ' leaves nothing behind'); }
   for (const n of ['turret_paint', 'turret_pellet', 'turret_laser', 'gopro', 'jets']) assert.ok(names(n).includes('straps'), n); assert.ok(names('jets').includes('head'));
+});
+test('everything a player has is loaded ahead, with what it shoots', () => {
+  const has = (id, level = 1, picks) => { const p = newPlayer(); p.owned[id] = level; if (picks) p.picks[id] = picks; if (isWeapon(id)) p.slots = [id, null, null]; return needed(loadout(p)).sort(); }, seen = new Set(), own = new Set(['mecha', 'god']);
+  for (const i of ITEMS) for (let n = 1; n <= maxLevel(i.id); n++) for (const o of i.options || [null]) { const L = has(i.id, n, o && Array(n).fill(o.id)); for (const m of L) { assert.ok(MODEL[m], m); seen.add(m); } if (MODEL[i.id] && !own.has(i.id) && i.id !== 'gun') assert.ok(L.includes(i.id), i.id); }
+  for (const [n, s] of Object.entries(MODEL)) if (s.file) assert.ok(seen.has(n), n + ' is never loaded ahead');
+  assert.deepEqual(has('demon', 1, ['ranged']), ['demon_ranged', 'shot_demon']); assert.deepEqual(has('demon', 2, ['melee', 'flying']), ['demon_flying', 'demon_melee']); assert.deepEqual(has('turret', 3), ['shot_laser', 'turret_laser']); assert.deepEqual(has('rocket'), ['rocket', 'shot_rocket']); assert.deepEqual(has('gun', 2), ['ak47', 'shot_bullet']); assert.deepEqual(has('poison'), ['snack_poison']); assert.deepEqual(has('broom'), []);
 });

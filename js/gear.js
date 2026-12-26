@@ -4,7 +4,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { clone } from '../lib/SkeletonUtils.js';
 import { TOON, loadModel } from './paint.js';
-import { MODEL, heldModel } from './slots.js';
+import { MODEL, TURRET, heldModel, needed } from './slots.js';
 const S = Math.sin, K = Math.cos, PI = Math.PI, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const LIVE = 1;
 
@@ -60,15 +60,16 @@ function standIn(name) { // list → meshes
 }
 
 // ---- finished files ----
-// get(name): { node, clips, muzzle, v }. v goes up when the file replaces the stand-in.
+// get(name): { node, clips, muzzle, v, busy }. v goes up when the file replaces the stand-in. busy: the file may still come
 const lib = new Map(); let onOwn = () => {}, ready = async () => {};
 function dress(node, look) { node.traverse(o => { o.layers.set(LIVE); if (!o.isMesh) return; if (o.isSkinnedMesh) o.frustumCulled = false; if (look === 'own') return; const g = o.geometry; if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(g.attributes.position.count * 4).fill(255), 4, true)); o.material = TOON; }); node.updateMatrixWorld(true); return node; }
 const tipOf = (node, name) => { const m = node.getObjectByName('muzzle'); if (m) return m.getWorldPosition(new THREE.Vector3()).toArray(); const s = MODEL[name]; return s.kind === 'held' ? [0, name === 'rocket' ? .14 : .06, s.size * .75] : [0, 0, 0]; };
 export function get(name) {
-  let e = lib.get(name); if (e) return e; const slot = MODEL[name], node = dress(standIn(name), 'toon'); e = { name, node, clips: [], muzzle: tipOf(node, name), v: 0, wait: null }; lib.set(name, e);
-  if (slot.file) e.wait = loadModel(`models/${slot.file}`).then(async n => { dress(n, slot.look); if (slot.look === 'own') onOwn(); await ready(n); e.node = n; e.clips = n.animations || []; e.muzzle = tipOf(n, name); e.v++; }).catch(err => console.warn('Kept the stand-in for ' + name, err.message));
+  let e = lib.get(name); if (e) return e; const slot = MODEL[name], node = dress(standIn(name), 'toon'); e = { name, node, clips: [], muzzle: tipOf(node, name), v: 0, wait: null, busy: !!slot.file }; lib.set(name, e);
+  if (slot.file) e.wait = loadModel(`models/${slot.file}`).then(async n => { dress(n, slot.look); if (slot.look === 'own') onOwn(); await ready(n); e.node = n; e.clips = n.animations || []; e.muzzle = tipOf(n, name); e.v++; }).catch(err => console.warn('Kept the stand-in for ' + name, err.message)).then(() => { e.busy = false; });
   return e;
 }
+const load = names => Promise.all(names.map(n => get(n).wait)); // never rejects
 // One model that stands or moves by itself. Follows a swap, plays clips if there are any.
 export class Body {
   constructor(name, scene) { this.name = name; this.o = new THREE.Group(); this.v = -1; this.o.visible = false; scene.add(this.o); }
@@ -89,7 +90,7 @@ const MAT = new THREE.Matrix4(), ONE = new THREE.Matrix4(), M1 = new THREE.Matri
 // ---- everything in a level ----
 const THROWN = new Set(['ball', 'spear', 'boomerang', 'fireball']), SWUNG = new Set(['shovel', 'hammer', 'ninja', 'buster']);
 export const styleOf = id => id === 'broom' ? 'broom' : SWUNG.has(id) ? 'swing' : THROWN.has(id) ? 'throw' : 'aim';
-const SHOTS = Object.keys(MODEL).filter(n => MODEL[n].kind === 'shot'), TURRET = ['turret_paint', 'turret_pellet', 'turret_laser'];
+const SHOTS = Object.keys(MODEL).filter(n => MODEL[n].kind === 'shot');
 // where turtle gear sits, from the shell bone and the head bone
 // GOGGLES: the same spot as SHELL, seen from the head bone. TOP and NOZZLE: the top of a turret, and where a jet's flame starts, in the model's own space
 const SHELL = [0, .158, .02], GOGGLES = [0, .118, -.17], TOP = [0, .5, -.065], NOZZLE = [.221, .073, -.546];
@@ -106,14 +107,21 @@ export function createGear({ scene, gl, cam, ground, puff, ringAt, fx, ranger, b
     const w = s.arms?.now; if (!w || w.id === 'broom') return null; const name = heldModel(w.id, w.level), slot = MODEL[name], g = slot.grip; G.id = w.id; G.name = name; G.style = styleOf(w.id); G.left = g.left / scale; G.right = g.right / scale; G.combo = s.ranger.act?.combo || 0;
     if (s.t < was) hornAt = -9; was = s.t; const shot = s.ranger.shotAt ?? -9; G.age = s.t - Math.max(shot, w.id === 'airhorn' ? hornAt : -9); if (G.age < 0) G.age = 9; G.gone = G.style === 'throw' && (!!w.away || (w.cool > 0 && G.age < Math.max(.3, (w.wait || 0) * .6))); return G;
   }
-  // puts the item on the bar that the hands hold
+  // puts the item on the bar that the hands hold. Empty hands while its file is on the way, not another weapon
   function hold(g, bar, dt) {
-    broom.visible = !g; hand.visible = !!g && !g.gone; if (!g) { holding = ''; return; } const e = get(g.name), key = g.name + e.v; if (key !== holding) { holding = key; hand.clear(); item = clone(e.node); hand.add(item); muzzle = e.muzzle; pop = Math.min(pop, .55); }
+    broom.visible = !g; const e = g && get(g.name); hand.visible = !!g && !g.gone && !e.busy; if (!g) { holding = ''; return; } const key = g.name + e.v; if (key !== holding) { holding = key; hand.clear(); item = clone(e.node); hand.add(item); muzzle = e.muzzle; pop = Math.min(pop, .55); }
     if (g.gone) { pop = 0; return; } pop = Math.min(1, pop + dt * 6); const d = V1.set(...bar.d).normalize(), up = V2.set(...(bar.up || [0, 1, 0])); up.addScaledVector(d, -up.dot(d)); if (up.lengthSq() < 1e-4) up.set(0, 0, 1).addScaledVector(d, -d.z); up.normalize();
     if (roll && g.style === 'swing') { roll.addScaledVector(d, -roll.dot(d)); if (roll.lengthSq() > 1e-3) { roll.normalize(); const a = Math.atan2(V3.crossVectors(roll, up).dot(d), roll.dot(up)); roll.applyAxisAngle(d, a * (1 - Math.exp(-26 * dt))); up.copy(roll); } else roll.copy(up); } else roll = (roll || new THREE.Vector3()).copy(up);
     const x = V3.crossVectors(up, d); M1.makeBasis(x, up, d); hand.quaternion.setFromRotationMatrix(M1); hand.position.set(...bar.a); hand.scale.setScalar(ease(pop) * (g.id === 'fireball' ? 1 + .08 * S(performance.now() * .02) : 1) / scale);
   }
   const tip = v => { hand.updateWorldMatrix(true, false); return v.set(...muzzle).applyMatrix4(hand.matrixWorld); };
+  // where an ally's shot leaves it: the ranged demon's hand, the end of the barrels. x, z: where the rules start it. False if nothing is drawn there
+  const tips = [], BARREL = [0, .215, .39]; // tips: one turret each, from the last frame
+  function origin(src, x, z, v) {
+    let best = null, b = 1.5; const near = (o, q) => { const d = Math.hypot(q.x - x, q.z - z); if (d < b) { b = d; best = o; } };
+    if (src === 'demon') for (const a of demons.values()) { if (a.parts?.fire) near(a, a); } else if (src === 'turret') for (const t of tips) near(t, t); else return false;
+    if (!best) return false; if (best.at) v.copy(best.at); else best.parts.fire.getWorldPosition(v); return true;
+  }
   // the mecha draws its own bullets and rockets. pod: where its rockets start
   const rockets = [];
   function shots(s, dt, time, pod) {
@@ -121,7 +129,7 @@ export function createGear({ scene, gl, cam, ground, puff, ringAt, fx, ranger, b
     for (const n of SHOTS) flocks[n]?.open();
     for (const b of s.shots || []) {
       const n = 'shot_' + b.kind, suit = b.src === 'mecha'; if (!MODEL[n] || suit && b.kind === 'bullet') continue; const own = b.src && b.src === s.arms?.now?.id && !s.powers?.mecha; let o = off.get(b.id); const y = ground(b.x, b.z) + (b.y ?? 1);
-      if (!o) { o = [0, 0, 0, 0]; off.set(b.id, o); const from = suit && pod; if ((own || from) && b.t < .1) { if (from) V1.copy(pod); else tip(V1); const L = Math.hypot(V1.x - b.x, V1.z - b.z); if (L < (from ? 4 : 2.5)) { o[0] = V1.x - b.x; o[1] = V1.y - y; o[2] = V1.z - b.z; } } } else { const k = Math.exp((suit ? -8 : -14) * dt); o[0] *= k; o[1] *= k; o[2] *= k; } o[3] = time;
+      if (!o) { o = [0, 0, 0, 0]; off.set(b.id, o); const from = suit && pod; if (b.t < .1 && (from ? V1.copy(pod) : own ? tip(V1) : origin(b.src, b.x - S(b.yaw) * b.speed * b.t, b.z - K(b.yaw) * b.speed * b.t, V1))) { const L = Math.hypot(V1.x - b.x, V1.z - b.z); if (L < (from ? 4 : 2.5)) { o[0] = V1.x - b.x; o[1] = V1.y - y; o[2] = V1.z - b.z; } } } else { const k = Math.exp((suit ? -8 : -14) * dt); o[0] *= k; o[1] *= k; o[2] *= k; } o[3] = time;
       V1.set(b.x + o[0], y + o[1], b.z + o[2]); const yaw = b.yaw || 0; if (suit) { rockets.push({ x: V1.x, y: V1.y, z: V1.z, dx: S(yaw), dy: 0, dz: K(yaw) }); continue; } if (b.kind === 'ball') EUL.set(b.t * 11, yaw, 0, 'YXZ'); else if (b.kind === 'boomerang') EUL.set(.18, time * 22, .12, 'YXZ'); else EUL.set(0, yaw, 0, 'YXZ'); flock(n, 64).put(M1.compose(V1, Q1.setFromEuler(EUL), UNIT));
       if (b.kind === 'rocket' && Math.random() < dt * 60) puff(V1.x - S(yaw) * .35, V1.y, V1.z - K(yaw) * .35, 1, { sp: .5, up: .4, g: -.6, life: .55, r: .12, c: ['#fff6dc', '#dcd3c0', '#f7a23b'] }); else if ((b.kind === 'fireball' || b.kind === 'demon') && Math.random() < dt * 45) puff(V1.x, V1.y, V1.z, 1, { sp: .6, up: .7, g: -1, life: .35, r: .09, c: ['#f7a23b', '#e4572e', '#fff2b0'] });
     }
@@ -138,22 +146,23 @@ export function createGear({ scene, gl, cam, ground, puff, ringAt, fx, ranger, b
   // after every bone has its place
   const sit = (bone, at, yaw, size, M = M1) => { V1.set(...at).applyMatrix4(bone.matrixWorld); if (yaw == null) Q1.setFromRotationMatrix(M2.extractRotation(bone.matrixWorld)); else Q1.setFromAxisAngle(UP, yaw); return M.compose(V1, Q1, V2.setScalar(size)); };
   function late(s, turtles) {
+    tips.length = 0;
     const lv = id => s.powers?.lv?.(id) || 0, gun = lv('turret'), jets = lv('jets'), cams = lv('gopro'), A = gun && flock(TURRET[gun - 1], 24), B = jets && flock('jets', 24), D = cams && flock('gopro', 24); for (const n of TURRET) flocks[n]?.open(); flocks.jets?.open(); flocks.gopro?.open();
     if (gun || jets || cams) s.turtles.forEach((t, i) => { const a = turtles[i]; if (!a?.o.visible) return; const b = a.ch.userData.bones, k = a.o.scale.x / 1.3; sit(b.body, SHELL, null, k, SAT); // one set of straps, however much it carries. A camera rides on top of a turret, or it would sit in its barrels
-      if (A) A.put(sit(b.body, SHELL, t.gunYaw ?? t.yaw, k), true, { straps: SAT }); if (D) { if (A) D.put(M1.multiply(M2.makeScale(.5, .5, .5).setPosition(...TOP)), true, { straps: null }); else D.put(SAT); }
+      if (A) { A.put(sit(b.body, SHELL, t.gunYaw ?? t.yaw, k), true, { straps: SAT }); tips.push({ x: t.x, z: t.z, at: new THREE.Vector3(...BARREL).applyMatrix4(M1) }); } if (D) { if (A) D.put(M1.multiply(M2.makeScale(.5, .5, .5).setPosition(...TOP)), true, { straps: null }); else D.put(SAT); }
       if (B) { B.put(SAT, true, { straps: A || D ? null : SAT, head: sit(b.head, GOGGLES, null, k) }); if (t.jetT > 0) for (const q of [1, -1]) { V1.set(q * NOZZLE[0], NOZZLE[1], NOZZLE[2]).applyMatrix4(SAT); fx.flame(V1, V2.set(0, 0, -1).transformDirection(SAT), .085, .55); } } });
     for (const n of TURRET) flocks[n]?.close(); flocks.jets?.close(); flocks.gopro?.close();
   }
   function traps(s) { const L = s.powers?.traps; if (!L?.length) { flocks.snack?.open(); flocks.snack?.close(); flocks.snack_poison?.open(); flocks.snack_poison?.close(); return; } flocks.snack?.open(); flocks.snack_poison?.open(); /* the open side faces the camera */ for (const t of L) flock(t.poison ? 'snack_poison' : 'snack', 8).put(M1.makeRotationY(.14 + .45 * S(t.x * 3)).setPosition(t.x, ground(t.x, t.z), t.z), t.full !== false); flocks.snack?.close(); flocks.snack_poison?.close(); }
   return {
-    grip, hold, late, tip,
+    grip, hold, late, tip, origin, load,
     // where the blade starts and ends now, from js/slots.js
     blade(g, a, b) { const s = MODEL[g.name]; hand.updateWorldMatrix(true, false); a.set(0, 0, s.grip.right + .16).applyMatrix4(hand.matrixWorld); b.set(0, 0, s.size).applyMatrix4(hand.matrixWorld); },
     get muzzle() { return hand.visible; }, horn(t) { hornAt = t; },
     rockets,
     draw(s, dt, time, pod) { shots(s, dt, time, pod); drawDemons(s, dt, time); traps(s); },
     // starts loading what this player has
-    reset(s) { off.clear(); hornAt = was = -9; for (const [, a] of demons) { a.o.visible = false; idle[a.name].push(a); } demons.clear(); for (const w of s.arms?.list || []) if (w.id !== 'broom') get(heldModel(w.id, w.level)); const own = s.powers?.own || {}; for (const [id, n] of [['turret', TURRET[(own.turret || 1) - 1]], ['jets', 'jets'], ['gopro', 'gopro'], ['snack', 'snack'], ['poison', 'snack_poison']]) if (own[id]) get(n); if (own.demon) for (const t of s.powers.picks || []) if (MODEL['demon_' + t]) get('demon_' + t); for (const w of s.arms?.list || []) { const n = 'shot_' + ({ paintgun: 'paint', gun: 'bullet' }[w.id] || w.id); if (MODEL[n]) get(n); } if (own.turret) get('shot_' + ['paint', 'pellet', 'laser'][own.turret - 1]); },
+    reset(s) { off.clear(); hornAt = was = -9; for (const [, a] of demons) { a.o.visible = false; idle[a.name].push(a); } demons.clear(); tips.length = 0; load(needed({ weapons: s.arms?.list, powers: s.powers?.own, demons: s.powers?.picks })); },
     // one of each kind of draw call, for the first draw
     warm(on) { const f = flock('shot_paint', 64); f.open(); if (on) f.put(ONE); f.close(); },
   };
