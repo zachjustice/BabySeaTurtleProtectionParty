@@ -2,13 +2,13 @@
 from game import *
 from turtle_horror import *
 from turtle_horror import tube as limb
-OUTG = os.environ.get('GAME_OUT', '/work/game'); HIGH = '/work/game' + '/turtle_high.blend'; SIZE = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 2048; t0 = time.time()
+OUTG = os.environ.get('GAME_OUT', '/work/game'); HIGH = '/work/game' + '/turtle_high.blend'; SIZE = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 2048; t0 = time.time(); os.makedirs(OUTG, exist_ok=True)
 if not os.path.exists(HIGH): reset(); real(list(build().children_recursive)); bpy.ops.wm.save_as_mainfile(filepath=HIGH)
 bpy.ops.wm.open_mainfile(filepath=HIGH)
 for o in list(bpy.data.objects):
     if not o.name.startswith('real_'): bpy.data.objects.remove(o)
 G = lambda *n: [o for o in bpy.data.objects if o.name.split('.')[0][5:] in n]
-# ------------------------------------------------------------------ teeth and drool, made for the game
+# ------------------------------------------------------------------ teeth, made for the game
 def horns(H, seg, rings, name, mat=None, shape=lambda t: (1 - t) ** .72 * (1 + .30 * max(0, 1 - t / .16) ** 2)):
     """Curved closed cones. H: (root, way, bend, length, radius, turn, wide). Every cone has its own flat patch of uv sheet. Point data: t, 0 at the root and 1 at the tip."""
     V, F, U, T = [], [], [], []
@@ -55,13 +55,6 @@ def gums(head):
 ROWS = [(.13, 17, .30, .066), (.19, 22, .42, .076), (.27, 22, .50, .082), (.36, 21, .50, .080), (.46, 18, .44, .074), (.57, 14, .36, .066)]      # place down the gullet, how many, length, thickness
 def ivory():
     m = Mat('ivory', (.8, .7, .5), .2); t = m.attr('t'); n = m.noise(5, 7, .7); f = m.noise(30, 4, .7); c = m.mix(m.ramp(n, [(.35, 0.), (.68, 1.)]), (.50, .36, .20), (.74, .64, .45)); c = m.mix(m.ramp(t, [(.45, 0.), (.95, .75)]), c, (.84, .78, .62)); c = m.mix(m.math('MULTIPLY', m.ramp(f, [(.52, 0.), (.68, 1.)]), .35), c, (.30, .19, .10)); e = m.math('ADD', t, m.math('MULTIPLY', m.math('SUBTRACT', n, .5), .35)); c = m.mix(m.ramp(e, [(.10, 1.), (.38, 0.)]), c, (.10, .015, .012)); c = m.mix(m.ramp(e, [(.0, 1.), (.14, 0.)]), c, (.035, .005, .005)); m.link(c, 'Base Color'); m.link(m.ramp(f, [(.35, .14), (.7, .34)]), 'Roughness'); m.bump(n, .25, .012); return m.mat
-THREAD = lambda t: (1 - .75 * smooth(0, .3, t)) + 1.1 * math.exp(-((t - .93) / .06) ** 2) - 1.0 * smooth(.95, 1, t)
-def drool(head):
-    """Thin threads of spit, two from the beak and two from the jaw. They hang straight down in the pose he waits in (js/god.js tips his head back by .62 and rolls it by .22)."""
-    P = verts(head); Q = to_head(P); w = headw(P)[:, N.index('jaw')]; down = unit((-.20, .58, -.80)); H, J = [], []
-    for x, jaw, L, R in ((.33, 0, .95, .017), (-.33, 0, .55, .015), (.24, 1, .62, .016), (-.42, 1, .90, .018)): i = np.nonzero((np.abs(Q[:, 0] - x) < .16) & (Q[:, 1] < (-1.25 if jaw else -2.05)) & (np.abs(w - jaw) < .3))[0]; p = P[i[(P[i] @ down).argmax()]]; H.append((p - down * .10, down, np.array([.12, 0, .1]), L, R, 0, 1)); J.append(jaw)
-    return H, np.array(J, bool)
-def spit(): m = Mat('spit', (.40, .42, .38), .1); m.link(m.mix(m.attr('t'), (.20, .19, .16), (.50, .53, .49)), 'Base Color'); return m.mat
 def wetter(o):
     """Dark wet red for everything that faces the middle of the mouth. The deep parts are rougher and never black: a smooth black wall would mirror the sky and turn blue."""
     P = verts(o); Q = to_head(P); n = np.empty(len(P) * 3, np.float32); o.data.vertices.foreach_get('normal', n); n = n.reshape(-1, 3) @ HR; d, u = maw(Q); C = spline(MAW['p'], 100); near = Q[:, 1] < 2.6; mid = np.stack([np.interp(Q[:, 1], C[:, 1], C[:, k]) for k in range(3)], 1); to = mid - Q; to /= np.maximum(np.linalg.norm(to, axis=1), 1e-6)[:, None]
@@ -78,12 +71,12 @@ EY = G('eye'); wetter(G('head')[0]); PARTS = {'head': (G('head', 'barn2', 'weed2
 VOX = dict(head=.045, body=.07, shell=.07); low = {k: thin(s, n, k, voxel=VOX.get(k, 0)) for k, (_, s, n) in PARTS.items()}
 bm = bmesh.new(); bm.from_mesh(low['body'].data); bm.faces.ensure_lookup_table(); q = np.array([f.calc_center_median()[:] for f in bm.faces]); gone = maw(to_head(q))[0] < .22; bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(gone)[0]], context='FACES'); bm.to_mesh(low['body'].data); bm.free(); print('chest cut out of the gullet:', gone.sum())
 bm = bmesh.new(); bm.from_mesh(low['head'].data); bm.normal_update(); gone = [f for f in bm.faces if (lambda q, n: q[1] > 2.2 and n[1] > .85)(to_head(np.array([f.calc_center_median()[:]]))[0], np.array(f.normal) @ HR)]; bmesh.ops.delete(bm, geom=gone, context='FACES'); bm.to_mesh(low['head'].data); bm.free(); print('end of the neck, inside the chest:', len(gone))
-H, onjaw = gums(low['head']); low['teeth'] = horns(H, 6, 3, 'teeth'); PARTS['teeth'] = ([horns(H, 24, 14, 'ivory', ivory())],); D, onjaw2 = drool(low['head']); low['drool'] = horns(D, 4, 8, 'drool', None, THREAD); PARTS['drool'] = ([horns(D, 12, 24, 'spit', spit(), THREAD)],); REACH = dict(teeth=.03, drool=.02)
-beaky = lambda P: 1 + .75 * smooth(-1.0, -1.7, to_head(P)[:, 1]) + .25 * smooth(.6, .0, to_head(P)[:, 1]); edge = lambda P: (lambda Q: np.where(ell(Q, (0, 0, -.75), (4.8, 5.9, 3.3)) < .1, .3, 1 + .45 * smooth(.6, -.4, Q[:, 2]) * smooth(3.2, 4.4, np.hypot(Q[:, 0], Q[:, 1] * .75))))(to_shell(P)); shoulder = lambda P: (1 + .3 * smooth(1.6, 0, P[:, 1]) * smooth(.8, 1.6, np.abs(P[:, 0]))) * np.where((ell(to_shell(P), (0, 0, -.75), (4.8, 5.9, 3.3)) < -.1) & (np.abs(P[:, 0]) < 3.2) & (P[:, 2] > 2.6), .3, 1) * (1 - .5 * smooth(1.1, .5, P[:, 2]) * (np.abs(P[:, 0]) < 3.2))      # little room for what the shell or the sea hides
-unwrap(list(low.values()), {low['head']: 1.6, low['teeth']: 1.5, low['drool']: 1.5, low['eyes']: 2.4, low['shell']: 1., low['body']: .9}, {low['head']: 12, low['body']: 6, low['shell']: 12, low['teeth']: -1, low['drool']: -1}, even={low['head']: beaky, low['shell']: edge, low['body']: shoulder})
+H, onjaw = gums(low['head']); low['teeth'] = horns(H, 6, 3, 'teeth'); PARTS['teeth'] = ([horns(H, 24, 14, 'ivory', ivory())],); REACH = dict(teeth=.03)      # the threads of spit are drawn by js/god.js
+beaky = lambda P: 1 + .75 * smooth(-1.0, -1.7, to_head(P)[:, 1]) + .25 * smooth(.6, .0, to_head(P)[:, 1]); edge = lambda P: (lambda Q: np.where(ell(Q, (0, 0, -.75), (4.8, 5.9, 3.3)) < .1, .3, 1 + .45 * smooth(.6, -.4, Q[:, 2]) * smooth(3.2, 4.4, np.hypot(Q[:, 0], Q[:, 1] * .75))))(to_shell(P)); shoulder = lambda P: (1 + .3 * smooth(1.6, 0, P[:, 1]) * smooth(.8, 1.6, np.abs(P[:, 0]))) * np.where((ell(to_shell(P), (0, 0, -.75), (4.8, 5.9, 3.3)) < -.1) & (np.abs(P[:, 0]) < 3.2) & (P[:, 2] > 2.6), .3, 1) * (1 - .5 * smooth(1.1, .5, P[:, 2]) * (np.abs(P[:, 0]) < 3.2)) * (1 + .55 * smooth(2.6, 3.8, np.abs(P[:, 0])) * smooth(2., 0., P[:, 1]))      # more for the front flippers, which are seen from below when they rise, little room for what the shell or the sea hides
+unwrap(list(low.values()), {low['head']: 1.6, low['teeth']: 1.5, low['eyes']: 2.4, low['shell']: 1., low['body']: .9}, {low['head']: 12, low['body']: 6, low['shell']: 12, low['teeth']: -1}, margin=.003, even={low['head']: beaky, low['shell']: edge, low['body']: shoulder})
 if 'uv' in sys.argv: show_uv(list(low.values()), '/tmp/uv.png', 2000); sys.exit()
 if 'look' in sys.argv: bpy.ops.wm.save_as_mainfile(filepath='/tmp/f_teeth/low.blend'); 
-bake([PARTS[k][0] for k in low], list(low.values()), OUTG + '/god', SIZE, [REACH.get(k, .16) for k in low]); print('bake', time.time() - t0)
+bake([PARTS[k][0] for k in low], list(low.values()), OUTG + '/god', SIZE, [REACH.get(k, .16) for k in low]); heal(low['body'], OUTG + '/god'); print('bake', time.time() - t0)
 # skeleton
 L, R = S(FL), S(FR); jawp = tuple(HP); B = {'root': ((0, 4.4, 0), 0, None), 'body': ((0, 4.4, 2.2), 0, 'root'), 'neck': ((0, .2, 2.7), 0, 'body'), 'head': (tuple(from_head((0, .55, .1))[0]), 0, 'neck'), 'jaw': (tuple(from_head((0, .05, -.05))[0]), 0, 'head')}
 for s, C in (('l', L), ('r', R)): B |= {'arm_' + s: (tuple(C[4]), 0, 'body'), 'fore_' + s: (tuple(C[16]), 0, 'arm_' + s), 'hand_' + s: (tuple(C[27]), 0, 'fore_' + s)}
@@ -101,8 +94,8 @@ def calm(o, W, passes, where):
 one = lambda P, n: np.eye(len(N))[np.full(len(P), N.index(n))]
 for k, o in low.items():
     P = verts(o); W = headw(P) if k == 'head' else one(P, 'head') if k == 'eyes' else bodyw(P) if k == 'body' else one(P, 'body')
-    if k in ('teeth', 'drool'):      # each stands on one bone
-        g, on = (H, onjaw) if k == 'teeth' else (D, onjaw2); m = len(P) // len(g); on = np.repeat(on, m); W = headw(np.repeat(np.array([h[0] for h in g]), m, 0)); W[:, N.index('jaw')] = 0; W[on] = 0; W[on, N.index('jaw')] = 1
+    if k == 'teeth':      # each stands on one bone
+        m = len(P) // len(H); on = np.repeat(onjaw, m); W = headw(np.repeat(np.array([h[0] for h in H]), m, 0)); W[:, N.index('jaw')] = 0; W[on] = 0; W[on, N.index('jaw')] = 1
     if k == 'body': W = calm(o, W, 14, smooth(5.2, 4.2, np.abs(P[:, 0])))
     bind(o, rig, W, N)
 export(list(low.values()), rig, OUTG + '/god'); print('done', time.time() - t0)

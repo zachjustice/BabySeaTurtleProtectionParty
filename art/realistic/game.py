@@ -152,10 +152,27 @@ def bake(high, low, path, size=2048, reach=.12, samples=8, ao=24, ao_dist=1.5, a
     for l in low:
         L = l.data.uv_layers.active.data
         for p in l.data.polygons: d.polygon([(L[i].uv[0] * size - .5, (1 - L[i].uv[1]) * size - .5) for i in p.loop_indices], fill=1)
-    near = distance_transform_edt(np.asarray(k) == 0, return_distances=False, return_indices=True)
+    near = distance_transform_edt((np.asarray(k) == 0) | (I['colour'].sum(-1) <= 0) | (I['rest'].sum(-1) <= 0), return_distances=False, return_indices=True)      # a pixel on an edge that no ray reached is black: it is filled too, or it shows as a dark seam
     for n in I: I[n] = I[n][near[0], near[1]]
     enc = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055); q = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8); glow = I['rest'][..., 2:]; shade = np.maximum(1 - ao_dark * (1 - I['ao'][..., :1]), glow)
     Image.fromarray(q(np.dstack([enc(I['colour'] * shade), glow])), 'RGBA').save(path + '_c.png'); Image.fromarray(q(np.dstack([I['normal'][..., :2], I['rest'][..., 0], I['rest'][..., 1]])), 'RGBA').save(path + '_n.png')
+
+def heal(o, path, wide=7.):
+    """Hides the cuts of o's uv sheet in <path>_c.png: along a cut both sides are drawn toward their middle colour, fading out over `wide` pixels. What another piece owns stays as it is."""
+    from PIL import Image, ImageDraw; from scipy.ndimage import distance_transform_edt, map_coordinates; from scipy.spatial import cKDTree; from bpy_extras.mesh_utils import mesh_linked_uv_islands
+    me = o.data; im = np.asarray(Image.open(path + '_c.png')).astype(float); n = im.shape[0]; L = me.uv_layers.active.data; px = lambda i: np.array([L[i].uv[0] * n - .5, (1 - L[i].uv[1]) * n - .5]); k = Image.new('I', (n, n)); d = ImageDraw.Draw(k); side = {}; at = [tuple(round(x, 4) for x in v.co) for v in me.vertices]
+    for t, f in enumerate(mesh_linked_uv_islands(me), 1):
+        for q in f:
+            I = list(me.polygons[q].loop_indices); U = [px(i) for i in I]; d.polygon([tuple(u) for u in U], fill=t); c = np.mean(U, 0)
+            for a, b in zip(range(len(I)), [*range(1, len(I)), 0]): e = sorted([(at[me.loops[I[a]].vertex_index], a), (at[me.loops[I[b]].vertex_index], b)]); side.setdefault((e[0][0], e[1][0]), []).append((U[e[0][1]], U[e[1][1]], c, t))
+    P, D, T = [], [], []; look = lambda p: np.stack([map_coordinates(im[..., j], [p[:, 1], p[:, 0]], order=1, mode='nearest') for j in range(3)], 1)
+    for v in side.values():
+        if len(v) != 2 or max(np.abs(v[0][j] - v[1][j]).max() for j in (0, 1)) < .05: continue
+        m = max(2, int(2 * max(np.linalg.norm(w[1] - w[0]) for w in v))); u = np.linspace(0, 1, m)[:, None]; E = [w[0] * (1 - u) + w[1] * u for w in v]; C = []
+        for w, e in zip(v, E): r = (w[1] - w[0])[::-1] * (-1, 1); r = r / max(np.linalg.norm(r), 1e-9); C.append(look(e + r * np.sign((w[2] - w[0]) @ r) * .6))
+        for w, e, j in zip(v, E, (0, 1)): P.append(e); D.append((C[1 - j] - C[j]) / 2); T.append(np.full(m, w[3]))
+    P, D, T = map(np.concatenate, (P, D, T)); k = np.asarray(k); y, x = np.nonzero(k); g, i = cKDTree(P).query(np.c_[x, y], 24, distance_upper_bound=wide); ok = np.isfinite(g); i[~ok] = 0; ok &= T[i] == k[y, x][:, None]; near = np.where(ok, g, 99).min(1); w = np.where(ok, 1 / (.3 + g) ** 2, 0) * (g < near[:, None] + 1.5); s = np.maximum(w.sum(1), 1e-9)
+    im[y, x, :3] += (D[i] * w[..., None]).sum(1) / s[:, None] * (np.clip(1 - near / wide, 0, 1) ** 1.5)[:, None]; far, j = distance_transform_edt(k == 0, return_indices=True); edge = (far > 0) & (far < 3); im[edge, :3] = im[j[0][edge], j[1][edge], :3]; Image.fromarray((np.clip(im, 0, 255) + .5).astype(np.uint8), 'RGBA').save(path + '_c.png'); print('healed', o.name, len(P))
 
 # ------------------------------------------------------------------ skeleton and file
 def skeleton(bones):

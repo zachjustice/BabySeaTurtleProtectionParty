@@ -1,11 +1,12 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import { fileURLToPath } from 'node:url';
 import * as THREE from '../lib/three.module.min.js';
-import { createMecha, part, coverAt, sizeOut, startY, target } from '../js/mecha.js';
+import { createMecha, part, coverAt, sizeOut, startY, target, framing, isGone } from '../js/mecha.js';
 import { h } from '../js/terrain.js';
 // the real model, read from disk
 const real = globalThis.fetch; globalThis.self ??= globalThis; globalThis.ProgressEvent ??= class extends Event {}; globalThis.createImageBitmap ??= async () => ({ width: 1, height: 1 });
 globalThis.fetch = (u, o) => typeof u === 'string' && u.startsWith('models/') ? Promise.resolve(new Response(fs.readFileSync(fileURLToPath(new URL('../' + u, import.meta.url))))) : real(u, o);
-const make = async () => { const scene = new THREE.Scene(), m = createMecha(scene); await m.load(); return { m, tracers: scene.getObjectByName('tracers'), rockets: scene.getObjectByName('rockets'), puffs: scene.children.find(o => o.renderOrder === 12) }; };
+// all of them share one loaded model, so it goes back to its rest pose first
+let rest = null; const make = async () => { if (rest) { rest.src.removeFromParent(); for (const [b, p, q] of rest.bones) { b.position.copy(p); b.quaternion.copy(q); } } const scene = new THREE.Scene(), m = createMecha(scene); await m.load(); if (!rest) { rest = { src: m.o.children.at(-1), bones: [] }; rest.src.traverse(b => { if (b.isBone) rest.bones.push([b, b.position.clone(), b.quaternion.clone()]); }); } return { m, tracers: scene.getObjectByName('tracers'), rockets: scene.getObjectByName('rockets'), puffs: scene.children.find(o => o.renderOrder === 12) }; };
 const state = o => ({ state: 'on', t: 0, dur: 8, x: -7, z: 0, y: 0, yaw: 0, aim: 0, vx: 0, vz: 0, gun: false, rocketT: 9, ...o });
 const sane = o => { o.updateMatrixWorld(true); o.traverse(q => assert.ok(q.matrixWorld.elements.every(Number.isFinite), q.name)); };
 const V = (...a) => new THREE.Vector3(...a);
@@ -57,4 +58,26 @@ test('a rocket leaves from the pod, which points along it, and is back with the 
   for (const yaw of [0, 1.7, 3.1, -1.5]) { const { m, rockets } = await make(), s = state({ y: 1.2 }), M = new THREE.Matrix4(), p = V(), r = { x: s.x, y: 2.8, z: s.z, dx: Math.sin(yaw), dy: 0, dz: Math.cos(yaw) }; for (let i = 0; i < 30; i++) m.update(s, 1 / 60, i / 60); s.rocketT = 0; let first = null;
     for (let i = 0; i < 20; i++) { m.update(s, 1 / 60, 1 + i / 60); m.drawRockets([r]); if (rockets.visible) { rockets.getMatrixAt(0, M); p.setFromMatrixPosition(M); if (!first) { first = p.clone(); assert.ok(first.distanceTo(m.pod()) < .6, 'starts ' + first.distanceTo(m.pod())); const d = m.pod().clone().sub(V().setFromMatrixPosition(m.o.getObjectByName('pod').matrixWorld)); assert.ok(Math.abs(Math.atan2(d.x * r.dz - d.z * r.dx, d.x * r.dx + d.z * r.dz)) < .35, 'pod points elsewhere'); } } s.rocketT += 1 / 60; r.x += r.dx * 13 / 60; r.z += r.dz * 13 / 60; }
     assert.ok(first && p.distanceTo(V(r.x - r.dx * 13 / 60, r.y, r.z - r.dz * 13 / 60)) < 1e-3); }
+});
+// points on the model's surface, in the world
+const surface = (o, every) => { const p = [], v = V(); o.updateMatrixWorld(true); o.traverse(q => { if (q.isSkinnedMesh) for (let i = 0; i < q.geometry.attributes.position.count; i += every) p.push(q.getVertexPosition(i, v).applyMatrix4(q.matrixWorld).clone()); }); return p; };
+test('a rocket never flies through the suit, wherever the target is', async () => {
+  for (let a = 0; a < 16; a++) { const yaw = a * Math.PI / 8, { m, rockets } = await make(), s = state({ y: 1.2, gun: true }), M = new THREE.Matrix4(), p = V(), r = { x: s.x, y: 2.8, z: s.z, dx: Math.sin(yaw), dy: 0, dz: Math.cos(yaw) }; for (let i = 0; i < 40; i++) m.update(s, 1 / 60, i / 60); s.rocketT = 0;
+    for (let i = 0; i < 20; i++) { m.update(s, 1 / 60, 1 + i / 60); m.drawRockets([r]); if (i > 4) { rockets.getMatrixAt(0, M); p.setFromMatrixPosition(M); const d = Math.min(...surface(m.o, 9).map(q => q.distanceTo(p))); assert.ok(d > .2, `target at ${a * 22.5}, frame ${i}: ${d.toFixed(2)} m from the suit`); } s.rocketT += 1 / 60; r.x += r.dx * 13 / 60; r.z += r.dz * 13 / 60; } }
+});
+test('the camera keeps the whole suit in the picture and under the turtle bar, at every edge and on the way there', async () => {
+  const cloud = []; for (let a = 0; a < 8; a++) { const { m } = await make(), s = state({ y: 1.2, yaw: a * Math.PI / 4, aim: a * Math.PI / 4, gun: true }); for (let i = 0; i < 60; i++) m.update(s, 1 / 60, i / 60); for (const p of surface(m.o, 199)) cloud.push(p.sub(V(-7, h(-7, 0), 0))); }
+  const cam = new THREE.PerspectiveCamera(24, 1, 1, 140), v = V(), yaw = .14, pit = .78; // as in view.js
+  for (const [W, H, bar, x0, x1] of [[1280, 720, 62, 438, 842], [390, 844, 103, 75, 315], [1024, 768, 62, 310, 714], [960, 960, 62, 278, 682]]) { cam.aspect = W / H; cam.setViewOffset(W, H, 0, -H * .05, W, H);
+    const check = (p, e, still) => { const D = 25 * e.far * Math.max(1, 1.5 / cam.aspect), g = Math.max(h(p.x, p.z), 0); cam.position.set(e.x + Math.sin(yaw) * Math.cos(pit) * D, Math.sin(pit) * D, e.z + Math.cos(yaw) * Math.cos(pit) * D); cam.lookAt(e.x, .2, e.z); cam.updateMatrixWorld(); for (const c of cloud) { v.set(p.x + c.x, g + c.y, p.z + c.z).project(cam); const x = (v.x + 1) * W / 2, y = (1 - v.y) * H / 2; assert.ok(y > (still || x > x0 && x < x1 ? bar : 40) && y < H && x > 0 && x < W, `${W}x${H} at ${p.x.toFixed(1)} ${p.z.toFixed(1)}: ${x.toFixed()} ${y.toFixed()}`); } };
+    for (const x of [-19.5, -13, -7, -3, 1.3]) for (const z of [-6.1, -3, 0, 3, 6.1]) { const p = { x, z, vx: 0, vz: 0 }; check(p, framing(p, W / H), true); }
+    for (const [xa, z0, xb, z1] of [[-19.5, 6.1, -19.5, -6.1], [-19.5, 0, -19.5, -6.1], [1.3, 6.1, -19.5, -6.1], [-19.5, 6.1, 1.3, -6.1], [-9, 6.1, -9, -6.1], [1.3, -6.1, -19.5, 6.1], [-19.5, -6.1, 1.3, 6.1]]) { const p = { x: xa, z: z0, vx: 0, vz: 0 }, e = framing(p, W / H), k = r => 1 - Math.exp(-r / 60);
+      for (let i = 0; i < 200; i++) { const dx = Math.sign(Math.round(xb - p.x)), dz = Math.sign(Math.round((z1 - p.z) * 5)), l = Math.hypot(dx, dz) || 1; p.vx += (dx * 9 / l - p.vx) * k(7); p.vz += (dz * 9 / l - p.vz) * k(7); p.x = Math.min(1.3, Math.max(-19.5, p.x + p.vx / 60)); p.z = Math.min(6.1, Math.max(-6.1, p.z + p.vz / 60)); const f = framing(p, W / H), was = e.z; e.x += (f.x - e.x) * k(3.2); e.z += (f.z - e.z) * k(3.2); e.far += (f.far - e.far) * k(2); assert.ok(Math.abs(e.z - was) < .15, 'the camera jumps'); if (i % 4 === 0) check(p, e, false); } } }
+});
+test('at the end the ranger is back as soon as the model is gone, not before', () => {
+  const s = state({ state: 'out', dur: 1.8 }); let back = null; for (let i = 0; i <= 108; i++) { s.t = i / 60; if (isGone(s)) back ??= s.t; assert.equal(isGone(s), sizeOut(s.t, 1.8) === 0); } assert.ok(back > 1.55 && back < 1.62, 'back at ' + back); assert.ok(!isGone(state()) && !isGone(state({ state: 'start', dur: 1.6 })));
+});
+test('over water it kicks up spray, over sand sand', async () => {
+  for (const x of [1.3, -9]) for (const st of ['start', 'out']) { const { m, puffs } = await make(), dur = st === 'out' ? 1.8 : 1.6; let brown = 0, white = 0; for (let i = 0; i <= dur * 60; i++) { m.update(state({ state: st, dur, t: i / 60, x, z: -3 }), 1 / 60, i / 60); if (i !== (st === 'out' ? 84 : 28)) continue; const c = puffs.geometry.attributes.ic.array; for (let j = 0; j < puffs.geometry.instanceCount; j++) if (c[j * 4] > c[j * 4 + 2] + .1) brown++; else white++; }
+    assert.ok(x > 0 ? white > 5 * brown : brown > 5 * white, `${st} at x ${x}: ${brown} brown, ${white} white`); }
 });
