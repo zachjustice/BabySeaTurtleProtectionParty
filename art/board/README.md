@@ -7,6 +7,8 @@ The store's boards show pictures of these items, and the game uses the same shap
 - `moves.js` has the demons' joints and their `idle`, `move` and `attack`.
 - `cd art && npm i && node board/build.mjs` writes `../models/`. Name some to build only those: `node board/build.mjs rocket jets`. Set `CHROME` to use a browser you already have.
 
+- `node board/picture.mjs rocket jets` draws `../pictures/`, the store's pictures. `bite` can't be redrawn: its face was added by hand. `ball` looks rounder in the old picture, so keep that one.
+
 If a grip, muzzle or size changes, change `js/slots.js` too. If a joint `worn` models sit on moves, the script prints the new spots for `SHELL` and `GOGGLES` in `js/gear.js`.
 
 The board shows one turtle turret, the pellet gun. The paint and laser levels are the same gun with purple or glowing red barrels.

@@ -4,7 +4,7 @@ import { ITEMS, look } from './items.js';
 THREE.ColorManagement.enabled = true; // as in the game while paint.js works out its light. page.html turns it off for the items' colours
 const { TOON, GRASS, shadowMap } = await import('/js/paint.js'); THREE.ColorManagement.enabled = false;
 // the store's name for an item, where items.js calls it something else
-const NAME = { airhorn: 'horn', paintgun: 'paint', ak47: 'ak', spear: 'umbrella', turret: 'turrets' }, own = Object.fromEntries(Object.entries(NAME).map(e => e.reverse()));
+const NAME = { airhorn: 'horn', sprint: 'turtledash', paintgun: 'paint', ak47: 'ak', spear: 'umbrella', turret: 'turrets' }, own = Object.fromEntries(Object.entries(NAME).map(e => e.reverse()));
 export const NAMES = Object.keys(ITEMS).map(n => own[n] || n);
 const N = 1400, OUT = 512, FILL = .87, gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 gl.setSize(N, N, false); gl.setClearColor(0, 0); TOON.side = THREE.DoubleSide;
