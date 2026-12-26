@@ -9,4 +9,4 @@ The store's boards show pictures of these items, and the game uses the same shap
 
 If a grip, muzzle or size changes, change `js/slots.js` too. If a joint `worn` models sit on moves, the script prints the new spots for `SHELL` and `GOGGLES` in `js/gear.js`.
 
-The board shows one turtle turret, the pellet gun. The paint and laser levels are the same gun with purple or glowing red barrels.
+The board shows the turret the player has: `pictures/turret-paint.webp`, `turret.webp` (pellet) and `turret-laser.webp`. It is the same gun with purple, black or glowing red barrels.
