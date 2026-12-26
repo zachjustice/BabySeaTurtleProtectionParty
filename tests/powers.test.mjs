@@ -87,6 +87,12 @@ test('snacks hold raccoons, then gulls, never a thief, and refill', () => {
   const s = make({ snack: 2 }), T = s.powers.traps[1], t = walker(s, T.x, T.z), f = thief(s, 'raccoon', t); run(s, 1); assert.equal(f.state, 'hold'); assert.ok(T.full);
   const h = still(make({ snack: 1 })), S = h.powers.traps[1], e = foe(h, 'raccoon', S.x, S.z); run(h, 1); assert.equal(e.state, 'eat'); assert.ok(h.hit(e, { dmg: 1, x: e.x + 1, z: e.z, src: 'broom' })); run(h, .1); assert.equal(S.eater, null); assert.equal(e.hp, 8);
 });
+test('a ground demon that has stood still follows again', () => {
+  for (const type of ['melee', 'ranged']) { const s = still(make({ demon: 1 }, [type])), d = s.powers.demons[0], p = s.ranger; p.x = -16; run(s, 5); p.x = -4; run(s, 5); assert.ok(H(d.x - p.x, d.z - p.z) < 3, type); }
+});
+test('after a dash in the air the ranger is back on the ground for good', () => {
+  const s = make({ dash: 1, jump: 1 }), p = s.ranger; run(s, .2, input({ jump: true, ax: p.x + 4, az: p.z })); assert.ok(p.air); run(s, .4, input({ dash: true, mx: 1 })); run(s, .5); assert.equal(p.y, 0); assert.equal(p.over, false);
+});
 test('demons: one per level, every type frees a turtle', () => {
   for (const type of ['melee', 'ranged', 'flying']) for (const kind of ['raccoon', 'gull']) { const s = make({ demon: 1 }, [type]), t = walker(s), f = thief(s, kind, t, { y: kind === 'gull' ? .55 : 0, hp: 1 }); Object.assign(s.powers.demons[0], { x: -9.5, z: 1 }); s.ranger.x = -10; run(s, 6, input({ ax: -13, az: 5 })); assert.equal(s.stats.by.demon, 1, type + kind); assert.notEqual(t.state, 'lost'); }
   const far = make({ demon: 1 }, ['flying']), g = foe(far, 'teen', far.ranger.x + 8, 0, { state: 'none' }); run(far, 5); assert.equal(g.hp, 9, 'only near the ranger'); far.ranger.x += 5; run(far, 5); assert.ok(g.hp < 9);
