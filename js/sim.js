@@ -5,7 +5,8 @@ import { Arms } from './weapons.js';
 import { Powers } from './powers.js';
 import { makeShot, stepShots } from './shots.js';
 export const CFG = {
-  turtles: 12, waveEvery: 17, waveSize: 3, crawl: .5, hurry: 1.35, nest: [-16.3, -.4],
+  // one line of turtles. apart: seconds from one to the next. path: how far up or down the beach it heads, how much it winds, how loose it is
+  turtles: 12, apart: 2, path: { off: 1.8, wind: .5, loose: .35 }, crawl: .5, hurry: 1.35, nest: [-16.3, -.4],
   run: 5.6, runCharging: 3.1, accel: 16,
   swat: { time: .34, from: .05, to: .19, sweep: .12, half: 1.15, reach: 2.15, dmg: 1 },
   heavy: { charge: .45, time: .52, hit: .12, ahead: 1.35, radius: 1.85, rest: 2.5, dmg: 3 },
@@ -27,8 +28,8 @@ export class Sim {
   constructor(seed = 1, cfg = {}, gear = { weapons: [{ id: 'broom', level: 1 }], powers: {}, demons: [] }, level = 1, round = 0) {
     const C = this.C = { ...CFG, ...cfg }; this.r = rng(seed); this.t = 0; this.ev = []; this.done = false; this.over = 0; this.gone = 0;
     this.ranger = { x: -13.2, z: 2.2, vx: 0, vz: 0, yaw: Math.PI / 2, act: null, side: 1, hold: -1, next: null, moved: 0 };
-    const lanes = Array.from({ length: C.turtles }, (_, i) => { const w = i % C.waveSize; return [-2.7, 0, 2.7][w] + (this.r() - .5) * 1.3; });
-    this.turtles = lanes.map((lane, i) => ({ id: i, x: C.nest[0] + (this.r() - .5) * .5, z: C.nest[1] + ([-.4, 0, .4][i % 3]), y: 0, vy: 0, yaw: Math.PI / 2, lane, state: 'nest', wait: 1 + Math.floor(i / C.waveSize) * C.waveEvery + (i % C.waveSize) * .9, t: 0, dist: 0, danger: 0, boost: 0, by: null }));
+    const W = C.path, lane = (this.r() * 2 - 1) * W.off; this.bend = this.r() * TAU;
+    this.turtles = Array.from({ length: C.turtles }, (_, i) => ({ id: i, x: C.nest[0] + (this.r() - .5) * .5, z: C.nest[1] + ([-.4, 0, .4][i % 3]), y: 0, vy: 0, yaw: Math.PI / 2, lane: lane + (this.r() * 2 - 1) * W.loose, state: 'nest', wait: 1 + i * C.apart, t: 0, dist: 0, danger: 0, boost: 0, by: null }));
     this.foes = []; this.next = C.first; this.n = 0; this.teens = 0;
     // r2: luck for gear, so gear doesn't change who visits
     this.level = level; this.round = round; this.r2 = rng(seed + 7919); this.shots = []; this.shotN = 0; this.stats = { hits: 0, defeated: 0, by: {} };
@@ -107,7 +108,7 @@ export class Sim {
       const inWay = this.foes.some(f => f.kind === 'teen' && (f.state === 'block' || f.state === 'walk') && Math.abs(f.z - t.z) < .95 && f.x - t.x > .1 && f.x - t.x < 1.5);
       if (inWay && t.state === 'crawl') { t.state = 'block'; t.t = 0; this.emit('block', { x: t.x, z: t.z }); } else if (!inWay && t.state === 'block') { t.state = 'crawl'; t.t = 0; t.boost = 2; }
       t.danger = 0; if (t.state === 'crawl') {
-        const go = clamp((t.x - C.nest[0]) / 6, 0, 1), tz = C.nest[1] + (t.lane - C.nest[1]) * go; let vz = clamp((tz - t.z) * .8, -.6, .6);
+        const go = clamp((t.x - C.nest[0]) / 6, 0, 1), tz = C.nest[1] + (t.lane + Math.sin(t.x * .45 + this.bend) * C.path.wind - C.nest[1]) * go; let vz = clamp((tz - t.z) * .8, -.6, .6);
         for (const o of this.turtles) if (o !== t && o.state === 'crawl') { const dx = t.x - o.x, dz = t.z - o.z, d = hyp(dx, dz); if (d < .8 && d > .001) vz += dz / d * (.8 - d) * 1.6; }
         const sp = C.crawl * (t.boost > 0 ? C.hurry : 1) * this.powers.turtlePace(t), a = Math.atan2(1, vz * .9); t.yaw = turn(t.yaw, a, 2 * dt); t.x += Math.sin(t.yaw) * sp * dt; t.z += Math.cos(t.yaw) * sp * dt; t.dist += sp * dt;
         if (t.x > shore(t.z) - .25) { t.state = 'sea'; t.t = 0; this.emit('saved', { x: t.x, z: t.z }); }

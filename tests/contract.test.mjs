@@ -32,8 +32,15 @@ test('a level starts from the player, repeats exactly, and pays once', () => {
   const p = newPlayer(), a = playLevel(p, 5, BOTS.average), b = playLevel(p, 5, BOTS.average); assert.deepEqual(a, b); assert.equal(a.pay.lines.reduce((t, l) => t + l.amount, 0), a.pay.total);
   const q = finishLevel(p, a); assert.equal(q.money, a.pay.total); assert.equal(q.level, 2); assert.equal(finishLevel(q, a), q); const f = finishLevel(p, { ...a, passed: false }); assert.equal(f.level, 1);
 });
-test('level 1 with a broom plays as it did before upgrades', () => {
-  const R = Array.from({ length: 20 }, (_, i) => play(i + 1, BOTS.weak)); assert.equal(R.reduce((a, r) => a + r.saved, 0), 237); assert.equal(R.reduce((a, r) => a + r.pay, 0), 8325);
+test('turtles leave the nest as one line, evenly spaced, and stay in order when nobody comes', () => {
+  for (const seed of [1, 2, 3, 4]) {
+    const s = new Sim(seed, { first: 1e9 }), inp = { mx: 0, mz: 0, ax: 0, az: 0 }, out = [], sea = []; let widest = 0;
+    while (!s.done && s.t < 200) { s.step(1 / 60, inp); for (const e of s.ev.splice(0)) if (e.k === 'hatch') out.push(s.t); s.turtles.forEach(t => { if (t.state === 'sea' && !sea.includes(t.id)) sea.push(t.id); }); const L = s.turtles.filter(t => t.state === 'crawl' && t.x > -10); if (L.length > 1) widest = Math.max(widest, Math.max(...L.map(t => t.z)) - Math.min(...L.map(t => t.z))); }
+    assert.equal(out.length, 12); for (let i = 1; i < 12; i++) assert.ok(Math.abs(out[i] - out[i - 1] - s.C.apart) < .05); assert.equal(s.saved, 12); assert.ok(sea.every((id, i) => Math.abs(id - i) <= 1), sea.join()); assert.ok(widest < 2.6, `${widest} m wide`);
+  }
+});
+test('level 1 with a broom is easy for a weak player', () => {
+  const R = Array.from({ length: 20 }, (_, i) => play(i + 1, BOTS.weak)); const av = k => R.reduce((a, r) => a + r[k], 0) / 20; assert.ok(av('saved') > 11, `saved ${av('saved')}`); assert.ok(av('pay') > 350 && av('pay') < 500, `paid ${av('pay')}`);
 });
 test('later levels bring more at once', () => { let p = { ...newPlayer(), level: 3 }, s = startLevel(p, 1), m = 0; while (!s.done && s.t < 300) { s.step(1 / 60, { mx: 0, mz: 0, ax: 0, az: 0 }); s.ev.length = 0; m = Math.max(m, s.foes.filter(f => !f.safe).length); } assert.equal(m, 3); assert.ok(s.done); });
 test('a full kit at a high level finishes with sane numbers', () => {
