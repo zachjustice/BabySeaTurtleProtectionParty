@@ -1,11 +1,12 @@
-import { startLevel } from './player.js';
+import { startLevel, loadout } from './player.js';
 import { createFlow } from './flow.js';
 import { createStore } from './store.js';
 import { createView } from './view.js';
 import { sound } from './sound.js';
 import { createHud } from './hud.js';
 import { styleOf } from './gear.js';
-const $ = id => document.getElementById(id), root = document.body, test = location.hash === '#test', inp = { mx: 0, mz: 0, ax: 0, az: 0, down: false, press: false, slot: null, dash: false, jump: false, mecha: false, god: false }, keys = new Set(); const flow = createFlow(); let sim = startLevel(flow.player), view, mouse = null, play = false, paused = false, slowT = 0, last = 0, seed = 1, ended = false;
+import { needed } from './slots.js';
+const $ = id => document.getElementById(id), root = document.body, test = location.hash === '#test', inp = { mx: 0, mz: 0, ax: 0, az: 0, down: false, press: false, slot: null, dash: false, jump: false, mecha: false, god: false }, keys = new Set(); const flow = createFlow({ changed: () => fetchModels() }); let sim = startLevel(flow.player), view, mouse = null, play = false, paused = false, slowT = 0, last = 0, seed = 1, ended = false;
 const MOVE = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 const mode = m => { root.dataset.mode = m; };
 // hatchling row
@@ -20,12 +21,16 @@ function tip() { if (sim.t < 3) return ''; for (const [k, when, say] of TIPS) if
 const kind = () => { const id = sim.arms.now.id, s = styleOf(id); return id === 'airhorn' ? 'airhorn' : s === 'broom' || s === 'swing' ? 'swat' : s; }, call = () => { const id = sim.arms.now.id; return id === 'airhorn' ? 'Click to blow the horn' : SAY[styleOf(id)]; }; let grabbed = 0, stopAt = -9, stopFor = null, hint = ''; function prompts() { const m = sim.powers.mecha, h = m ? (m.state === 'on' && !did.shoot ? 'Click to shoot' : '') : !did[kind()] && grabbed ? call() : !did.move ? 'WASD to move' : kind() === 'swat' && did.swat && !did.heavy && sim.t > 24 && grabbed > 1 && sim.t - (sim.tip ??= sim.t) < 10 ? 'Hold click for a heavy hit' : tip(); if (h !== hint) { hint = h; $('hint').textContent = h; $('hint').hidden = !h; } }
 const drop = () => { inp.down = inp.press = inp.dash = inp.jump = inp.mecha = inp.god = false; inp.slot = null; held = 0; keys.clear(); }; let held = 0;
 function begin() { seed = test ? 1 : (Math.random() * 1e9) | 0; sim = startLevel(flow.start(), seed); view.reset(sim); hud.reset(); shown = ''; ended = false; paused = false; play = true; grabbed = 0; stopAt = -9; drop(); slowT = 0; sound.start(); mode('play'); $('view').focus({ preventScroll: true }); if (lost) pause(true); }
+// the files this player's next level draws, and those of a weapon just bought
+function fetchModels() { const L = loadout(flow.player), id = flow.question?.id; if (id) L.weapons.push({ id, level: flow.player.owned[id] }); return view?.load(needed(L)); }
+// Files still on the way get a moment first. #test starts at once.
+async function go() { if (test) return begin(); if (root.inert) return; const from = root.dataset.mode; sound.start(); root.inert = true; await Promise.race([fetchModels(), new Promise(r => setTimeout(r, 1500))]); root.inert = false; if (root.dataset.mode === from) begin(); }
 function quiet() { drop(); sim.ranger.hold = -1; sim.ranger.next = null; sim.powers.forget(); } // or a charged hit lands by itself
 let lost = false; // the browser took the 3D picture away, so the level waits for it
 function gone(v) { lost = v; $('gone').hidden = !v; $('resume').hidden = v; if (v) pause(true); else if (paused) $('resume').focus({ preventScroll: true }); }
 function pause(v) { if (!play || ended || (lost && !v)) return; paused = v; if (v) quiet(); else drop(); mode(v ? 'paused' : 'play'); $(v ? 'resume' : 'view').focus({ preventScroll: true }); if (!v) sound.start(); }
 function finish() { ended = true; flow.finish(sim.result()); pips(); store.results({ pass: sim.C.pass }); }
-const store = createStore(flow, { mode, begin });
+const store = createStore(flow, { mode, begin: go });
 let clock = 0;
 function tick(dt) { // real seconds
   clock += dt;
@@ -46,7 +51,7 @@ const buttons = e => { const now = e.buttons & 3, on = now & ~held, was = held; 
 addEventListener('pointermove', e => { at(e); buttons(e); }); $('view').addEventListener('pointerdown', e => { if (!play || paused || ended || e.button > 2) return; e.preventDefault(); at(e); $('view').focus({ preventScroll: true }); buttons(e); try { $('view').setPointerCapture(e.pointerId); } catch {} }); addEventListener('pointerup', e => { buttons(e); inp.down = false; }); addEventListener('pointercancel', () => { held = 0; inp.down = false; });
 // A mouse notch is one big step. A trackpad sends many small ones, so those add up, then rest a moment.
 let rolled = 0, rollAt = 0, rollOff = 0; addEventListener('wheel', e => { if (!play || ended || e.ctrlKey) return; e.preventDefault(); const n = sim.arms.list.length; if (paused || n < 2) return; const now = e.timeStamp, d = e.deltaY * (e.deltaMode ? 30 : 1), notch = Math.abs(d) >= 80; if (now - rollAt > 250 || d * rolled < 0) rolled = 0; rollAt = now; if (now < rollOff) return; rolled += d; if (Math.abs(rolled) < 40) return; const i = inp.slot ?? sim.arms.want ?? sim.arms.list.indexOf(sim.arms.now); inp.slot = (i + (rolled > 0 ? 1 : n - 1)) % n; rolled = 0; rollOff = now + (notch ? 35 : 160); }, { passive: false }); addEventListener('contextmenu', e => { if (play) e.preventDefault(); });
-$('start').onclick = begin; $('shop').onclick = store.open; $('resume').onclick = () => pause(false); $('mute').onclick = () => { const m = !sound.muted; sound.mute(m); $('mute').setAttribute('aria-pressed', m); };
+$('start').onclick = go; $('shop').onclick = store.open; $('resume').onclick = () => pause(false); $('mute').onclick = () => { const m = !sound.muted; sound.mute(m); $('mute').setAttribute('aria-pressed', m); };
 if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) $('need').hidden = false;
-try { view = await createView($('view'), $('over'), p => { $('bar').style.width = p * 100 + '%'; }); mode('title'); $('shop').hidden = !flow.player.rounds; $('slow').hidden = !view.soft; $('start').focus({ preventScroll: true }); $('view').addEventListener('webglcontextlost', () => gone(true)); $('view').addEventListener('webglcontextrestored', () => gone(false)); if (!test) requestAnimationFrame(loop); store.prepare(view); if (test) window.game = { store, begin, tick, inp, keys, view, setMouse: (x, y) => { mouse = [x, y]; }, get sim() { return sim; }, flow, get player() { return flow.player; }, set player(p) { flow.player = p; }, did, pause }; }
+try { view = await createView($('view'), $('over'), p => { $('bar').style.width = p * 100 + '%'; }); mode('title'); fetchModels(); $('shop').hidden = !flow.player.rounds; $('slow').hidden = !view.soft; $('start').focus({ preventScroll: true }); $('view').addEventListener('webglcontextlost', () => gone(true)); $('view').addEventListener('webglcontextrestored', () => gone(false)); if (!test) requestAnimationFrame(loop); store.prepare(view); if (test) window.game = { store, begin, tick, inp, keys, view, setMouse: (x, y) => { mouse = [x, y]; }, get sim() { return sim; }, flow, get player() { return flow.player; }, set player(p) { flow.player = p; }, did, pause }; }
 catch (e) { console.error(e); $('fail').hidden = false; }

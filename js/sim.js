@@ -5,7 +5,10 @@ import { Arms } from './weapons.js';
 import { Powers } from './powers.js';
 import { makeShot, stepShots } from './shots.js';
 export const CFG = {
-  turtles: 12, waveEvery: 17, waveSize: 3, crawl: .5, hurry: 1.35, nest: [-16.3, -.4],
+  // one line of turtles. apart: seconds from one to the next. path: how far up or down the beach it heads, how much it winds, how loose it is, metres between two that wait
+  turtles: 12, apart: 2, path: { off: 1.8, wind: .5, loose: .35, space: .85 }, crawl: .5, hurry: 1.35, nest: [-16.3, -.4],
+  // while clock is 0, level 1: slower turtles, just as close together. One visitor at a time needs that long to take enough of them from a player who does nothing
+  early: { apart: 3, crawl: .35 },
   run: 5.6, runCharging: 3.1, runSwinging: 4.2, accel: 16,
   swat: { time: .34, from: .05, to: .19, sweep: .12, half: 1.15, reach: 2.15, dmg: 1 },
   heavy: { charge: .45, time: .52, hit: .12, ahead: 1.35, radius: 1.85, rest: 2.5, dmg: 3 },
@@ -13,7 +16,7 @@ export const CFG = {
   raccoon: { warn: .4, run: 3.6, circle: 3.3, ring: 1.55, hold: 2.6, away: 2.9, r: .45, hp: 1 },
   teen: { walk: 2.1, hp: 3, r: .4, bored: 8, spots: [[-4.4, -5.1], [-5.9, -5.1], [-5.2, -3.8]] },
   // gap: seconds between visitors
-  active: 1, first: 4, gap: t => t < 30 ? 1.8 : t < 60 ? 1.4 : 1,
+  active: 1, first: 4, gap: () => .3,
   order: ['gull', 'raccoon', 'teen', 'gull', 'raccoon', 'gull', 'teen', 'raccoon', 'gull', 'gull', 'teen', 'raccoon'],
   // clock: seconds from one visitor to the next, however fast you beat them. 0 waits for the last one to go, then `gap`.
   clock: 0, pass: 6, pay: { turtle: 25, bonus: 120, bonusAt: 11, heavy: 5, scale: 1 },
@@ -25,10 +28,10 @@ export const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imu
 export class Sim {
   // gear comes from loadout() in player.js
   constructor(seed = 1, cfg = {}, gear = { weapons: [{ id: 'broom', level: 1 }], powers: {}, demons: [] }, level = 1, round = 0) {
-    const C = this.C = { ...CFG, ...cfg }; this.r = rng(seed); this.t = 0; this.ev = []; this.done = false; this.over = 0; this.gone = 0;
+    const C = this.C = { ...CFG, ...(cfg.clock ? {} : CFG.early), ...cfg }; this.r = rng(seed); this.t = 0; this.ev = []; this.done = false; this.over = 0; this.gone = 0;
     this.ranger = { x: -13.2, z: 2.2, vx: 0, vz: 0, yaw: Math.PI / 2, act: null, side: 1, hold: -1, next: null, moved: 0 };
-    const lanes = Array.from({ length: C.turtles }, (_, i) => { const w = i % C.waveSize; return [-2.7, 0, 2.7][w] + (this.r() - .5) * 1.3; });
-    this.turtles = lanes.map((lane, i) => ({ id: i, x: C.nest[0] + (this.r() - .5) * .5, z: C.nest[1] + ([-.4, 0, .4][i % 3]), y: 0, vy: 0, yaw: Math.PI / 2, lane, state: 'nest', wait: 1 + Math.floor(i / C.waveSize) * C.waveEvery + (i % C.waveSize) * .9, t: 0, dist: 0, danger: 0, boost: 0, by: null }));
+    const W = C.path, lane = (this.r() * 2 - 1) * W.off; this.bend = this.r() * TAU;
+    this.turtles = Array.from({ length: C.turtles }, (_, i) => ({ id: i, x: C.nest[0] + (this.r() - .5) * .2, z: C.nest[1] + ([-.4, 0, .4][i % 3]), y: 0, vy: 0, yaw: Math.PI / 2, lane: lane + (this.r() * 2 - 1) * W.loose, state: 'nest', wait: 1 + i * C.apart, t: 0, dist: 0, danger: 0, boost: 0, by: null }));
     this.foes = []; this.next = C.first; this.n = 0; this.teens = 0;
     // r2: luck for gear, so gear doesn't change who visits
     this.level = level; this.round = round; this.r2 = rng(seed + 7919); this.shots = []; this.shotN = 0; this.stats = { hits: 0, defeated: 0, by: {} };
@@ -76,7 +79,7 @@ export class Sim {
     if (inp.press) { const cut = this.powers.strikes(); inp.press = false; p.next = p.hold >= H.charge ? 'heavy' : cut && !A.third ? 'dash' : 'swat'; p.used = true; p.hold = -1; if (cut && A.third) { p.dashT = 0; p.since = 9; } } // used: this press has had its swing. The button may go up and down between two steps, so each press starts a new hold
     if (inp.down) { if (p.hold < 0) p.hold = 0; else { const was = p.hold; p.hold += dt; if (was < H.charge && p.hold >= H.charge) this.emit('charged'); } }
     else if (p.hold >= 0) { if (p.hold >= H.charge) p.next = 'heavy'; else if (!p.used) p.next = 'swat'; p.hold = -1; p.used = false; } else p.used = false;
-    if (p.next === 'dash' && p.act?.k !== 'dash') p.act = null;
+    if (p.next === 'dash' && p.act?.k !== 'dash') p.act = null; if (p.act && A.of(p.act).big) p.hold = Math.min(p.hold, 0); // a hold charges from the end of a big hit, or every combo would end in a free heavy one
     A.lunge(dt, inp); const a = p.act, S = a && A.of(a);
     if (a) { a.t += dt; if (S.reach ? a.t >= S.from && a.t <= S.to : S.radius && a.t >= S.hit && !a.fired) { if (!S.reach) { a.fired = true; this.emit('slam', { x: p.x + Math.sin(p.yaw) * S.ahead, z: p.z + Math.cos(p.yaw) * S.ahead, r: S.radius }); } this.strike(a, S); } if (a.t >= (fast && p.next && S.link || S.time)) p.act = null; }
     if (!p.act && p.next && A.want == null && (p.next === 'dash' || !(p.dashT > 0))) { // without Dash attack a press in a dash waits for its end
@@ -107,20 +110,27 @@ export class Sim {
   rest(heavy) { if (this.C.clock) return; this.next = Math.max(this.next, this.t + this.C.gap(this.t) + (heavy ? this.C.heavy.rest * (this.t < 60 ? 1 : .6) : 0)); }
   release(f) { const t = f.held; f.held = null; if (f.kind !== 'teen') f.target = null; if (t) { t.state = 'fall'; t.by = null; t.vy = 1.2; t.t = 0; this.emit('drop', { x: t.x, z: t.z }); } }
   // hatchlings
+  walks(t) { return t.state === 'crawl' || t.state === 'block' || t.state === 'dizzy'; }
+  // 0 to 1: how far t may go at its pace. It waits for whoever is nearer the sea, so two never wait for each other. Too close, it backs off.
+  // A dash or a blast goes past walkers, but not past a queue.
+  room(t, dt) {
+    const S = this.C.path.space, rush = t.jetT > 0 || t.sprintT > 0; let k = 1, back = 0;
+    for (const o of this.turtles) { if (o === t || !this.walks(o) || o.x < t.x || o.x === t.x && o.id > t.id) continue; const d = hyp(o.x - t.x, o.z - t.z); if (d > S + .15 || rush && o.state === 'crawl' && !o.queue) continue; k = Math.min(k, clamp((d - S) / .15, 0, 1)); back = Math.max(back, S - .1 - d); }
+    if (t.queue && k > .2) t.boost = Math.max(t.boost, 2); t.queue = k < .2; if (back > 0) t.x -= Math.min(back * 2, .5) * dt; return k;
+  }
   crawl(t, dt) {
     const C = this.C; t.t += dt; if (t.boost > 0) t.boost -= dt;
-    if (t.state === 'nest') { if (this.t >= t.wait) { t.state = 'crawl'; t.t = 0; this.emit('hatch', { x: t.x, z: t.z }); } }
+    if (t.state === 'nest') { if (this.t >= t.wait && !this.turtles.some(o => this.walks(o) && hyp(o.x - t.x, o.z - t.z) < .7)) { t.state = 'crawl'; t.t = 0; this.emit('hatch', { x: t.x, z: t.z }); } }
     else if (t.state === 'crawl' || t.state === 'block') {
       const inWay = this.foes.some(f => f.kind === 'teen' && (f.state === 'block' || f.state === 'walk') && Math.abs(f.z - t.z) < .95 && f.x - t.x > .1 && f.x - t.x < 1.5);
       if (inWay && t.state === 'crawl') { t.state = 'block'; t.t = 0; this.emit('block', { x: t.x, z: t.z }); } else if (!inWay && t.state === 'block') { t.state = 'crawl'; t.t = 0; t.boost = 2; }
       t.danger = 0; if (t.state === 'crawl') {
-        const go = clamp((t.x - C.nest[0]) / 6, 0, 1), tz = C.nest[1] + (t.lane - C.nest[1]) * go; let vz = clamp((tz - t.z) * .8, -.6, .6);
-        for (const o of this.turtles) if (o !== t && o.state === 'crawl') { const dx = t.x - o.x, dz = t.z - o.z, d = hyp(dx, dz); if (d < .8 && d > .001) vz += dz / d * (.8 - d) * 1.6; }
-        const sp = C.crawl * (t.boost > 0 ? C.hurry : 1) * this.powers.turtlePace(t), a = Math.atan2(1, vz * .9); t.yaw = turn(t.yaw, a, 2 * dt); t.x += Math.sin(t.yaw) * sp * dt; t.z += Math.cos(t.yaw) * sp * dt; t.dist += sp * dt;
+        const go = clamp((t.x - C.nest[0]) / 6, 0, 1), tz = C.nest[1] + (t.lane + Math.sin(t.x * .45 + this.bend) * C.path.wind - C.nest[1]) * go; let vz = clamp((tz - t.z) * .8, -.6, .6);
+        const sp = C.crawl * (t.boost > 0 || Math.abs(tz - t.z) > .8 ? C.hurry : 1) * this.powers.turtlePace(t) * this.room(t, dt), a = Math.atan2(1, vz * .9); t.yaw = turn(t.yaw, a, 2 * dt); t.x += Math.sin(t.yaw) * sp * dt; t.z += Math.cos(t.yaw) * sp * dt; t.dist += sp * dt;
         if (t.x > shore(t.z) - .25) { t.state = 'sea'; t.t = 0; this.emit('saved', { x: t.x, z: t.z }); }
       }
     } else if (t.state === 'fall') { t.vy -= 14 * dt; t.y += t.vy * dt; if (t.y <= 0) { t.y = 0; if (t.vy < -2.4) { t.vy *= -.35; this.emit('bump', { x: t.x, z: t.z }); } else { t.state = 'dizzy'; t.t = 0; } } t.x = Math.min(t.x, shore(t.z) - .3); }
-    else if (t.state === 'dizzy') { t.danger = 0; t.lane = clamp(t.z, -3.6, 3.6); if (t.t > .7) { t.state = 'crawl'; t.boost = 3; } }
+    else if (t.state === 'dizzy') { t.danger = 0; if (t.t > .7) { t.state = 'crawl'; t.boost = 3; } }
     else if (t.state === 'sea') { t.x += 1.1 * dt; t.dist += .8 * dt; t.yaw = turn(t.yaw, Math.PI / 2, dt); t.y = 0; }
   }
   // visitors
