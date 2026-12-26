@@ -3,14 +3,15 @@
 import { ITEMS, ITEM, BRANCHES, ATTACKS, isWeapon, maxLevel, textFor } from './catalog.js';
 import * as P from './player.js';
 
-export function createFlow({ load = P.load, save = P.save, player = load() } = {}) {
+// changed(): the player or the equip question is new
+export function createFlow({ load = P.load, save = P.save, player = load(), changed = () => {} } = {}) {
   let result = null, selected = null, last = null, asking = null, saved = true, playing = false;
   // Two tabs share one save, and the save is always right. Every change reads it first, so nothing another tab earned or bought is written over.
   // In a level the player stays as it was at the start. finish() then adds the pay to whatever is saved by that time.
   const onDisk = () => JSON.stringify(load()); let seen = onDisk();
-  const commit = p => { if (p !== player) { player = p; saved = save(p); seen = onDisk(); } };
+  const commit = p => { if (p !== player) { player = p; saved = save(p); seen = onDisk(); changed(); } };
   // true when another tab changed the save. Undo and the equip question belonged to the old player, so they go.
-  const sync = () => { if (playing) return false; const now = onDisk(); if (now === seen) return false; seen = now; player = JSON.parse(now); last = asking = null; return true; };
+  const sync = () => { if (playing) return false; const now = onDisk(); if (now === seen) return false; seen = now; player = JSON.parse(now); last = asking = null; changed(); return true; };
   const firstPick = () => (ITEMS.find(i => ['buy', 'option'].includes(item(i.id).state)) || ITEMS.find(i => !i.free)).id;
 
   // state: 'buy', 'option' (buy with one of options), 'short' (by short), 'locked' (needs lists what is missing), 'closed' (needs lists the attacks that open its board), 'complete'.
@@ -59,7 +60,7 @@ export function createFlow({ load = P.load, save = P.save, player = load() } = {
     // same answer as buy() in player.js, without the player
     buy(id, option) {
       sync(); if (P.canBuy(player, id, option).ok) settle(); const before = player, had = P.owned(player, id), { player: after, ...answer } = P.buy(player, id, option); if (!answer.ok) return answer;
-      commit(after); selected = id; last = { id, price: answer.price, before, out: null }; if (isWeapon(id) && !had) asking = id; return answer;
+      commit(after); selected = id; last = { id, price: answer.price, before, out: null }; if (isWeapon(id) && !had) { asking = id; changed(); } return answer;
     },
     // Takes back the last purchase. Later slot changes stay. A weapon that is no longer owned comes out, and the one it replaced goes back in.
     undo() {

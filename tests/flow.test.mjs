@@ -86,3 +86,7 @@ test('the attacks are bought in order, open every other board, and undo closes t
 test('what is already owned on a closed board can still be hung up', () => {
   const f = createFlow({ player: { ...brandNew(), money: 5000, owned: { broom: 1, shovel: 1 } }, save: () => true }); assert.equal(f.item('shovel').state, 'closed'); assert.equal(f.buy('shovel').why, 'closed'); assert.equal(f.equip('shovel', 1).ok, true); assert.deepEqual(f.player.slots, ['broom', 'shovel', null]);
 });
+test('buying, equipping and undoing say so, so models can load ahead', () => {
+  const d = disk(), n = []; d.save({ ...newPlayer(), money: 500 }); const f = createFlow({ ...d, changed: () => n.push([f.question?.id, ...f.player.slots]) });
+  f.buy('shovel'); assert.deepEqual(n.at(-1), ['shovel', 'broom', null, null]); f.equip('shovel', 1); assert.deepEqual(n.at(-1).slice(1), ['broom', 'shovel', null]); f.undo(); assert.deepEqual(n.at(-1).slice(1), ['broom', null, null]); const k = n.length; f.select('gun'); f.buy('rocket'); assert.equal(n.length, k);
+});

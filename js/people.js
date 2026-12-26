@@ -76,7 +76,7 @@ export class RangerMotion {
     shovel: { a: [.18, .94, .25], d: [-.42, .8, .16], up: [0, .2, -1] }, hammer: { a: [.06, .88, .28], d: [-.78, .45, .42], up: [0, .2, -1] }, // The camera looks down at 45 degrees. A blade that points at it disappears, so these two stay low or lie flat.
     ninja: { a: [-.06, .96, .27], d: [-.85, -.2, -.75], up: [1, .15, -.4], turn: -.3 }, buster: { a: [-.09, 1.3, .44], d: [-.3, .1, -1], up: [1, .1, -.3], turn: -.42, over: { a: [-.1, 1.15, .46], d: [-.9, .7, .7] } },
     paintgun: { a: [-.1, 1.12, .2], d: [.05, 0, 1], twist: -.62, back: .05, rise: .1 }, handgun: { a: [-.02, 1.22, .4], d: [.02, 0, 1], twist: -.08, back: .07, rise: .35 }, ak47: { a: [-.1, 1.15, .17], d: [.05, 0, 1], twist: -.72, back: .05, rise: .07 }, rocket: { a: [-.2, 1.27, .17], d: [.05, .02, 1], twist: -.6, back: .16, rise: .22 },
-    airhorn: { a: [-.25, 1.06, .3], d: [.12, .35, 1], one: true }, ball: { a: [0, 1.02, .4], d: [0, 0, 1], two: .25 }, spear: { a: [-.2, 1.02, -.36], d: [.12, .06, 1], twist: .35 }, boomerang: { a: [-.27, 1.02, .3], d: [-.1, .75, .5], one: true }, fireball: { a: [-.24, 1.38, .4], d: [0, 0, 1], palm: true },
+    airhorn: { a: [-.25, 1.06, .3], d: [.12, .35, 1], one: true }, ball: { a: [0, 1.02, .4], d: [0, 0, 1], two: .25 }, spear: { a: [-.2, 1.02, -.36], d: [.12, .06, 1], twist: .35 }, boomerang: { a: [-.27, 1, .32], d: [0, 1, .25], one: true }, fireball: { a: [-.24, 1.38, .4], d: [0, 0, 1], palm: true },
   };
   static swat(phi) { const y = phi * .85; return { a: [.02 * K(y) + .28 * S(y), 1.05, .28 * K(y)], d: [S(phi) * .96, -.02, K(phi)], tL: .05, tR: .2, up: [-K(phi), 0, S(phi)] }; }
   // wide: beside the hat, for items thicker than the broom

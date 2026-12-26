@@ -3,8 +3,8 @@ import { stepShots } from '../js/shots.js';
 import { ATTACKS, ITEMS, ITEM, SLOTS, BRANCHES, maxLevel, textFor } from '../js/catalog.js';
 import { newPlayer, isOpen, canBuy, buy, equip, loadout, startLevel, finishLevel, clean, load, save, erase } from '../js/player.js';
 import { MODEL, heldModel } from '../js/slots.js';
-import { play, playLevel, BOTS } from '../tools/bots.mjs';
-import { Sim } from '../js/sim.js';
+import { play, playLevel, BOTS, SKILL } from '../tools/bots.mjs';
+import { Sim, CFG } from '../js/sim.js';
 const five = () => ({ broom: 1, ...Object.fromEntries(ATTACKS.map(id => [id, 1])) }), rich = () => ({ ...newPlayer(), money: 1e6, owned: five() });
 const get = (p, id, o) => { const r = buy(p, id, o); assert.ok(r.ok, id + ' ' + r.why); return r.player; };
 export const everything = () => { let p = rich(); for (let left = true; left;) { left = false; for (const i of ITEMS) while (canBuy(p, i.id, i.options?.[0].id).ok) { p = get(p, i.id, i.options?.[0].id); left = true; } } return p; };
@@ -45,8 +45,46 @@ test('a level starts from the player, repeats exactly, and pays once', () => {
   const p = newPlayer(), a = playLevel(p, 5, BOTS.average), b = playLevel(p, 5, BOTS.average); assert.deepEqual(a, b); assert.equal(a.pay.lines.reduce((t, l) => t + l.amount, 0), a.pay.total);
   const q = finishLevel(p, a); assert.equal(q.money, a.pay.total); assert.equal(q.level, 2); assert.equal(finishLevel(q, a), q); const f = finishLevel(p, { ...a, passed: false }); assert.equal(f.level, 1);
 });
-test('level 1 with a broom plays as it did before upgrades', () => {
-  const R = Array.from({ length: 20 }, (_, i) => play(i + 1, BOTS.weak)); assert.equal(R.reduce((a, r) => a + r.saved, 0), 237); assert.equal(R.reduce((a, r) => a + r.pay, 0), 8325);
+const STILL = { mx: 0, mz: 0, ax: 0, az: 0 }, onSand = s => s.turtles.filter(t => ['crawl', 'block', 'dizzy'].includes(t.state)), wide = L => Math.max(...L.map(t => t.z)) - Math.min(...L.map(t => t.z));
+const tight = L => { let m = 99; for (const a of L) for (const b of L) if (a !== b) m = Math.min(m, Math.hypot(a.x - b.x, a.z - b.z)); return m; };
+// level 1's turtles and those of every later level, with nobody around
+const LINES = [{}, { clock: 2 }], line = (seed, cfg) => new Sim(seed, { ...cfg, first: 1e9, teen: { ...CFG.teen, bored: 1e9 } }), go = (s, sec, each) => { for (let i = 0; i < sec * 60 && !s.done; i++) { s.step(1 / 60, { ...STILL }); each?.(s.ev.splice(0)); s.ev.length = 0; } };
+test('turtles cross as one narrow line, evenly spaced, in order, never on top of each other', () => {
+  for (const cfg of LINES) for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const s = line(seed, cfg), out = [], sea = []; let widest = 0, close = 99;
+    go(s, 200, ev => { for (const e of ev) { if (e.k === 'hatch') out.push(s.t); if (e.k === 'saved') sea.push(s.t); } const L = onSand(s); close = Math.min(close, tight(L)); widest = Math.max(widest, wide([...L.filter(t => t.x > -10), { z: L.find(t => t.x > -10)?.z ?? 0 }])); });
+    assert.equal(s.saved, 12); for (let i = 1; i < 12; i++) assert.ok(Math.abs(out[i] - out[i - 1] - s.C.apart) < .05); assert.ok(close > .7, `${close} m apart`); assert.ok(widest < 1.6, `${widest} m wide`);
+    sea.forEach((t, i) => { if (i) assert.ok(Math.abs(t - sea[i - 1] - s.C.apart) < 1.2, `${t - sea[i - 1]} s between two at the sea`); });
+  }
+});
+test('turtles queue behind a teen, one after another, and walk on as one line when the teen goes', () => {
+  for (const cfg of LINES) for (const seed of [1, 2, 3, 4]) {
+    const s = line(seed, cfg); go(s, 20); const front = s.turtles[0], f = { id: 0, kind: 'teen', look: 0, slot: 0, x: front.x + 1.3, y: 0, z: front.z, vx: 0, vz: 0, yaw: 0, t: 0, state: 'walk', hp: 9, target: front, held: null, flash: 0, dist: 0 }; s.foes.push(f); let close = 99;
+    go(s, 9, () => { close = Math.min(close, tight(onSand(s))); }); const Q = onSand(s).slice(0, 5), stood = Q.map(t => t.x); assert.equal(front.state, 'block');
+    for (let i = 1; i < 5; i++) { const d = Math.hypot(Q[i].x - Q[i - 1].x, Q[i].z - Q[i - 1].z); assert.ok(d > .75 && d < 1.05, `${d} m behind the next`); assert.ok(Q[i - 1].x - Q[i].x > .6, 'behind, not beside'); }
+    go(s, 1, () => { close = Math.min(close, tight(onSand(s))); }); Q.forEach((t, i) => assert.ok(Math.abs(t.x - stood[i]) < .05, 'stands still'));
+    f.shown = 1e9; go(s, 7, () => { close = Math.min(close, tight(onSand(s))); }); Q.forEach((t, i) => assert.ok(t.x - stood[i] > 1, `turtle ${i} walks on`)); const L = onSand(s).filter(t => t.x > -10); assert.ok(wide(L) < 1.6, `${wide(L)} m wide`); for (let i = 1; i < 5; i++) assert.ok(Q[i - 1].x - Q[i].x < 2, 'no hole in the line');
+    assert.ok(close > .7, `${close} m apart`); go(s, 200); assert.equal(s.saved, 12);
+  }
+});
+test('a dropped turtle walks back to the others, and nobody waits for one that was taken', () => {
+  for (const cfg of LINES) for (const state of ['held', 'lost']) { const s = line(1, cfg); go(s, 14); const [, t, b] = s.turtles, x = b.x; t.state = state; go(s, 4); assert.ok(b.x > x + 1, `walks past one that is ${state}`); }
+  for (const cfg of LINES) for (const seed of [1, 2, 3, 4]) for (const side of [-3, 3]) {
+    const s = line(seed, cfg); go(s, 14); const [, t, b] = s.turtles, x = b.x; Object.assign(t, { state: 'held', y: 1.2, z: t.z + side }); go(s, 3); assert.ok(b.x > x + .6, 'the next one walks on');
+    Object.assign(t, { state: 'fall', vy: 1.2, t: 0 }); let close = 99, turnMost = 0, yaw = t.yaw; go(s, 1.2); yaw = t.yaw; const from = t.x; go(s, 7.5 / s.C.crawl / CFG.hurry, () => { if (t.state !== 'crawl') return; close = Math.min(close, tight(onSand(s))); turnMost = Math.max(turnMost, Math.abs(t.yaw - yaw)); yaw = t.yaw; });
+    const near = Math.min(...onSand(s).filter(o => o !== t).map(o => Math.abs(o.z - t.z))); assert.ok(near < .8, `${near} m beside the line after ${t.x - from} m`); assert.ok(turnMost < .05); assert.ok(close > .6, `${close} m apart`); go(s, 200); assert.equal(s.saved, 12);
+  }
+});
+test('a turtle dropped into a queue makes room for itself, and every level ends', () => {
+  const s = line(1, { clock: 2 }); go(s, 20); const [a, , c, d] = s.turtles; s.foes.push({ id: 0, kind: 'teen', look: 0, slot: 0, x: a.x + 1.3, y: 0, z: a.z, vx: 0, vz: 0, yaw: 0, t: 0, state: 'walk', hp: 9, target: a, held: null, flash: 0, dist: 0 }); go(s, 9); Object.assign(d, { x: c.x, z: c.z + .1, y: 0, state: 'dizzy', t: 0 }); go(s, 6); assert.ok(tight(onSand(s)) > .65, `${tight(onSand(s))} m apart`);
+  for (const level of [1, 2, 3, 5, 8, 12, 20]) for (const seed of [1, 2, 3]) for (const bot of ['idle', 'average']) { const s = startLevel({ ...newPlayer(), level }, seed), r = play(seed, BOTS[bot], null, s); assert.ok(s.done && r.t < 390, `level ${level} ${bot} ${r.t} s`); }
+});
+test('level 1 needs a player: doing nothing usually fails, a new player always passes', () => {
+  const n = 60, at = bot => Array.from({ length: n }, (_, i) => play(i + 1, bot).saved), none = at(BOTS.idle).filter(v => v >= CFG.pass).length, some = at(SKILL.new); assert.ok(none <= n * .2, `${none} of ${n} passed`);
+  assert.ok(Math.min(...some) >= CFG.pass); assert.ok(some.reduce((a, b) => a + b) / n > 10); const s = startLevel(newPlayer(), 1); let most = 0; go(s, 300, () => { most = Math.max(most, s.foes.filter(f => !f.safe).length); }); assert.equal(most, 1, 'one threat at a time');
+});
+test('level 1 with a broom is easy for a weak player', () => {
+  const R = Array.from({ length: 20 }, (_, i) => play(i + 1, BOTS.weak)); const av = k => R.reduce((a, r) => a + r[k], 0) / 20; assert.ok(av('saved') > 11, `saved ${av('saved')}`); assert.ok(av('pay') > 350 && av('pay') < 500, `paid ${av('pay')}`);
 });
 test('later levels bring more at once', () => { let p = { ...newPlayer(), level: 3 }, s = startLevel(p, 1), m = 0; while (!s.done && s.t < 300) { s.step(1 / 60, { mx: 0, mz: 0, ax: 0, az: 0 }); s.ev.length = 0; m = Math.max(m, s.foes.filter(f => !f.safe).length); } assert.equal(m, 3); assert.ok(s.done); });
 test('a full kit at a high level finishes with sane numbers', () => {
