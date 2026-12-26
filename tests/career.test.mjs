@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process'; import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path'; import { fileURLToPath } from 'node:url';
-import { arm, career, outfit, path, PLANS, shop } from '../tools/career.mjs'; import { BOTS, play, playLevel, SKILL } from '../tools/bots.mjs'; import { ITEM, ITEMS } from '../js/catalog.js'; import { newPlayer, startLevel } from '../js/player.js'; import { levelCfg } from '../js/levels.js'; import { CFG, rng, Sim } from '../js/sim.js';
+import { arm, career, outfit, path, PLANS, shop } from '../tools/career.mjs'; import { BOTS, play, playLevel, SKILL } from '../tools/bots.mjs'; import { ATTACKS, ITEM, ITEMS } from '../js/catalog.js'; import { newPlayer, startLevel } from '../js/player.js'; import { levelCfg } from '../js/levels.js'; import { CFG, rng, Sim } from '../js/sim.js';
 const price = (id, n) => ITEM[id].price.slice(0, n).reduce((x, y) => x + y, 0), spent = p => Object.entries(p.owned).reduce((a, [id, n]) => a + price(id, n), 0);
 // A level with made-up weapons or dials, so these tests don't depend on real balance. `log` lists what the bot used.
 const FAKE = { rocket: { range: 9, wait: 3, dmg: 9 }, gun: { range: 9, wait: .4, dmg: 1 }, paintgun: { range: 7, wait: .4, slow: [.4, 3], light: true }, airhorn: { range: 4, wait: 6, stun: 2.5 }, broom: { range: 2.15, wait: .3, dmg: 1 }, shovel: { range: 9, wait: .3, dmg: 1 } };
@@ -30,15 +30,51 @@ test('a random shopper buys by its seed', () => {
 });
 test('every shopping plan buys each rank it lists and nothing else, with its exact price in hand', () => {
   for (const [k, plan] of Object.entries(PLANS)) {
-    if (!plan) continue; const want = { broom: 1 }; for (const id of plan) want[id] = (want[id] || 0) + 1;
+    if (!plan) continue; const want = { broom: 1 }; for (const id of [...ATTACKS, ...plan]) want[id] = (want[id] || 0) + 1;
     const p = shop({ ...newPlayer(), money: spent({ owned: want }) }, k); assert.deepEqual(p.owned, want, k); assert.equal(p.money, 0, k);
-    assert.equal(new Set(shop({ ...newPlayer(), money: 1e6 }, k).slots.filter(Boolean)).size, 3);
+    const rich = shop({ ...newPlayer(), money: 1e6 }, k); if (k === 'attacks') assert.deepEqual(rich.owned, want); else assert.equal(new Set(rich.slots.filter(Boolean)).size, 3);
   }
   for (const id of path('mecha')) assert.ok(ITEM[id]);
 });
+test('every shopper buys the five attacks before anything else, and the career says when', () => {
+  const five = ATTACKS.reduce((a, id) => a + price(id, 1), 0);
+  for (const k of [...Object.keys(PLANS), 'random'].filter(k => k !== 'none')) {
+    for (let n = 1; n <= ATTACKS.length; n++) { const L = ATTACKS.slice(0, n), p = shop({ ...newPlayer(), money: L.reduce((a, id) => a + price(id, 1), 0) }, k, rng(1)); assert.deepEqual(Object.keys(p.owned), ['broom', ...L], k); assert.equal(p.money, 0); }
+    assert.deepEqual(Object.keys(shop({ ...newPlayer(), money: five - 1 }, k, rng(1)).owned), ['broom', ...ATTACKS.slice(0, -1)], k);
+  }
+  const c = career(2, 'average', 'mecha', 5), at = c.log.findIndex(e => e.owned >= ATTACKS.length) + 1; assert.ok(at > 0); assert.equal(c.attacks, at); assert.ok(c.weapon >= c.attacks); const before = career(2, 'average', 'mecha', c.weapon - 1); assert.equal(before.weapon, null); assert.ok(career(2, 'average', 'mecha', c.weapon).player.owned.shovel);
+  assert.ok(c.log.every(e => e.heavy >= 0 && e.heavy <= e.pay)); assert.ok(c.log.some(e => e.heavy > 0)); const none = career(2, 'average', 'none', 3); assert.deepEqual([none.attacks, none.weapon], [null, null]);
+});
+// What a bot did with the first n attacks: how often each move started and how many hits it landed. asked: buttons for moves it doesn't own.
+function moves(B, n, level = 5, seeds = 6) {
+  const c = { first: 0, third: 0, dash: 0, jump: 0, dashattack: 0, jumpattack: 0, cancel: 0, thirdHits: 0, dashHits: 0, jumpHits: 0, asked: 0, saved: 0 };
+  for (let i = 1; i <= seeds; i++) {
+    const s = startLevel(outfit(ATTACKS.slice(0, n), level), i), step = s.step.bind(s); s.step = (dt, inp) => {
+      const was = s.ranger.act; for (const k of ['dash', 'jump']) if (inp[k] && !s.powers.dials[k]) c.asked++; step(dt, inp); const a = s.ranger.act;
+      for (const e of s.ev) { if (e.k in c && e.k !== 'saved') c[e.k]++; if (e.k === 'swing' && !e.combo) c.first++; if (e.k === 'swing' && e.combo === 2) c.third++; if (e.k === 'dash' && was) c.cancel++; if (e.k === 'hit') { if (e.src === 'slam') c.jumpHits++; else if (e.heavy && a?.combo === 2) c.thirdHits++; else if (a?.k === 'dash') c.dashHits++; } }
+    }; play(i, B, null, s); c.saved += s.saved / seeds;
+  } return c;
+}
+const five = ATTACKS.length, but = (B, o) => ({ ...B, moves: { ...B.moves, ...o } });
+test('bots land third hits, dash attacks and jump attacks once owned, each as well as its skill', () => {
+  const { new: N, average: A, expert: E } = Object.fromEntries(Object.entries(SKILL).map(([k, B]) => [k, moves(B, five)])), all = JSON.stringify({ N, A, E });
+  for (const c of [A, E]) for (const k of ['thirdHits', 'dashHits', 'jumpHits']) assert.ok(c[k] >= 20, `${k} ${all}`); // of 6 rounds
+  for (const k of ['thirdHits', 'dashHits', 'jumpHits']) assert.ok(N[k] >= 2 && N[k] < A[k] * (k === 'thirdHits' ? 1 : .7), `new ${k} ${all}`);
+  assert.ok(N.third / N.first < A.third / A.first * .7, 'a new player loses the combo more ' + all); assert.ok(A.saved > moves(SKILL.average, 0).saved + 1);
+  for (const [k, B] of Object.entries(SKILL)) { const { cancel } = moves(B, five, 7, 3); assert.ok(k === 'expert' ? cancel > 10 : cancel === 0, `${k} dashed out of ${cancel} swings`); } // enemies that take more than one hit
+});
+test('the count of attack moves drops to nothing for a bot that forgets them', () => {
+  const B = SKILL.average, still = moves(but(B, { follow: 0 }), five), slow = moves(but(B, { drop: 1 }), 1), none = moves({ ...B, moves: { ...B.moves, dash: 0, jump: 0 } }, five);
+  assert.ok(still.dash > 20 && still.jump > 20); assert.deepEqual([still.dashHits, still.jumpHits], [0, 0]); assert.deepEqual([none.dash, none.jump, none.dashHits, none.jumpHits], [0, 0, 0, 0]); const right = moves(B, 1); assert.ok(slow.thirdHits < right.thirdHits * .2, `${slow.thirdHits} ${right.thirdHits}`);
+});
+test('bots never use an attack they do not own', () => {
+  const at = { combo: ['third', 'thirdHits'], dash: ['dash'], jump: ['jump'], dashattack: ['dashattack', 'dashHits'], slam: ['jumpattack', 'jumpHits'] }; assert.deepEqual(Object.keys(at), ATTACKS);
+  for (const [k, B] of Object.entries(SKILL)) for (let n = 0; n <= five; n++) { const c = moves(B, n, 5, 3); assert.equal(c.asked, 0); ATTACKS.forEach((id, i) => { for (const m of at[id]) if (i >= n) assert.equal(c[m], 0, `${k} ${m} with ${n}`); else if (k !== 'new') assert.ok(c[m] > 0, `${k} ${m} with ${n}`); }); }
+});
 test('the best weapons go in the slots, by rank owned and not by price paid', () => {
   const owned = { broom: 1, shovel: 1, hammer: 1, ninja: 1, buster: 1, paintgun: 1, gun: 1, airhorn: 1 }, slots = o => arm({ ...newPlayer(), owned: { ...owned, ...o } }).slots;
-  assert.deepEqual(slots({}), ['buster', 'ninja', 'hammer']); assert.deepEqual(slots({ gun: 2 }), ['buster', 'ninja', 'gun']); assert.deepEqual(slots({ shovel: 3, airhorn: 3 }), ['buster', 'ninja', 'hammer']);
+  assert.deepEqual(slots({}), ['buster', 'ninja', 'hammer']); assert.deepEqual(slots({ gun: 2, shovel: 3, airhorn: 3 }), ['buster', 'ninja', 'hammer']);
+  assert.deepEqual(slots({ hammer: 0, gun: 2 }), ['buster', 'ninja', 'gun']); assert.deepEqual(slots({ hammer: 0, shovel: 3 }), ['buster', 'ninja', 'shovel']);
 });
 test('while the rocket reloads, the bot closes in and uses the broom', () => {
   const both = go(['rocket', 'broom'], [], 5, 'average'), one = go(['broom'], [], 5, 'average');
