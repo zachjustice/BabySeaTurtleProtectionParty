@@ -9,13 +9,13 @@ import { ITEMS, ITEM } from './catalog.js';
 const LIVE = 1, STILL = 2, PI = Math.PI, TAN = Math.tan(13 * PI / 180), S = Math.sin, K = Math.cos, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = t => t * t * (3 - 2 * t), near = (r, dt) => 1 - Math.exp(-r * dt), V = (...a) => new THREE.Vector3(...a);
 
 // ---- where things are, in metres. BOARD.k: the board and all on it are drawn a little smaller, so the truck shows around it ----
-export const ORDER = ['legs', 'sorcery', 'weapons', 'turtles', 'beach'];
+export const ORDER = ['attacks', 'sorcery', 'weapons', 'turtles', 'beach'];
 const BOARD = { y: 2.29, w: 4.9, h: 2.96, face: .075, k: .93 }, IN = { w: 4.66, h: 2.72 }, RACK = [3.32, 0, .3], RANGER = [4.5, 0, .3], HOOK_Y = [2.5, 1.7, .9], PIC_Z = .085, TURN = .78;
 const CLIP = { d: 5.2, y: .1, w: 1.94, h: 2.12, paper: [1.74, 1.86, -.075] };
 // Pictures: middle x and y on the board, width, height. Order is the order Tab goes in.
 const wx = i => -1.85 + i * .925, WY = [1.02, .12, -.78], peg = (i, r) => [wx(i), WY[r], .74, .5];
 export const BOARDS = {
-  legs: { color: '#83a06a', items: { run: [-1.56, .02, 1.12, 1.16], dash: [0, .02, 1.12, 1.16], slam: [1.56, .02, 1.12, 1.16] } },
+  attacks: { color: '#83a06a', items: Object.fromEntries(['combo', 'dash', 'jump', 'dashattack', 'slam'].map((id, i) => [id, [wx(i), -.04, .82, 1]])) },
   sorcery: { color: '#7f719f', items: { fireball: [-1.6, .02, 1, 1.16], demon: [-.1, .02, 1.3, 1.22], god: [1.52, 0, 1.42, 1.2] } },
   weapons: { color: '#5a9d99', items: { shovel: peg(0, 0), hammer: peg(1, 0), ninja: peg(2, 0), buster: peg(3, 0), mecha: [wx(4) - .02, .52, .98, 1.3], paintgun: peg(0, 1), gun: peg(1, 1), rocket: peg(2, 1), ball: peg(0, 2), spear: peg(1, 2), boomerang: peg(2, 2), airhorn: peg(3, 2), broom: peg(4, 2) } },
   turtles: { color: '#5b8bb5', items: { faster: [-1.76, .74, .96, .74], sprint: [-.42, .74, .96, .74], heavier: [-1.76, -.5, .9, .82], bite: [-.55, -.5, .92, .82], turret: [.64, -.5, .9, .82], jets: [1.8, -.5, .92, .82] } },
@@ -24,7 +24,7 @@ export const BOARDS = {
 const HOME = Object.fromEntries(ORDER.flatMap(c => Object.keys(BOARDS[c].items).map(id => [id, c]))), at = id => BOARDS[HOME[id]].items[id];
 // Lines between an item and what it needs, on one board. a and b are the ends.
 export const ARROWS = ITEMS.flatMap(i => i.needs.map(n => {
-  const [ax, ay, aw, ah] = at(n), [bx, by, bw, bh] = at(i.id), dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy), cut = (w, h) => Math.min(w / 2 / Math.max(Math.abs(dx / l), 1e-3), h / 2 / Math.max(Math.abs(dy / l), 1e-3)), flat = Math.abs(dy) < .1 || i.id === 'mecha', big = HOME[n] !== 'weapons';
+  const [ax, ay, aw, ah] = at(n), [bx, by, bw, bh] = at(i.id), dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy), cut = (w, h) => Math.min(w / 2 / Math.max(Math.abs(dx / l), 1e-3), h / 2 / Math.max(Math.abs(dy / l), 1e-3)), flat = Math.abs(dy) < .1 || i.id === 'mecha', big = !['weapons', 'attacks'].includes(HOME[n]);
   if (i.id === 'mecha' && n === 'rocket') return { from: n, to: i.id, a: [ax + aw * .47, ay], b: [bx - bw * .5, ay], big };
   if (i.id === 'mecha') return { from: n, to: i.id, a: [ax + aw * .36, ay - .06], b: [bx - bw * .3, ay - .2], big };
   if (i.id === 'bite' && n === 'faster') return { from: n, to: i.id, a: [-1.3, .2], b: [-.84, -.3], big };
@@ -95,8 +95,8 @@ function sign(cat, name) {
   const P = a => { x.strokeStyle = x.fillStyle = `rgba(255,246,222,${a})`; }, dot = (X, Y, a, b = a, r = 0) => { x.beginPath(); x.ellipse(X, Y, a, b, r, 0, 7); x.fill(); }, wave = (X, Y, n, w, a) => { x.beginPath(); x.moveTo(X, Y); for (let i = 0; i < n; i++) x.bezierCurveTo(X + (i + .3) * w, Y - a, X + (i + .7) * w, Y - a, X + (i + 1) * w, Y); x.stroke(); };
   P(.42); x.lineWidth = 5; x.beginPath(); x.roundRect(-W / 2 + 22, -H / 2 + 22, W - 44, H - 44, 26); x.stroke(); if (cat === 'weapons') return c;
   const tx = cat === 'turtles' ? 372 : 0, ty = cat === 'turtles' ? -238 : -282; x.font = '400 104px "Bagel Fat One"'; x.textAlign = 'center'; x.textBaseline = 'middle'; P(.94); x.fillText(name, tx, ty + 6); const half = x.measureText(name).width / 2 + 46;
-  if (cat === 'legs') { // footprints walk in from both sides
-    P(.5); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const X = tx + s * (half + 14 + i * 62), Y = ty + (i % 2 ? 17 : -17); dot(X + 9, Y, 15, 10); dot(X - 13, Y, 8, 8); }
+  if (cat === 'attacks') { // three swings on both sides, the last one the biggest
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const X = tx + s * (half + 4 + i * 50), r = 24 + i * 11, w = 11 + i * 6; P(.36 + i * .1); x.beginPath(); x.moveTo(X, ty - r); x.quadraticCurveTo(X + s * w * 2.6, ty, X, ty + r); x.quadraticCurveTo(X + s * w * .7, ty, X, ty - r); x.fill(); }
   } else if (cat === 'sorcery') {
     P(.55); const star = (X, Y, r) => { x.beginPath(); for (let i = 0; i < 8; i++) { const a = i * PI / 4, q = i % 2 ? r * .32 : r; x.lineTo(X + S(a) * q, Y - K(a) * q); } x.fill(); }; for (const s of [-1, 1]) { star(tx + s * (half + 14), ty, 24); star(tx + s * (half + 70), ty - 22, 13); star(tx + s * (half + 78), ty + 24, 9); }
     x.lineWidth = 6; P(.55); for (const s of [-1, 1]) { x.beginPath(); x.arc(tx + s * (half + 138), ty, 27, 0, 7); x.stroke(); dot(tx + s * (half + 138), ty, 8); }

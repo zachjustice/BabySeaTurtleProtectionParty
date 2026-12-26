@@ -1,5 +1,5 @@
 // The result and the store: buttons, tags, keys. All state is in js/flow.js, the scene is js/truck.js, CSS is css/store.css.
-import { ITEM, BRANCHES, isWeapon } from './catalog.js';
+import { ATTACKS, ITEM, BRANCHES, isWeapon } from './catalog.js';
 import { createLens, createTruck, picture, ORDER, BOARDS, ARROWS } from './truck.js';
 import { sound } from './sound.js';
 const $ = id => document.getElementById(id), money = n => '$' + n.toLocaleString('en-US'), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1), img = id => `<img src="pictures/${id}.webp" alt="" draggable="false">`, play = k => sound.play({ k });
@@ -9,12 +9,12 @@ const NAME = Object.fromEntries(BRANCHES.map(b => [b.id, b.name])), HOME = Objec
 
 export function createStore(flow, { mode, begin }) {
   const end = $('end'), shop = $('store'), lens = createLens(), calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches, now = () => document.body.dataset.mode;
-  let truck = null, dead = false, view = null, spot = 'weapons', open = null, kit = null, kind = null, hover = null, sold = false, keys = false, leaving = false, timers = [], readyT, soldT, saidT;
+  let truck = null, dead = false, view = null, spot = 'weapons', open = null, kit = null, kind = null, hover = null, sold = false, keys = false, leaving = false, timers = [], readyT, soldT, saidT, gateT;
   end.innerHTML = '<div id="wood" aria-hidden="true"></div><section id="paper"></section><button id="toStore" class="big" disabled>Go to the store</button>';
-  shop.innerHTML = '<div id="flat" aria-hidden="true"></div><nav id="signs" aria-label="Boards"></nav><div id="goods" role="group"></div><div id="hooks" role="group" aria-label="Your three weapons"></div><section id="card" role="dialog" aria-labelledby="ct" hidden></section><section id="kit" role="dialog" aria-label="Pick a weapon" hidden></section><div id="foot"><button id="undo" class="wood" hidden></button><button id="next" class="big"></button><p id="said" role="status"></p></div><div id="purse"><span>Money</span><b id="money"></b></div>';
+  shop.innerHTML = '<div id="flat" aria-hidden="true"></div><nav id="signs" aria-label="Boards"></nav><p id="gate" hidden></p><div id="goods" role="group"></div><div id="hooks" role="group" aria-label="Your three weapons"></div><section id="card" role="dialog" aria-labelledby="ct" hidden></section><section id="kit" role="dialog" aria-label="Pick a weapon" hidden></section><div id="foot"><button id="undo" class="wood" hidden></button><button id="next" class="big"></button><p id="said" role="status"></p></div><div id="purse"><span>Money</span><b id="money"></b></div>';
   const card = $('card'), hooks = $('hooks'), goodsBox = $('goods'), focus = e => e?.focus({ preventScroll: true, focusVisible: keys }), short = id => ITEM[id].name;
   const say = t => { $('said').textContent = t; $('said').classList.add('on'); clearTimeout(saidT); saidT = setTimeout(() => $('said').classList.remove('on'), 3200); };
-  const pictureOf = id => { const p = id === 'demon' && flow.player.picks.demon; return p?.length ? 'demon-' + p.at(-1) : id === 'gun' && flow.player.owned.gun > 1 ? 'ak47' : id; }, afford = i => i.state === 'buy' || i.state === 'option';
+  const pictureOf = id => { const p = id === 'demon' && flow.player.picks.demon; return p?.length ? 'demon-' + p.at(-1) : id === 'gun' && flow.player.owned.gun > 1 ? 'ak47' : id; }, afford = i => i.state === 'buy' || i.state === 'option', barred = i => i.state === 'locked' || i.state === 'closed', home = () => flow.gate.open ? 'weapons' : 'attacks';
 
   // ---- result ----
   const count = (e, from, to, wait, ms = 520) => { const t0 = performance.now() + wait, f = () => { const t = Math.min(1, Math.max(0, (performance.now() - t0) / ms)); e.textContent = money(Math.round(from + (to - from) * (1 - (1 - t) ** 2))); if (t >= 1) clearInterval(k); }, k = setInterval(f, 30); timers.push(k); f(); };
@@ -27,15 +27,15 @@ export function createStore(flow, { mode, begin }) {
       <table>${R.pay.lines.map(l => `<tr><td>${l.label}<small>${l.note}</small></td><td>${money(l.amount)}</td></tr>`).join('')}<tr class="sum"><td>Earned</td><td id="tot">${money(R.pay.total)}</td></tr></table><p id="hand"><span>Money in hand</span><b id="have">${money(have)}</b></p>`;
     timers.splice(0).forEach(t => { clearInterval(t); clearTimeout(t); });
     if (calm()) finishPaper(); else { for (let i = 0; i < R.saved; i++) timers.push(setTimeout(play, 300 + i * gap, 'stamp')); count($('tot'), 0, R.pay.total, after); count($('have'), have - R.pay.total, have, after + 350); }
-    const b = $('toStore'); b.hidden = false; b.disabled = true; mode('end'); shut(true); spot = 'weapons'; end.classList.remove('cover'); void end.offsetWidth; end.classList.add('cover');
-    if (truck) { truck.put('weapons'); truck.snap(); look(); truck.snap(); truck.clip(true); truck.cheer(R.passed && !calm() ? 1.6 : 0, R.passed); truck.wake(); frame(0); } layout();
+    const b = $('toStore'); b.hidden = false; b.disabled = true; mode('end'); shut(true); spot = home(); end.classList.remove('cover'); void end.offsetWidth; end.classList.add('cover');
+    if (truck) { truck.put(spot); truck.snap(); look(); truck.snap(); truck.clip(true); truck.cheer(R.passed && !calm() ? 1.6 : 0, R.passed); truck.wake(); frame(0); } layout();
     clearTimeout(readyT); readyT = setTimeout(ready, 600); // so a last swat doesn't press it
   }
   const ready = () => { const b = $('toStore'); b.disabled = false; if (now() === 'end') focus(b); };
   function toStore() { if (leaving || now() !== 'end') return; leaving = true; finishPaper(); $('toStore').hidden = true; play('swish'); if (truck) truck.clip(false, openStore); else openStore(); }
 
   // ---- the store opens ----
-  function openStore() { leaving = false; calmUntil = performance.now() + 350; calmSpot(); const back = now() === 'title'; mode('store'); shut(true); spot = 'weapons'; if (truck) { truck.unclip(); if (back || truck.cat !== spot || truck.flipping) truck.put(spot); } sound.start(); draw(true); if (truck && back) truck.snap(); truck?.wake(); frame(0); pop(); layout(); $('said').classList.remove('on'); if (!flow.saved) say("This browser won't keep your progress."); focus(activeSign()); }
+  function openStore() { leaving = false; calmUntil = performance.now() + 350; calmSpot(); const back = now() === 'title'; mode('store'); shut(true); gateOff(); spot = home(); if (truck) { truck.unclip(); if (back || truck.cat !== spot || truck.flipping) truck.put(spot); } sound.start(); draw(true); if (truck && back) truck.snap(); truck?.wake(); frame(0); pop(); layout(); $('said').classList.remove('on'); if (!flow.saved) say("This browser won't keep your progress."); focus(activeSign()); }
 
   // ---- the board: a button lies over every picture, its tag hangs below ----
   const goods = {}; let dragged = false;
@@ -44,21 +44,34 @@ export function createStore(flow, { mode, begin }) {
     b.onclick = () => { if (!dragged) show(id); }; b.onpointerenter = () => point(id); b.onpointerleave = () => { if (hover === id) point(null); }; b.onfocus = () => { if (b.matches(':focus-visible')) point(id); }; b.onblur = () => { if (hover === id) point(null); }; b.onpointerdown = e => { if (isWeapon(id) && flow.item(id).level) grab(e, id); };
   }
   function point(id) { hover = id; truck?.hover(truck.flipping ? null : id); }
-  const where = i => i.weapon ? i.slot >= 0 ? `On hook ${i.slot + 1}` : 'Yours' : 'Yours', use = i => i.key ? `Press ${i.key} in a level.` : !i.weapon ? 'Always on.' : '';
+  const where = i => i.weapon ? i.slot >= 0 ? `On hook ${i.slot + 1}` : 'Yours' : 'Yours', use = i => i.key === 'Click' ? `${i.text}.` : i.key ? `Press ${i.key} in a level.` : !i.weapon ? 'Always on.' : '';
   function drawGoods() {
     for (const id in goods) {
-      const i = flow.item(id), b = goods[id], locked = i.state === 'locked', done = i.state === 'complete', poor = i.state === 'short', big = HOME[id] !== 'weapons', text = i.nextText || i.text;
+      const i = flow.item(id), b = goods[id], done = i.state === 'complete' || i.state === 'closed' && i.level > 0, locked = barred(i) && !done, poor = i.state === 'short', big = HOME[id] !== 'weapons', closed = i.state === 'closed', text = i.nextText || i.text;
       const dots = i.max > 1 ? `<span class="dots">${Array.from({ length: i.max }, (_, k) => `<i${k < i.level ? ' class="on"' : ''}></i>`).join('')}</span>` : '';
-      const line = done ? `<span class="ln yours">${TICK}${where(i)}</span>` : `<span class="ln">${locked ? LOCK : ''}${i.level ? `<span class="lvl">${id === 'gun' ? i.nextText : `Level ${i.level + 1}`}</span>` : ''}<span class="cost">${money(i.price)}</span>${i.level ? '' : dots}</span>`, why = locked ? `Needs ${list(i.needs.map(n => n.name))}.` : poor ? `${money(i.short)} short.` : i.level && !done ? `${where(i)}.` : '';
+      const line = done ? `<span class="ln yours">${TICK}${where(i)}</span>` : `<span class="ln">${locked ? LOCK : ''}${i.level ? `<span class="lvl">${id === 'gun' ? i.nextText : `Level ${i.level + 1}`}</span>` : ''}<span class="cost">${money(i.price)}</span>${i.level ? '' : dots}</span>`, why = closed ? 'Buy all five attacks first.' : locked ? `Needs ${list(i.needs.map(n => n.name))}.` : poor ? `${money(i.short)} short.` : i.level && !done ? `${where(i)}.` : '';
       b.className = `item s-${done ? 'done' : locked ? 'lock' : i.level ? 'up' : poor ? 'poor' : 'buy'}${poor ? ' poor' : ''} b-${HOME[id]}${big ? ' wide' : ''}`; b.hidden = HOME[id] !== spot;
       b.innerHTML = `<span class="tag"><b>${i.name}</b>${big ? `<span class="txt">${text}</span>` : ''}${line}<span class="more">${big ? '' : text}${!big && why ? '<br>' : ''}${why ? `<em>${why}</em>` : ''}</span></span>`;
-      b.setAttribute('aria-label', `${i.name}. ${text}. ${i.max > 1 ? `Level ${i.level} of ${i.max}. ` : ''}${done ? where(i) : `${i.level ? 'Next level ' : ''}${money(i.price)}. ${locked ? 'Locked. ' : ''}${why}`}`);
+      b.setAttribute('aria-label', `${i.name}. ${text}. ${i.max > 1 ? `Level ${i.level} of ${i.max}. ` : ''}${done ? `${where(i)}. ${why}` : `${i.level ? 'Next level ' : ''}${money(i.price)}. ${locked ? 'Locked. ' : ''}${why}`}`);
     }
     goodsBox.setAttribute('aria-label', NAME[spot]);
   }
   function drawSigns() {
-    $('signs').innerHTML = flow.branches().sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id)).map(b => { const n = b.items.filter(afford).length; return `<button data-k="sign-${b.id}" data-spot="${b.id}" aria-pressed="${b.id === spot}" aria-label="${b.name}, ${n} you can buy now">${b.name}<i${n ? '' : ' class="none"'}>${n}</i></button>`; }).join('');
+    $('signs').innerHTML = flow.branches().sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id)).map(b => { const n = b.items.filter(afford).length; return `<button data-k="sign-${b.id}" data-spot="${b.id}" aria-pressed="${b.id === spot}" aria-label="${b.name}, ${b.open ? `${n} you can buy now` : 'locked until you own all five attacks'}">${b.name}<i class="${!b.open ? 'shut' : n ? '' : 'none'}">${b.open ? n : LOCK}</i></button>`; }).join('');
     for (const b of $('signs').children) b.onclick = () => flipTo(b.dataset.spot);
+  }
+  // The plank under the board: how many attacks are left before the other boards open.
+  function drawGate() {
+    const g = $('gate'), G = flow.gate, away = spot !== 'attacks'; if (G.open) { if (!gateT) g.hidden = true; return; } gateOff(); g.hidden = false; g.className = '';
+    g.innerHTML = `${LOCK}<span>${away ? 'Locked until you own all five attacks' : 'Buy all five attacks to open the other boards'}</span><span class="pips" role="img" aria-label="${G.have} of ${G.attacks.length}">${G.attacks.map(on => `<i${on ? ' class="on"' : ''}></i>`).join('')}</span>${away ? '<button data-k="attacks">See attacks</button>' : ''}`;
+    const b = g.querySelector('button'); if (b) b.onclick = () => { flipTo('attacks'); focus(activeSign()); };
+  }
+  const gateOff = () => { clearTimeout(gateT); gateT = 0; $('gate').hidden = true; document.body.classList.remove('opened'); };
+  // The fifth attack: the locks drop off the signs one after another.
+  function openAll() {
+    const g = $('gate'); g.hidden = false; g.className = 'done'; g.innerHTML = `${TICK}<span>All the boards are open</span>`; document.body.classList.add('opened'); play('unlock'); truck?.cheer(2.2, true); clearTimeout(gateT);
+    [...$('signs').children].forEach((b, i) => { b.style.setProperty('--i', i); if (b.dataset.spot !== 'attacks') b.insertAdjacentHTML('beforeend', `<b class="fall" aria-hidden="true">${LOCK}</b>`); });
+    gateT = setTimeout(() => { gateOff(); layout(); }, 5000);
   }
   function drawHooks() {
     const ask = open && flow.question?.id === open; hooks.classList.toggle('hot', !!ask || !!drag?.on);
@@ -67,8 +80,8 @@ export function createStore(flow, { mode, begin }) {
   }
   let shownMoney = 0, cashT; function drawCash(jump) { const b = $('money'), from = jump || calm() ? flow.player.money : shownMoney, to = flow.player.money, t0 = performance.now(), box = $('purse'); clearInterval(cashT); box.setAttribute('aria-label', 'Money ' + money(to)); b.dataset.now = to; const f = () => { const t = Math.min(1, (performance.now() - t0) / 420); shownMoney = Math.round(from + (to - from) * t); b.textContent = money(shownMoney); if (t >= 1) clearInterval(cashT); }; f(); if (from !== to) { box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump'); cashT = setInterval(f, 30); } }
   function drawFoot() { const L = flow.lastBuy, u = $('undo'), N = flow.player.level; u.hidden = !L; if (L) { u.innerHTML = `Undo ${L.name}<kbd>Z</kbd>`; u.setAttribute('aria-label', `Undo ${L.name}, get ${money(L.price)} back`); } $('next').innerHTML = (flow.retry ? `Try level ${N} again` : `Start level ${N}`) + (flow.bare ? '<small>You will carry the broom</small>' : ''); }
-  function look() { truck?.show(id => { const i = flow.item(id); return { lock: i.state === 'locked' ? 1 : 0, mine: i.level ? 1 : 0 }; }, pictureOf, id => flow.item(id).level > 0, flow.player.slots); if (dead) drawFlat(); }
-  function draw(jump) { const had = document.activeElement?.closest?.('#store [data-k]')?.dataset.k; drawGoods(); drawSigns(); drawHooks(); drawCash(jump); drawFoot(); look(); drawCard(); drawKit(); layout(); if (had && !shop.contains(document.activeElement)) focus(shop.querySelector(`[data-k="${had}"]:not([hidden])`)); }
+  function look() { truck?.show(id => { const i = flow.item(id); return { lock: barred(i) && !i.level ? 1 : 0, mine: i.level ? 1 : 0 }; }, pictureOf, id => flow.item(id).level > 0, flow.player.slots); if (dead) drawFlat(); }
+  function draw(jump) { const had = document.activeElement?.closest?.('#store [data-k]')?.dataset.k; drawGoods(); drawSigns(); drawGate(); drawHooks(); drawCash(jump); drawFoot(); look(); drawCard(); drawKit(); layout(); if (had && !shop.contains(document.activeElement)) focus(shop.querySelector(`[data-k="${had}"]:not([hidden])`)); }
 
   // ---- the big tag ----
   const link = id => `<button class="link" data-go="${id}">${img(pictureOf(id))}${short(id)}</button>`;
@@ -80,17 +93,18 @@ export function createStore(flow, { mode, begin }) {
       h += `<p class="blurb">${i.max > 1 && it.text.length > 1 ? i.text || i.nextText : it.text[0]}</p>`;
       if (i.max > 1) h += `<ol class="lv" aria-label="Level ${i.level} of ${i.max}">${it.price.map((p, k) => `<li class="${k < i.level ? 'got' : k === i.level ? 'nxt' : ''}">Level ${k + 1}<small>${k < i.level ? 'Yours' : money(p)}</small></li>`).join('')}</ol>`;
       if (i.level && i.nextText && i.nextText !== i.text) h += `<p class="kind"><b>Level ${i.level + 1}:</b> ${i.nextText}</p>`; if (i.picks.length) h += `<p class="kind ok">You have: ${list(i.picks)}</p>`;
-      if (i.options && i.state !== 'complete' && i.state !== 'locked') h += `<div class="demons" role="group" aria-label="Pick a kind">${i.options.map(o => `<button data-k="kind-${o.id}" data-kind="${o.id}" aria-pressed="${kind === o.id}">${img('demon-' + o.id)}${o.name}</button>`).join('')}</div>`;
+      if (i.options && i.state !== 'complete' && !barred(i)) h += `<div class="demons" role="group" aria-label="Pick a kind">${i.options.map(o => `<button data-k="kind-${o.id}" data-kind="${o.id}" aria-pressed="${kind === o.id}">${img('demon-' + o.id)}${o.name}</button>`).join('')}</div>`;
       if (i.weapon && i.level) h += `<div class="row3"><span>${i.slot >= 0 ? `On hook ${i.slot + 1}. Move to` : 'Hang on hook'}</span>${flow.slots.filter(s => s.slot !== i.slot).map(s => `<button data-k="hang${s.slot}" data-hang="${s.slot}" aria-label="Hook ${s.slot + 1}, ${s.name || 'empty'}" title="${s.name || 'Empty'}">${s.slot + 1}</button>`).join('')}</div>`;
-      else h += `<p class="kind${i.level ? ' ok' : ''}">${i.weapon ? 'Takes one of your three hooks.' : i.key ? `Press <kbd>${i.key}</kbd> in a level.` : i.level ? 'Always on. Nothing to hang up.' : 'Always on once you buy it.'}</p>`;
-      if (opens.length && i.state !== 'locked') h += `<div class="next"><span>Leads to</span><div>${opens.map(o => link(o.id)).join('')}</div></div>`;
-      if (i.state === 'locked') h += `<div class="need"><span>Buy ${i.needs.length > 1 ? 'these' : 'this'} first</span><div>${i.needs.map(n => link(n.id)).join('')}</div></div><button class="big" data-k="buy" aria-disabled="true">Costs ${money(i.price)}</button>`;
+      else h += `<p class="kind${i.level ? ' ok' : ''}">${i.weapon ? 'Takes one of your three hooks.' : i.key === 'Click' ? i.level ? 'Ready in every level.' : 'Ready as soon as you buy it.' : i.key ? `Press <kbd>${i.key}</kbd> in a level.` : i.level ? 'Always on. Nothing to hang up.' : 'Always on once you buy it.'}</p>`;
+      if (opens.length && !barred(i)) h += `<div class="next"><span>Leads to</span><div>${opens.map(o => link(o.id)).join('')}</div></div>`;
+      if (open === ATTACKS.at(-1) && !flow.gate.open) h += `<p class="kind"><b>Opens:</b> ${list(flow.branches().filter(b => !b.open).map(b => b.name))}</p>`;
+      if (barred(i)) h += `<div class="need"><span>${i.state === 'closed' ? 'Buy all five attacks first. Still to buy:' : `Buy ${i.needs.length > 1 ? 'these' : 'this'} first`}</span><div>${i.needs.map(n => link(n.id)).join('')}</div></div><button class="big" data-k="buy" aria-disabled="true">Costs ${money(i.price)}</button>`;
       else if (i.state === 'complete') h += '<button class="plain" data-k="later">Back to the board</button>';
       else h += `<div class="act"><button class="big" data-k="buy" aria-disabled="${i.state === 'short' || i.state === 'option' && !kind}">${i.state === 'short' ? `Costs ${money(i.price)}` : i.state === 'option' && !kind ? `Pick a kind, ${money(i.price)}` : `${i.level && !i.options ? `Buy level ${i.level + 1}` : 'Buy'} for ${money(i.price)}`}</button>${i.state === 'short' ? `<p>${money(i.short)} short</p>` : ''}</div>`;
     }
     const had = card.contains(document.activeElement) && (document.activeElement.dataset.k || document.activeElement.dataset.go); card.innerHTML = `${dead ? img(kind ? 'demon-' + kind : pictureOf(open)) : ''}<div class="p">${h}</div>${sold ? '<div class="sold" aria-hidden="true">Sold</div>' : ''}`; if (had) focus(card.querySelector(`[data-k="${had}"]`) || card.querySelector('.x'));
     const on = (s, f) => card.querySelectorAll(s).forEach(b => { b.onclick = () => f(b); }); on('.x,[data-k=later]', () => shutKey()); on('[data-go]', b => jump(b.dataset.go)); on('[data-hang]', b => hang(open, +b.dataset.hang)); on('[data-k=buy]', purchase);
-    on('[data-kind]', b => { kind = b.dataset.kind; look(); truck?.show(id => { const i = flow.item(id); return { lock: i.state === 'locked' ? 1 : 0, mine: i.level ? 1 : 0 }; }, id => id === 'demon' ? 'demon-' + kind : pictureOf(id), id => flow.item(id).level > 0, flow.player.slots); drawCard(); });
+    on('[data-kind]', b => { kind = b.dataset.kind; look(); truck?.show(id => { const i = flow.item(id); return { lock: barred(i) && !i.level ? 1 : 0, mine: i.level ? 1 : 0 }; }, id => id === 'demon' ? 'demon-' + kind : pictureOf(id), id => flow.item(id).level > 0, flow.player.slots); drawCard(); });
   }
   const focusCard = () => focus(['.best', '[data-hang]', '[data-k=buy]:not([aria-disabled=true])', '[data-kind]', '[data-go]', '[data-k=later]', '.x'].map(s => s === '[data-hang]' && flow.question?.id !== open ? null : card.querySelector(s)).find(Boolean));
   function show(id) { if (truck?.flipping) return; if (flow.question?.id !== id && settle()) draw(); kit = null; sold = false; kind = null; open = id; flow.select(id); truck?.open(id); play('open'); drawHooks(); drawCard(); drawKit(); layout(); focusCard(); }
@@ -112,8 +126,8 @@ export function createStore(flow, { mode, begin }) {
   const calmSpot = () => { mash = performance.now() + 600; }, rest = () => { calmSpot(); quiet = mash; };
   function refuse(t) { play('no'); say(t); const c = $('purse'); c.classList.remove('no'); void c.offsetWidth; c.classList.add('no'); }
   function purchase() {
-    const id = open, i = flow.item(id); if (i.state === 'option' && !kind) return refuse('Pick a kind first.'); if (i.state === 'short') return refuse(`${money(i.short)} short.`); if (i.state === 'locked') return refuse(`Buy ${list(i.needs.map(n => n.name))} first.`);
-    const r = flow.buy(id, kind || undefined); if (!r.ok) { draw(); return; } kind = null; sold = true; play('buy'); if (truck) { truck.cheer(.9); truck.burst(truck.spot(id)); } draw(); focusCard(); clearTimeout(soldT); soldT = setTimeout(() => { sold = false; card.querySelector('.sold')?.remove(); }, 1300); rest();
+    const id = open, i = flow.item(id); if (i.state === 'option' && !kind) return refuse('Pick a kind first.'); if (i.state === 'short') return refuse(`${money(i.short)} short.`); if (i.state === 'closed') return refuse('Buy all five attacks first.'); if (i.state === 'locked') return refuse(`Buy ${list(i.needs.map(n => n.name))} first.`);
+    const was = flow.gate.open, r = flow.buy(id, kind || undefined); if (!r.ok) { draw(); return; } kind = null; sold = true; play('buy'); if (truck) { truck.cheer(.9); truck.burst(truck.spot(id)); } draw(); if (!was && flow.gate.open) openAll(); focusCard(); clearTimeout(soldT); soldT = setTimeout(() => { sold = false; card.querySelector('.sold')?.remove(); }, 1300); rest();
     say(`Bought ${i.name}${r.level > 1 ? `, level ${r.level}` : ''}. ${use(flow.item(id))}`.trim());
   }
   function undo() { const L = flow.lastBuy; if (!L || !flow.undo()) return; shut(true); draw(); play('undo'); say(`${L.name} went back. ${money(L.price)} returned.`); rest(); focus(HOME[L.id] === spot ? goods[L.id] : $('next')); }
@@ -147,7 +161,7 @@ export function createStore(flow, { mode, begin }) {
   const pop = () => { goodsBox.classList.remove('turn', 'landed'); void goodsBox.offsetWidth; goodsBox.classList.add('landed'); };
   const land = { go: () => play('swish'), hit: () => play('board'), done: () => { drawGoods(); pop(); layout(); const f = then; then = null; f?.(); } };
   function flipTo(c, after = null) {
-    if (c === spot) { then = after; if (!truck?.flipping) { if (open) shut(); then = null; after?.(); } return; } const dir = ORDER.indexOf(c) > ORDER.indexOf(spot) ? 1 : -1; if (open || kit !== null) shut(); then = after; spot = c; hover = null; for (const b of $('signs').children) b.setAttribute('aria-pressed', b.dataset.spot === c);
+    if (c === spot) { then = after; if (!truck?.flipping) { if (open) shut(); then = null; after?.(); } return; } const dir = ORDER.indexOf(c) > ORDER.indexOf(spot) ? 1 : -1; if (open || kit !== null) shut(); then = after; spot = c; hover = null; for (const b of $('signs').children) b.setAttribute('aria-pressed', b.dataset.spot === c); drawGate();
     if (truck && !calm()) { goodsBox.classList.add('turn'); truck.turn(c, dir, land); truck.wake(); return; }
     if (truck) { const g = view.gl.domElement; truck.redraw(); truck.frame(0); snapshot.width = g.width; snapshot.height = g.height; snapshot.getContext('2d').drawImage(g, 0, 0); shop.prepend(snapshot); snapshot.style.animation = 'none'; void snapshot.offsetWidth; snapshot.style.animation = ''; truck.put(c); look(); truck.snap(); frame(0); } else look();
     play('board'); land.done();
@@ -159,7 +173,7 @@ export function createStore(flow, { mode, begin }) {
   function layout() {
     if (now() === 'end') { put($('paper'), lens.paper()); if (dead) put($('wood'), lens.wood()); return; } if (now() !== 'store') return; const c = Math.cos(lens.turn), turning = truck?.flipping;
     for (const id in goods) { const b = goods[id]; if (turning) { b.style.visibility = HOME[id] === truck.cat && c > .2 ? '' : 'hidden'; if (b.hidden || c <= .2) continue; } else b.style.visibility = ''; if (!b.hidden) put(b, lens.item(id), turning ? c : 1); }
-    [...hooks.children].forEach((b, i) => put(b, lens.hook(i)));
+    [...hooks.children].forEach((b, i) => put(b, lens.hook(i))); const B = lens.board(), g = $('gate').style; g.left = `${(B.x + B.w / 2).toFixed(1)}px`; g.top = `${(B.y + B.h).toFixed(1)}px`;
   }
   function resize() { const W = innerWidth, H = innerHeight, s = Math.min(W / 1280, H / 720), R = document.documentElement.style; R.setProperty('--s', s + 'px'); R.setProperty('--rem', Math.max(16 * s, Math.min(12.6, 16.8 * s)) + 'px'); lens.resize(W, H); if (dead) drawFlat(); if (truck) { truck.resize(); if (on()) frame(0); } layout(); }
   // The scene couldn't be drawn: the same boards in plain CSS.
