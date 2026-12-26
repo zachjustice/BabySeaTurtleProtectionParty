@@ -13,7 +13,7 @@ function fake(ids, dials, level, seed) {
     const f = s.foes.filter(f => !f.safe && !f.dead && f.y < 4.6 && far(f) < w.range).sort((a, b) => far(a) - far(b))[0]; w.cool = w.wait; log.push({ id: w.id, t: s.t, f, held: !!(f?.slowT > 0 || f?.stunT > 0) }); if (f) s.hit(f, { ...FAKE[w.id], x: p.x, z: p.z, src: w.id }); return true;
   };
   P.dials = Object.fromEntries(dials.map(k => [k, { cool: 0, wait: 30, on: 0 }])); P.move = P.use = () => false;
-  P.step = (dt, inp) => { for (const k of dials) { const d = P.dials[k]; d.cool = Math.max(0, d.cool - dt); if (inp[k]) { inp[k] = false; assert.equal(d.cool, 0, `${k} pressed while reloading`); d.cool = d.wait; log.push({ id: k, t: s.t, n: s.foes.filter(f => !f.safe).length }); } } };
+  P.step = (dt, inp) => { for (const k of dials) { const d = P.dials[k]; d.cool = Math.max(0, d.cool - dt); if (inp[k]) { inp[k] = false; assert.equal(d.cool, 0, `${k} pressed while reloading`); d.cool = d.wait; log.push({ id: k, t: s.t, n: s.foes.filter(f => !f.safe).length + s.ev.filter(e => e.k === 'defeat').length }); } } };
   return { s, log };
 }
 const go = (ids, dials, level, skill, seeds = 5) => { let saved = 0; const log = []; for (let i = 1; i <= seeds; i++) { const g = fake(ids, dials, level, i); play(i, SKILL[skill], null, g.s); saved += g.s.saved / seeds; log.push(g.log); } return { saved, log, n: id => log.flat().filter(e => e.id === id).length }; };
