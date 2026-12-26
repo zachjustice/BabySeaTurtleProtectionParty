@@ -45,8 +45,8 @@ test('a level starts from the player, repeats exactly, and pays once', () => {
   const p = newPlayer(), a = playLevel(p, 5, BOTS.average), b = playLevel(p, 5, BOTS.average); assert.deepEqual(a, b); assert.equal(a.pay.lines.reduce((t, l) => t + l.amount, 0), a.pay.total);
   const q = finishLevel(p, a); assert.equal(q.money, a.pay.total); assert.equal(q.level, 2); assert.equal(finishLevel(q, a), q); const f = finishLevel(p, { ...a, passed: false }); assert.equal(f.level, 1);
 });
-test('level 1 with a broom plays as it did before upgrades', () => {
-  const R = Array.from({ length: 20 }, (_, i) => play(i + 1, BOTS.weak)); assert.equal(R.reduce((a, r) => a + r.saved, 0), 236); assert.equal(R.reduce((a, r) => a + r.pay, 0), 8300);
+test('level 1 with a broom plays the same as the last time it was tuned', () => {
+  const R = Array.from({ length: 20 }, (_, i) => play(i + 1, BOTS.weak)); assert.equal(R.reduce((a, r) => a + r.saved, 0), 237); assert.equal(R.reduce((a, r) => a + r.pay, 0), 8325);
 });
 test('later levels bring more at once', () => { let p = { ...newPlayer(), level: 3 }, s = startLevel(p, 1), m = 0; while (!s.done && s.t < 300) { s.step(1 / 60, { mx: 0, mz: 0, ax: 0, az: 0 }); s.ev.length = 0; m = Math.max(m, s.foes.filter(f => !f.safe).length); } assert.equal(m, 3); assert.ok(s.done); });
 test('a full kit at a high level finishes with sane numbers', () => {

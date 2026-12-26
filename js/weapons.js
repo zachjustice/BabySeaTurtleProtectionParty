@@ -15,7 +15,7 @@ const strike = (dist, wide, dmg, push, o) => ({ time: .4, link: .24, from: .03, 
 const shovel = (dmg, heavy, reach) => { const cut = { time: .34, link: .23, from: .05, to: .19, sweep: .12, half: 1.15, reach, dmg, push: 3.5, style: 'cut', step: step(.4) }; return {
   once: { ...cut, push: 6 },
   combo: [cut, { ...cut, step: step(.55) }, { time: .62, link: .46, hit: .17, ahead: 1.5, radius: 2.1, dmg: dmg * 2.5, push: 13, style: 'smash', big: true, step: step(.7, .04, .17) }],
-  dash: strike(2.4, 1, dmg * 1.6, 9), dive: { r: 2.4, dmg: 3 + dmg * 1.5, push: 11 }, heavy: { charge: .45, time: .52, hit: .12, ahead: 1.4, radius: 1.9, dmg: heavy, push: 12 },
+  dash: strike(2.4, 1, dmg, 6), dive: { r: 2.3, dmg: 2 + dmg * 1.4, push: 11 }, heavy: { charge: .45, time: .52, hit: .12, ahead: 1.4, radius: 1.9, dmg: heavy, push: 12 },
 }; };
 const horn = (r, stun, wait) => ({ wait, horn: { r, stun, push: 2.5 } });
 export const WEAPONS = {
@@ -23,23 +23,23 @@ export const WEAPONS = {
     { time: .34, link: .25, from: .05, to: .19, sweep: .12, half: 1.15, reach: 2.15, dmg: 1, push: 3, style: 'cut', step: step(.35) },
     { time: .34, link: .25, from: .05, to: .19, sweep: .12, half: 1.15, reach: 2.15, dmg: 1, push: 3, style: 'cut', step: step(.4) },
     { time: .6, link: .44, from: .12, to: .36, sweep: .22, half: 2.6, reach: 2.7, dmg: 2, push: 12, style: 'spin', big: true, step: step(.6, .05, .25) },
-  ], dash: strike(2.4, .95, 1.6, 8), dive: { r: 2.3, dmg: 4, push: 11 } }],
+  ], dash: strike(2.4, .95, 1, 6), dive: { r: 2.1, dmg: 3, push: 11 } }],
   shovel: [shovel(1.5, 4.5, 2.2), shovel(2, 6, 2.25), shovel(3, 8, 2.3)],
   hammer: [{ fling: { t: .4, dmg: 3, push: 7 }, once: { time: .66, from: .17, to: .38, sweep: .19, half: 1.25, reach: 2.45, dmg: 4, push: 14, style: 'cut' }, combo: [
-    { time: .66, link: .46, from: .17, to: .38, sweep: .19, half: 1.25, reach: 2.45, dmg: 4, push: 5, style: 'cut', step: step(.4, .1, .3) },
-    { time: .62, link: .44, from: .14, to: .35, sweep: .19, half: 1.25, reach: 2.45, dmg: 4, push: 5, style: 'cut', step: step(.5, .08, .28) },
+    { time: .66, link: .46, from: .17, to: .38, sweep: .19, half: 1.25, reach: 2.45, dmg: 4, push: 5, still: .85, style: 'cut', step: step(.4, .1, .3) },
+    { time: .62, link: .44, from: .14, to: .35, sweep: .19, half: 1.25, reach: 2.45, dmg: 4, push: 5, still: .85, style: 'cut', step: step(.5, .08, .28) },
     { time: .84, link: .66, hit: .28, ahead: 1.7, radius: 2.6, dmg: 9, push: 18, style: 'smash', big: true, step: step(.8, .06, .27) },
-  ], dash: strike(2.6, 1.25, 6, 16, { time: .5, link: .34, to: .24, sweep: .17, style: 'cut' }), dive: { r: 3, dmg: 9, push: 17 }, heavy: { charge: .6, time: .8, hit: .24, ahead: 1.6, radius: 2.3, dmg: 9, push: 18 } }],
+  ], dash: strike(2.6, 1.25, 4, 8, { time: .5, link: .34, to: .24, sweep: .17, style: 'cut' }), dive: { r: 2.8, dmg: 7, push: 17 }, heavy: { charge: .6, time: .8, hit: .24, ahead: 1.6, radius: 2.3, dmg: 9, push: 18 } }],
   ninja: [{ combo: [
     { time: .3, link: .19, from: .03, to: .17, sweep: .1, half: 1.6, reach: 2.4, dmg: 3, push: 4, style: 'cut', lunge: { dist: 1.9, from: .02, to: .14, wide: .9 } },
     { time: .3, link: .19, from: .03, to: .17, sweep: .1, half: 1.6, reach: 2.4, dmg: 3, push: 4, style: 'cut', lunge: { dist: 1.9, from: .02, to: .14, wide: .9 } },
     { time: .5, link: .36, from: .08, to: .24, sweep: .13, half: 2.6, reach: 2.7, dmg: 6, push: 9, style: 'spin', big: true, lunge: { dist: 3.2, from: .06, to: .2, wide: 1.2 } },
-  ], dash: strike(4, 1.2, 5, 5, { time: .36, link: .22 }), dive: { r: 2.6, dmg: 7, push: 9 }, heavy: { charge: .4, time: .46, hit: .08, ahead: 0, radius: 0, dmg: 7, push: 4, lunge: { dist: 5.5, from: .08, to: .26, wide: 1.2 } } }],
+  ], dash: strike(4, 1.2, 3, 4, { time: .36, link: .22 }), dive: { r: 2.4, dmg: 5, push: 9 }, heavy: { charge: .4, time: .46, hit: .08, ahead: 0, radius: 0, dmg: 7, push: 4, lunge: { dist: 5.5, from: .08, to: .26, wide: 1.2 } } }],
   buster: [{ combo: [
-    { time: .46, link: .33, from: .09, to: .27, sweep: .16, half: 1.5, reach: 3.5, dmg: 5, push: 8, style: 'cut', step: step(.5, .04, .22) },
-    { time: .46, link: .33, from: .09, to: .27, sweep: .16, half: 1.5, reach: 3.5, dmg: 5, push: 8, style: 'cut', step: step(.6, .04, .22) },
+    { time: .46, link: .33, from: .09, to: .27, sweep: .16, half: 1.5, reach: 3.5, dmg: 5, push: 5, still: .75, style: 'cut', step: step(.5, .04, .22) },
+    { time: .46, link: .33, from: .09, to: .27, sweep: .16, half: 1.5, reach: 3.5, dmg: 5, push: 5, still: .75, style: 'cut', step: step(.6, .04, .22) },
     { time: .64, link: .5, from: .14, to: .38, sweep: .22, half: 2.4, reach: 4, dmg: 9, push: 13, style: 'spin', big: true, step: step(.8, .06, .3) },
-  ], dash: strike(3, 1.6, 8, 13, { time: .48, link: .32, to: .24, sweep: .16, style: 'cut' }), dive: { r: 3.6, dmg: 12, push: 14 }, heavy: { charge: .7, time: .9, hit: .24, ahead: 2.2, radius: 2.7, dmg: 16, push: 16, wave: { r: 5.2, dmg: 5, push: 11 } } }],
+  ], dash: strike(3, 1.6, 5, 8, { time: .48, link: .32, to: .24, sweep: .16, style: 'cut' }), dive: { r: 3.4, dmg: 9, push: 14 }, heavy: { charge: .7, time: .9, hit: .24, ahead: 2.2, radius: 2.7, dmg: 16, push: 16, wave: { r: 5.2, dmg: 5, push: 11 } } }],
   airhorn: [horn(3.2, 1.8, 6), horn(4.2, 2.6, 5.5), horn(5.5, 3.5, 5)],
   paintgun: [{ wait: .12, auto: true, spread: .06, shot: { kind: 'paint', speed: 15, life: .6, r: .2, dmg: .1, light: true, slow: [.3, 4] } }],
   gun: [
@@ -70,6 +70,7 @@ export class Arms {
   pick(i) { if (i === this.i) { this.want = null; return false; } if (!this.list[i]) return false; const p = this.sim.ranger; p.hold = -1; p.next = null; this.tap = 0; this.want = i; if (!p.act) this.swap(); return true; }
   swap() { const p = this.sim.ranger; this.i = this.want; this.want = null; this.rest = 0; this.n = -1; if (!this.melee) { p.hold = -1; p.next = null; } else this.tap = 0; this.sim.emit('equip', { id: this.now.id, slot: this.i }); }
   get melee() { const S = spec(this.now); return !S.shot && !S.horn; }
+  get third() { return this.combos && this.rest > 0 && this.n === 1; } // the next hit is the big one
   get combos() { return !!this.sim.powers?.lv('combo'); }
   // swat: the hit going on now, or the first. heavy, dash, dive: the rest of the weapon
   moves() { return this.movesOf(this.now); }
@@ -77,8 +78,8 @@ export class Arms {
   // the numbers of one swing
   of(a) { return this.movesOf(this.now)[a.k]; }
   // a swing starts
-  // A dash attack counts as the first hit, so the combo goes on from there.
-  begin(a) { if (!this.combos) return; if (a.k === 'swat') { a.combo = this.n = this.rest > 0 ? (this.n + 1) % spec(this.now).combo.length : 0; a.side = this.sim.ranger.side = a.combo % 2 ? -1 : 1; } else this.n = a.k === 'dash' ? 0 : -1; this.size(this.now); }
+  // A dash attack takes the place of the first or second hit, so the combo goes on from there.
+  begin(a) { if (!this.combos) return; if (a.k === 'swat') { a.combo = this.n = this.rest > 0 ? (this.n + 1) % spec(this.now).combo.length : 0; a.side = this.sim.ranger.side = a.combo % 2 ? -1 : 1; } else this.n = a.k === 'dash' ? (this.rest > 0 ? (this.n + 1) % 3 : 0) : -1; this.size(this.now); }
   // true when it handled the input itself, so the ranger doesn't swing
   use(dt, inp) {
     const p = this.sim.ranger, w = this.now, S = spec(w), tap = inp.press || inp.down && !this.was; this.was = inp.down;
@@ -104,11 +105,11 @@ export class Arms {
       if (!L.wide && sim.foes.some(f => !f.safe && f.y < 2.5 && hyp(f.x - p.x, f.z - p.z) < 1.1 && (f.x - p.x) * Math.sin(a.yaw) + (f.z - p.z) * Math.cos(a.yaw) > 0)) break; // a step stops short of whoever is ahead
       p.x = clamp(p.x + Math.sin(a.yaw) * go / n, B.x0, B.x1); p.z = clamp(p.z + Math.cos(a.yaw) * go / n, B.z0, B.z1);
       sim.clear(p);
-      if (L.wide) for (const f of sim.foes) if (!a.hit.has(f) && !f.safe && f.y <= 2.5 && hyp(f.x - p.x, f.z - p.z) < L.wide + sim.C[f.kind].r) { a.hit.add(f); sim.hit(f, { dmg: M.dmg, x: a.x, z: a.z, push: M.push, heavy, src: this.now.id }); this.struck(f); }
+      if (L.wide) for (const f of sim.foes) if (!a.hit.has(f) && !f.safe && f.y <= 2.5 && hyp(f.x - p.x, f.z - p.z) < L.wide + sim.C[f.kind].r) { a.hit.add(f); sim.hit(f, { dmg: M.dmg, x: a.x, z: a.z, push: M.push, heavy, src: this.now.id }); this.struck(f, M); }
     }
   }
   // after each swing hit
-  struck(f) { const F = spec(this.now).fling; if (F) f.fling = { ...F, src: this.now.id, x: f.x, z: f.z, hit: new Set([f]) }; }
+  struck(f, M) { const F = spec(this.now).fling; if (F && (M.big || !this.combos || M === this.moves().heavy)) f.fling = { ...F, src: this.now.id, x: f.x, z: f.z, hit: new Set([f]) }; }
   // a flung enemy hurts each enemy it runs into once. Those are pushed, not flung, so it ends there.
   crash(f, dt) {
     const F = f.fling, sim = this.sim, vx = f.x - F.x, vz = f.z - F.z, L = vx * vx + vz * vz;

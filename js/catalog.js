@@ -15,9 +15,9 @@ export const ITEMS = [
   // attacks, in order: each opens the next
   A('combo', FIRST, 'Combo attack', [], [100], ['Click three times: the third hit is the big one'], { key: 'Click' }),
   A('dash', FIRST, 'Dash', ['combo'], [125], ['Dash out of anything, even a swing'], { key: 'Space' }),
-  A('jump', FIRST, 'Jump', ['dash'], [150], ['Leap where you aim and shove whoever you land by'], { key: 'F' }),
+  A('jump', FIRST, 'Jump', ['dash'], [150], ['Leap where you aim, shoving whoever you land by'], { key: 'F' }),
   A('dashattack', FIRST, 'Dash attack', ['jump'], [200], ['Click in a dash to strike right through them'], { key: 'Click' }),
-  A('slam', FIRST, 'Jump attack', ['dashattack'], [250], ['Click in the air to dive where you aim'], { key: 'Click' }),
+  A('slam', FIRST, 'Jump attack', ['dashattack'], [250], ['Click in the air to dive onto a crowd'], { key: 'Click' }),
   // melee
   W('shovel', 'Shovel', [], [150, 250, 400], ['Hits harder than the broom', 'Hits even harder', 'Hits hardest']),
   W('hammer', 'Two-handed hammer', ['shovel'], [350], ['Enemies you hit crash into others']),

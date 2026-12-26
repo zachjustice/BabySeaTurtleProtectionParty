@@ -3,10 +3,10 @@
 import { makeDemons, stepDemons, castGod, stepGod, startMecha, moveMecha, fireMecha } from './allies.js';
 // Lists hold one value per level. Metres, seconds, health.
 export const POWERS = {
-  dash: { speed: 17, time: .24, wait: .7 },
-  jump: { reach: 4.5, time: .5, height: 1.7, r: 1.5, top: 3, push: 5, wait: 2 }, // lands with a shove that makes thieves let go
+  dash: { dist: 4, time: .2, wait: .9 },
+  jump: { reach: 4.5, time: .5, height: 1.7, r: 1.5, top: 3, push: 5, wait: 1.2 }, // lands with a shove that makes thieves let go
   dashattack: { late: .14, shot: 1.5 }, // late: seconds after a dash a click still counts. shot: damage of weapons that shoot, fired in a dash. Melee ones have their own strike
-  slam: { reach: 3, time: .2, r: 2.3, dmg: 4, push: 11 }, // the jump attack. reach: how far the dive can turn aside. Melee weapons have their own r, dmg and push
+  slam: { reach: 3, time: .2, wait: 2.5, high: 2.6, r: 2.1, dmg: 3, push: 11 }, // the jump attack. reach: how far the dive can turn aside. wait: until the next jump. high: hits gulls in the air this close as it starts. Melee weapons have their own r, dmg and push
   faster: { pace: [1.25, 1.45, 1.65] },
   sprint: { near: 3, pace: 3.3, time: 1.4, rest: 6 },
   jets: { near: 5, pace: 4.5, time: 2, rest: 4, fuel: 1 }, // fuel: blasts a turtle. The ranger freeing it fills it up. Empty, it dashes if it can
@@ -66,7 +66,8 @@ export class Powers {
     if (on.jump && this.ready('jump') && !p.air) this.jump(inp); if (p.air) { this.fly(dt, inp); return true; }
     if (on.dash && this.ready('dash')) { const m = hyp(inp.mx, inp.mz) > .01, a = m ? Math.atan2(inp.mx, inp.mz) : p.yaw; this.dir = [Math.sin(a), Math.cos(a)]; this.drop(); p.dashT = POWERS.dash.time; this.spend('dash', p.dashT); this.sim.emit('dash', { x: p.x, z: p.z }); }
     p.since += dt; if (!(p.dashT > 0)) return false; p.since = 0;
-    const v = POWERS.dash.speed, go = Math.min(dt, p.dashT); [p.x, p.z] = this.stand(p.x + this.dir[0] * v * go, p.z + this.dir[1] * v * go); p.moved += v * go; p.dashT = Math.max(0, p.dashT - dt);
+    const D = POWERS.dash, at = t => { const u = 1 - Math.max(0, t) / D.time; return D.dist * (1.5 * u - .5 * u * u); }, go = at(p.dashT - dt) - at(p.dashT); [p.x, p.z] = this.stand(p.x + this.dir[0] * go, p.z + this.dir[1] * go); p.moved += go; // fastest at the start
+    p.dashT = Math.max(0, p.dashT - dt);
     p.vx = this.dir[0] * this.sim.C.run; p.vz = this.dir[1] * this.sim.C.run; const ax = inp.ax - p.x, az = inp.az - p.z; if (hyp(ax, az) > .15) p.yaw = turn(p.yaw, Math.atan2(ax, az), 22 * dt); return true;
   }
   ready(id) { return this.dials[id]?.cool === 0; }
@@ -81,7 +82,8 @@ export class Powers {
   leap(inp, reach, time) { const p = this.sim.ranger, dx = inp.ax - p.x, dz = inp.az - p.z, d = hyp(dx, dz) || 1, k = Math.min(1, reach / d), [x1, z1] = this.stand(p.x + dx * k, p.z + dz * k); p.air = { t: 0, dur: time, x0: p.x, z0: p.z, x1, z1 }; p.vx = (x1 - p.x) / time; p.vz = (z1 - p.z) / time; if (d > .15) p.yaw = Math.atan2(dx, dz); }
   // air: { t, dur, x0, z0, x1, z1, and in a jump attack: dive: true, y0 }
   fly(dt, inp) {
-    const J = POWERS.jump, D = POWERS.slam, p = this.sim.ranger, C = this.sim.C; if (inp.press && this.lv('slam') && !p.air.dive) { inp.press = false; p.used = true; const y0 = p.y; this.leap(inp, D.reach, D.time); p.air.dive = true; p.air.y0 = y0; this.sim.arms.was = inp.down; this.sim.emit('jumpattack', { x: p.x, z: p.z }); }
+    const J = POWERS.jump, D = POWERS.slam, p = this.sim.ranger, C = this.sim.C; if (inp.press && this.lv('slam') && !p.air.dive) { inp.press = false; p.used = true; const y0 = p.y; this.leap(inp, D.reach, D.time); p.air.dive = true; p.air.y0 = y0; this.sim.arms.was = inp.down; this.dials.jump.cool = this.dials.jump.wait = D.wait; this.sim.emit('jumpattack', { x: p.x, z: p.z });
+      for (const f of [...this.sim.foes]) if (f.y > 2 && f.y < p.y + 3 && hyp(f.x - p.x, f.z - p.z) < D.high) this.sim.hit(f, { dmg: this.sim.arms.moves().dive?.dmg || D.dmg, push: D.push, x: p.x, z: p.z, heavy: true, src: 'slam' }); }
     const a = p.air, u = Math.min(1, (a.t += dt) / a.dur), v = a.dive ? u * u : u; p.x = a.x0 + (a.x1 - a.x0) * v; p.z = a.z0 + (a.z1 - a.z0) * v; p.y = a.dive ? a.y0 * (1 - v) + .5 * Math.sin(Math.min(1, u * 1.6) * Math.PI) * (1 - u) : Math.sin(u * Math.PI) * J.height; p.moved += hyp(p.vx, p.vz) * dt; if (u < 1) return;
     const S = a.dive ? { ...D, ...this.sim.arms.moves().dive } : { ...J, dmg: 0 }; p.air = null; p.y = p.vx = p.vz = 0; this.sim.emit('land', { x: p.x, z: p.z, r: S.r, attack: !!a.dive, id: this.sim.arms.now.id });
     for (const f of [...this.sim.foes]) if (f.y <= J.top && hyp(f.x - p.x, f.z - p.z) < S.r + C[f.kind].r) this.sim.hit(f, { dmg: S.dmg, push: S.push, x: p.x, z: p.z, heavy: !!a.dive, src: a.dive ? 'slam' : 'jump' });
