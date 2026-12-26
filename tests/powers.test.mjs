@@ -1,10 +1,10 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { Sim } from '../js/sim.js'; import { POWERS } from '../js/powers.js'; import { newPlayer, startLevel } from '../js/player.js';
+import { Sim, CFG } from '../js/sim.js'; import { POWERS } from '../js/powers.js'; import { newPlayer, startLevel } from '../js/player.js';
 import { playLevel, BOTS } from '../tools/bots.mjs'; import { playPowers } from '../tools/powers.mjs';
 const DT = 1 / 60, H = Math.hypot, near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m || ''} ${a} is not ${b}`);
 const input = o => ({ mx: 0, mz: 0, ax: -5, az: 0, down: false, ...o });
 // a level where nobody visits, so each test places its own enemies
-const make = (powers = {}, demons = [], cfg = {}) => new Sim(3, { first: 1e9, ...cfg }, { weapons: [{ id: 'broom', level: 1 }], powers, demons });
+const make = (powers = {}, demons = [], cfg = {}) => new Sim(3, { first: 1e9, crawl: CFG.crawl, ...cfg }, { weapons: [{ id: 'broom', level: 1 }], powers, demons });
 const foe = (s, kind, x, z, o = {}) => { const f = { id: s.n++, kind, look: 0, slot: 0, x, y: 0, z, vx: 0, vz: 0, yaw: 0, t: 0, state: 'in', hp: 9, target: null, held: null, flash: 0, dist: 0, ...o }; s.foes.push(f); return f; };
 const run = (s, sec, inp = input(), each) => { const ev = []; for (let i = 0; i < Math.round(sec / DT); i++) { s.step(DT, inp); ev.push(...s.ev); s.ev.length = 0; each?.(s); } return ev; };
 const kinds = ev => ev.map(e => e.k), still = s => { for (const t of s.turtles) t.wait = 1e9; return s; };
