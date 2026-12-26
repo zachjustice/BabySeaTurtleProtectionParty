@@ -4,7 +4,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { GRASS } from './paint.js';
 const S = Math.sin, K = Math.cos, PI = Math.PI, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-const SAND = ['#f1e3c2', '#e6d2a4', '#fbf2dc'], FIRE = ['#fff2b0', '#f7a23b', '#e4572e'], SMOKE = ['#6b6258', '#8d8374', '#b3a995'], SPLASH = ['#ffffff', '#cfe9ee', '#a9d2c6'], PAINTS = ['#e0559a', '#c93f86', '#ff8fc4'];
+const SAND = ['#f1e3c2', '#e6d2a4', '#fbf2dc'], FIRE = ['#fff2b0', '#f7a23b', '#e4572e'], SMOKE = ['#6b6258', '#8d8374', '#b3a995'], SPLASH = ['#ffffff', '#cfe9ee', '#a9d2c6'], PAINTS = ['#8a63a8', '#6f4b8f', '#b08acb'];
 const rgba = (g, f) => { const P = g.attributes.position, C = new Uint8Array(P.count * 4), c = new THREE.Color(); for (let i = 0; i < P.count; i++) { const [hex, a] = f(P.getX(i), P.getY(i), P.getZ(i), i), h = c.set(hex).getHex(); C.set([h >> 16, h >> 8 & 255, h & 255, a], i * 4); } g.setAttribute('color', new THREE.BufferAttribute(C, 4, true)); return g; };
 const starShape = (n, R, r) => { const s = new THREE.Shape(); for (let i = 0; i < n * 2; i++) { const a = i * PI / n + PI / 2, q = i % 2 ? r : R; s[i ? 'lineTo' : 'moveTo'](K(a) * q, S(a) * q); } return new THREE.ShapeGeometry(s); };
 // how each weapon's swing looks: colour of the arc, inner glow, width
@@ -49,7 +49,7 @@ export function createFx({ scene, cam, ground, puff, ringAt }) {
   // blasts
   const blob = new THREE.IcosahedronGeometry(1, 2), booms = [0, 1, 2, 3].map(() => ({ life: 0, max: 1, r: 1, x: 0, y: 0, z: 0, big: false, a: one(blob, basic({ color: '#e4572e', transparent: true, depthWrite: false }), 4), b: one(blob, basic({ color: '#f7a23b', transparent: true, depthWrite: false }), 5), c: one(blob, basic({ color: '#fff6dc', transparent: true, depthWrite: false }), 6) }));
   // paint on the sand
-  const SPLATS = 40, splatG = mergeGeometries([[0, 0, 1], [.95, .3, .42], [-.8, .62, .36], [-.35, -.98, .4], [.6, -.86, .28], [1.5, .1, .16], [-1.35, -.3, .18]].map(([x, z, r], i) => new THREE.CircleGeometry(r, 14).rotateX(-PI / 2).translate(x, i * .0004, z))), splatM = many(splatG, basic({ color: '#e0559a' }), SPLATS, 3), splats = Array.from({ length: SPLATS }, () => ({ t: 0, x: 0, z: 0, r: 0, a: 0 })); let si = 0;
+  const SPLATS = 40, splatG = mergeGeometries([[0, 0, 1], [.95, .3, .42], [-.8, .62, .36], [-.35, -.98, .4], [.6, -.86, .28], [1.5, .1, .16], [-1.35, -.3, .18]].map(([x, z, r], i) => new THREE.CircleGeometry(r, 14).rotateX(-PI / 2).translate(x, i * .0004, z))), splatM = many(splatG, basic({ color: '#8a63a8' }), SPLATS, 3), splats = Array.from({ length: SPLATS }, () => ({ t: 0, x: 0, z: 0, r: 0, a: 0 })); let si = 0;
   // stars over stunned enemies
   const starM = many(starShape(5, .17, .075), basic({ color: '#ffd23f', side: THREE.DoubleSide }), 48, 7), backM = many(starShape(5, .235, .11), basic({ color: '#7a4a12', side: THREE.DoubleSide }), 48, 6);
   // muzzle flashes, dash lines, flames
