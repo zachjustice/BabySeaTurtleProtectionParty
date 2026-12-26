@@ -34,11 +34,13 @@ All pure. They return a new player and never change the old one.
 
 `result()`: `{ round, level, passed, turtles, saved, lost, time, hits, defeated, by: { itemId: count }, pay: { lines: [{ id, label, note, amount }], total } }`. A failed level pays too, and is played again.
 
-`inp`: `mx mz` move, `ax az` aim point, `down` attack held, `press` attack tapped. `slot` 0 to 2 changes weapon. `dash slam mecha god` are set true on the key press. The rules set `press`, `slot` and those four back.
+`inp`: `mx mz` move, `ax az` aim point, `down` attack held, `press` attack tapped. `slot` 0 to 2 changes weapon. `dash jump mecha god` are set true on the key press. The rules set `press`, `slot` and those four back.
 
-Readable: `sim.arms.now`, `sim.arms.list[i]` = `{ id, level, cool, wait, range, area, away }`. `away` is true while a thrown weapon is not in the hand. `sim.powers.dials` = `{ dash: { cool, wait, on } }`. `cool` 0 is ready. `sim.powers.god` and `.mecha` are described in `js/powers.js`.
+Readable: `sim.arms.now`, `sim.arms.list[i]` = `{ id, level, cool, wait, range, area, away }`. `away` is true while a thrown weapon is not in the hand. `sim.powers.dials` = `{ dash: { cool, wait, on } }`, with `jump`, `god` and `mecha` when owned. `cool` 0 is ready. `sim.powers.god` and `.mecha` are described in `js/powers.js`.
 
-A swing is `sim.ranger.act` = `{ k: 'swat'|'heavy', t, side, id, combo }`, and `sim.arms.moves()` has its timings. `combo` 0 to 2 is only on the Buster Sword. `sim.ranger.shotAt` is `sim.t` at the last shot or horn.
+A swing is `sim.ranger.act` = `{ k: 'swat'|'heavy'|'dash', t, side, id, combo }`, and `sim.arms.of(act)` has its numbers. `combo` is 0 to 2, and 2 is the big last hit. In the air `sim.ranger.air` is set, with `dive` during a jump attack. A dash in the air sets `air` to null while `y` is still above 0. `sim.ranger.dashT` is the dash time left.
+
+Each melee weapon in `WEAPONS` has `combo` (three hits), `once` (its hit before Combo attack is owned), `dash`, `dive` and `heavy`. A press swings at once, and a press during a swing is kept for the next hit. A dash or jump cuts any swing short. Dash and jump numbers are in `POWERS`. `sim.ranger.shotAt` is `sim.t` at the last shot or horn.
 
 In a script: `playLevel(player, seed, bot)` from `tools/bots.mjs`. In the browser on `#test`: set `game.player`, call `game.begin()`, then `game.tick(1/60)`.
 
@@ -46,7 +48,9 @@ In a script: `playLevel(player, seed, bot)` from `tools/bots.mjs`. In the browse
 
 Old ones stay. New: `defeat {kind, src}`, `hit` has `src light out`, `fire {kind, src, x, y, z, yaw}`, `shotend`, `boom {x, z, r, src}`, `caught`, `equip {id, slot}`, `crash {x, z}` (hammer), `horn {x, z, r}`. `src` is always the item id.
 
-From powers: `dash {x, z}`, `jump {x, z}`, `land {x, z, r}`, `bite {x, z}`, `eat {x, z, kind, poison}`, `god {state}`, `mecha {state}`. Enemies going to a bait are in state `lure`, then `eat`.
+From attacks: `swing {combo, big}`, `dashattack {x, z, id}`, `jumpattack {x, z}`, `land {x, z, r, attack, id}` (`attack` is true after a jump attack), `warn {x, z, y, kind}` (an enemy is about to grab).
+
+From powers: `dash {x, z}`, `jump {x, z}`, `bite {x, z}`, `eat {x, z, kind, poison}`, `god {state}`, `mecha {state}`. Enemies going to a bait are in state `lure`, then `eat`.
 
 `node tools/powers.mjs` compares each power on its own. `node tools/career.mjs worth 5` does it for every item.
 
