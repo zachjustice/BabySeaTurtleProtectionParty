@@ -176,6 +176,9 @@ const results = await Promise.allSettled([
     await page.click('#undo'); assert.equal(await shut(), 4); assert.equal(await pips(), 4); await rest(); await buy('slam'); assert.equal(await shut(), 0); await page.keyboard.press('Escape'); await page.waitForTimeout(5200); assert.equal(await page.locator('#gate').isVisible(), false); await flip('weapons'); await buy('shovel'); assert.equal((await P()).owned.shovel, 1); await page.keyboard.press('Escape');
     // an old save: owned weapons on a closed board stay in colour and can be hung up, but not levelled
     await set({ money: 5000, owned: { broom: 1, shovel: 1, dash: 1, combo: 1 }, slots: ['broom', null, null] }); await redraw(); assert.equal(await pressed(), 'attacks'); await flip('weapons'); assert.match(await K('item-shovel').getAttribute('class'), /s-done/); await fits('gate-old'); await K('item-shovel').click(); await rest(); await K('buy').evaluate(b => b.click()); assert.equal((await P()).owned.shovel, 1); await rest(); await K('hang1').click(); assert.deepEqual((await P()).slots, ['broom', 'shovel', null]); await page.keyboard.press('Escape'); await rest();
+    // on a hook there is no room for the level dots: every tag fits beside its neighbours
+    await set({ owned: { broom: 1, shovel: 2, airhorn: 2, gun: 1 }, slots: ['shovel', 'airhorn', 'gun'] }); await redraw(); await flip('weapons');
+    for (const [n, id] of ['shovel', 'airhorn', 'gun'].entries()) { assert.equal(await K('item-' + id).locator('.ln').innerText(), `On hook ${n + 1}`); assert.equal(await K('item-' + id).locator('.dots').count(), 0); } await page.mouse.move(2, 2); await fits('gate-old-hooks'); await set({ slots: ['broom', null, null] });
     // its tags describe the level you own, show the levels, and say what the next one waits for in a colour you can read. Nothing is said at the top level.
     await set({ owned: { broom: 1, gun: 1, airhorn: 3, sprint: 1, dash: 1 } }); await redraw(); const { textFor } = await import('../../js/catalog.js');
     for (const [id, level, dots, why] of [['gun', 1, 2, 'Next level: buy all five attacks first.'], ['airhorn', 3, 0, ''], ['sprint', 1, null, null]]) {
@@ -187,5 +190,8 @@ const results = await Promise.allSettled([
     // another tab takes the purchase back while "Sold" is still showing
     await fresh(5000, {}); await K('item-combo').click(); await run(.3); await page.evaluate(() => { const old = localStorage.getItem('turtle-party.player'); document.querySelector('#card [data-k=buy]').click(); window.wasSold = !!document.querySelector('.sold'); localStorage.setItem('turtle-party.player', old); dispatchEvent(new StorageEvent('storage')); });
     assert.equal(await page.evaluate(() => window.wasSold), true); assert.match(await K('buy').innerText(), /^Buy for/); assert.equal(await page.locator('.sold').count(), 0);
+    // Store clicked before the scene is ready: the plank waits with the rest of the board
+    let go; const held = new Promise(ok => { go = ok; }); await page.route('**/pictures/*.webp', async r => { await held; await r.continue(); }); await page.reload(); await page.click('#shop'); await page.waitForFunction(() => document.body.dataset.mode === 'store' && !document.querySelector('#gate').hidden);
+    assert.equal(await page.evaluate(() => document.body.classList.contains('waiting')), true); assert.equal(await page.locator('#gate').isVisible(), false); await shot('gate-waiting'); go(); await page.waitForFunction(() => window.game?.store.ready, null, { timeout: 90000 }); assert.equal(await page.locator('#gate').isVisible(), true);
   }),
 ]); server.close(); const bad = results.filter(r => r.status === 'rejected'); for (const r of bad) console.error(r.reason); if (bad.length) process.exitCode = 1; else console.log('ok');
