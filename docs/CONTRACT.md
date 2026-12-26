@@ -20,9 +20,10 @@ Rules, catalog and player have no DOM and run in Node. Tests: `npm test`.
 All pure. They return a new player and never change the old one.
 
 - `newPlayer()`, `load()`, `save(p)`, `erase()`, `clean(raw)` (repairs a bad save)
-- `canBuy(p, id, option)` gives `{ ok: true, price, level }` or `{ ok: false, why, price }`. `why` is `unknown`, `max`, `locked` (with `needs`), `money` (with `short`) or `option` (the item has `options` and none was picked).
+- `canBuy(p, id, option)` gives `{ ok: true, price, level }` or `{ ok: false, why, price }`. `why` is `unknown`, `max`, `closed` (with `needs`, the attacks to buy first), `locked` (with `needs`), `money` (with `short`) or `option` (the item has `options` and none was picked).
 - `buy(p, id, option)` gives the same, plus `player`.
 - `equip(p, id, slot)` puts an owned weapon in slot 0 to 2. `id` null empties it. A weapon already in another slot swaps. The broom is a weapon like any other. With all three empty the ranger holds the broom.
+- `isOpen(p, branch)`: Attacks is always open. Every other branch opens once all five attacks are owned. Closed only stops buying: what is owned keeps working. `clean()` gives older saves the attacks they had and pays back Run faster.
 - One level of an item unlocks what comes after it. All of `needs` are required.
 
 ## A level

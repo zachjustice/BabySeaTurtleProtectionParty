@@ -1,11 +1,11 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { stepShots } from '../js/shots.js';
-import { ITEMS, ITEM, SLOTS, BRANCHES, maxLevel, textFor } from '../js/catalog.js';
-import { newPlayer, canBuy, buy, equip, loadout, startLevel, finishLevel, clean, load, save, erase } from '../js/player.js';
+import { ATTACKS, ITEMS, ITEM, SLOTS, BRANCHES, maxLevel, textFor } from '../js/catalog.js';
+import { newPlayer, isOpen, canBuy, buy, equip, loadout, startLevel, finishLevel, clean, load, save, erase } from '../js/player.js';
 import { MODEL, heldModel } from '../js/slots.js';
 import { play, playLevel, BOTS } from '../tools/bots.mjs';
 import { Sim } from '../js/sim.js';
-const rich = () => ({ ...newPlayer(), money: 1e6 });
+const five = () => ({ broom: 1, ...Object.fromEntries(ATTACKS.map(id => [id, 1])) }), rich = () => ({ ...newPlayer(), money: 1e6, owned: five() });
 const get = (p, id, o) => { const r = buy(p, id, o); assert.ok(r.ok, id + ' ' + r.why); return r.player; };
 export const everything = () => { let p = rich(); for (let left = true; left;) { left = false; for (const i of ITEMS) while (canBuy(p, i.id, i.options?.[0].id).ok) { p = get(p, i.id, i.options?.[0].id); left = true; } } return p; };
 test('catalog is sound', () => {
@@ -14,10 +14,23 @@ test('catalog is sound', () => {
 });
 test('every item can be reached and bought to its top level', () => { const p = everything(); for (const i of ITEMS) assert.equal(p.owned[i.id], maxLevel(i.id), i.id); });
 test('buying checks money, order, limit and option, and changes nothing when refused', () => {
-  const p = { ...newPlayer(), money: 100 }; assert.equal(buy(p, 'shovel').why, 'money'); assert.equal(buy(p, 'shovel').player, p); assert.deepEqual(canBuy(rich(), 'bite').needs, ['faster', 'heavier']);
+  const p = { ...rich(), money: 100 }; assert.equal(buy(p, 'shovel').why, 'money'); assert.equal(buy(p, 'shovel').player, p); assert.deepEqual(canBuy(rich(), 'bite').needs, ['faster', 'heavier']);
   assert.equal(canBuy(rich(), 'broom').why, 'max'); assert.equal(canBuy(rich(), 'constructor').why, 'unknown'); assert.equal(canBuy(get(rich(), 'fireball'), 'demon').why, 'option');
   const q = rich(), r = buy(q, 'shovel').player; assert.equal(q.owned.shovel, undefined); assert.equal(r.money, 1e6 - 150);
   assert.deepEqual(canBuy(get(get(rich(), 'faster'), 'heavier'), 'bite').ok, true);
+});
+test('attacks open one after another, and then everything else', () => {
+  assert.deepEqual(ATTACKS, ['combo', 'dash', 'jump', 'dashattack', 'slam']); let p = { ...newPlayer(), money: 1e6 };
+  for (const [i, id] of ATTACKS.entries()) {
+    assert.ok(isOpen(p, 'attacks')); for (const b of BRANCHES) if (b.id !== 'attacks') assert.equal(isOpen(p, b.id), false);
+    assert.deepEqual({ ...canBuy(p, 'shovel'), price: 0 }, { ok: false, why: 'closed', needs: ATTACKS.slice(i), price: 0 }); if (i < 4) assert.equal(canBuy(p, ATTACKS[i + 1]).why, 'locked'); p = get(p, id);
+  }
+  assert.ok(BRANCHES.every(b => isOpen(p, b.id))); assert.ok(canBuy(p, 'shovel').ok); assert.equal(canBuy({ ...p, money: 0 }, 'shovel').why, 'money');
+});
+test('saves from before Attacks keep what they had', () => {
+  const old = o => clean({ v: 1, money: 10, level: 5, rounds: 9, owned: { broom: 1, ...o }, slots: ['broom', null, null] });
+  assert.deepEqual(old({ run: 3, dash: 1, slam: 1 }).owned, five()); assert.equal(old({ run: 3 }).money, 560); assert.equal(old({ run: 1 }).money, 110); assert.deepEqual(old({ dash: 1 }).owned, { broom: 1, combo: 1, dash: 1 });
+  const p = old({ run: 2, shovel: 2, buster: 1 }); assert.deepEqual(p.owned, { broom: 1, shovel: 2, buster: 1, combo: 1 }); assert.equal(canBuy(p, 'shovel').why, 'closed'); assert.deepEqual(equip(p, 'buster', 1).slots, ['broom', 'buster', null]); assert.deepEqual(clean(p), p);
 });
 test('three weapons of any kind, no doubles, only owned ones', () => {
   let p = get(get(rich(), 'shovel'), 'ball'); p = equip(p, 'shovel', 0); assert.deepEqual(p.slots, ['shovel', null, null]); p = equip(equip(p, 'broom', 1), 'ball', 2); assert.deepEqual(p.slots, ['shovel', 'broom', 'ball']);
