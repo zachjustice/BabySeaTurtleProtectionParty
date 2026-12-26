@@ -67,7 +67,7 @@ export class Powers {
     for (const id of ['dash', 'jump']) { if (on[id] && this.dials[id]) this.kept[id] = s.t + EARLY; on[id] = this.kept[id] >= s.t - 1e-6 && this.ready(id); }
     if (on.jump && !p.air && !p.y) this.leave(inp); else if (on.dash && !p.air?.dive) this.rush(inp); if (p.air) { this.fly(dt, inp); return true; }
     if (p.y > 0) p.y = Math.max(0, p.y - p.fall * dt); p.since += dt; if (!(p.dashT > 0)) return false; p.since = 0;
-    const D = POWERS.dash, at = t => { const u = 1 - Math.max(0, t) / D.time; return D.dist * (1.5 * u - .5 * u * u); }, go = at(p.dashT - dt) - at(p.dashT), x = p.x + this.dir[0] * go, z = p.z + this.dir[1] * go, B = s.C.bounds; if (p.over) { p.x = clamp(x, B.x0, B.x1); p.z = clamp(z, B.z0, B.z1); s.clear(p, dt); } else [p.x, p.z] = this.stand(x, z); p.moved += go; // fastest at the start
+    const D = POWERS.dash, at = t => { const u = 1 - Math.max(0, t) / D.time; return D.dist * (1.5 * u - .5 * u * u); }, go = at(p.dashT - dt) - at(p.dashT), x = p.x + this.dir[0] * go, z = p.z + this.dir[1] * go, B = s.C.bounds; if (p.over) { p.x = clamp(x, B.x0, B.x1); p.z = clamp(z, B.z0, B.z1); s.clear(p, dt); } else this.glide(go); p.moved += go; // fastest at the start
     p.dashT = Math.max(0, p.dashT - dt);
     p.vx = this.dir[0] * s.C.run; p.vz = this.dir[1] * s.C.run; const ax = inp.ax - p.x, az = inp.az - p.z; if (hyp(ax, az) > .15) p.yaw = turn(p.yaw, Math.atan2(ax, az), 22 * dt); return true;
   }
@@ -75,15 +75,19 @@ export class Powers {
   spend(id, on) { const d = this.dials[id]; d.cool = d.wait = POWERS[id].wait; d.on = on; }
   drop() { const p = this.sim.ranger; p.act = p.next = null; p.hold = -1; } // forget a swing or a charge
   forget() { this.kept = {}; this.early = this.sim.arms.tap = 0; } // no kept press goes on after a pause
+  glide(go) { // a dash on the ground, in small steps: slides along solid things as walking does, never further than the step, and stops where it would end deeper in one
+    const s = this.sim, p = s.ranger, { bounds: B, solids } = s.C, n = Math.ceil(go / .05), step = go / n, deep = () => Math.max(0, ...solids.map(([x, z, r]) => r + .3 - hyp(p.x - x, p.z - z)));
+    for (let i = 0; i < n; i++) { const { x, z } = p, was = deep(); p.x = clamp(x + this.dir[0] * step, B.x0, B.x1); p.z = clamp(z + this.dir[1] * step, B.z0, B.z1); s.clear(p); const d = hyp(p.x - x, p.z - z), k = step / d; if (k < 1) { p.x = x + (p.x - x) * k; p.z = z + (p.z - z) * k; } if (deep() > was + .002) { p.x = x; p.z = z; return; } }
+  }
   stand(x, z) { // nearest spot the ranger can stand on
     const { bounds: B, solids } = this.sim.C; for (let i = 0; i < 6; i++) { x = clamp(x, B.x0, B.x1); z = clamp(z, B.z0, B.z1); let ok = true; for (const [sx, sz, r] of solids) { const dx = x - sx, dz = z - sz, d = hyp(dx, dz), q = r + .301; if (d >= q - .001) continue; ok = false; if (d > .001 && i < 3) { x = sx + dx / d * q; z = sz + dz / d * q; } else z = sz - Math.sign(sz) * Math.sqrt(q * q - dx * dx); } if (ok) break; } return [x, z];
   }
   rush(inp) { // in a jump it ends the jump, and the ranger comes down over the dash
-    const p = this.sim.ranger, m = hyp(inp.mx, inp.mz) > .01, a = m ? Math.atan2(inp.mx, inp.mz) : p.yaw; this.dir = [Math.sin(a), Math.cos(a)]; this.drop(); this.kept = {}; if (p.air) { p.air = null; p.over = true; p.fall = p.y / POWERS.dash.time; if (this.sim.arms.melee) this.early = 0; }
+    const p = this.sim.ranger, m = hyp(inp.mx, inp.mz) > .01, a = m ? Math.atan2(inp.mx, inp.mz) : p.yaw; this.dir = [Math.sin(a), Math.cos(a)]; this.drop(); this.kept = {}; if (p.air) { p.air = p.way = null; p.over = true; p.fall = p.y / POWERS.dash.time; if (this.sim.arms.melee) this.early = 0; }
     p.dashT = POWERS.dash.time; this.spend('dash', p.dashT); this.sim.emit('dash', { x: p.x, z: p.z });
   }
   leave(inp) { // a jump. No method has the name of a button: sim.powers.god and .mecha say what is active
-    const J = POWERS.jump, p = this.sim.ranger; this.drop(); this.kept = {}; p.over = false; p.dashT = 0; p.since = 9; this.leap(inp, J.reach, J.time); this.spend('jump', J.time); this.sim.emit('jump', { x: p.x, z: p.z });
+    const J = POWERS.jump, p = this.sim.ranger; this.drop(); this.kept = {}; p.over = false; p.way = null; p.dashT = 0; p.since = 9; this.leap(inp, J.reach, J.time); this.spend('jump', J.time); this.sim.emit('jump', { x: p.x, z: p.z });
   }
   leap(inp, reach, time) { const p = this.sim.ranger, dx = inp.ax - p.x, dz = inp.az - p.z, d = hyp(dx, dz) || 1, k = Math.min(1, reach / d), [x1, z1] = this.stand(p.x + dx * k, p.z + dz * k); p.air = { t: 0, dur: time, x0: p.x, z0: p.z, x1, z1 }; p.vx = (x1 - p.x) / time; p.vz = (z1 - p.z) / time; if (d > .15) p.yaw = Math.atan2(dx, dz); }
   // air: { t, dur, x0, z0, x1, z1, and in a jump attack: dive: true, y0, hit: those it has hit }

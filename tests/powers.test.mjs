@@ -36,6 +36,19 @@ test('a dash in a jump ends it: smooth in place and height, on any spot', () => 
     p.x = sx - 9 * wait > -19 ? sx - 9 * wait : -19; p.z = Math.max(-6, Math.min(6, sz)); inp.ax = p.x + 4.5; inp.az = p.z; go(wait, 60); assert.ok(p.air && p.y > .3); inp.dash = true; inp.mx = 1; inp.ax = 9; const x = p.x, y = p.y; go(dt, 31); assert.equal(p.air, null); assert.ok(p.dashT > 0 && p.y < y && p.y > 0); if (click) inp.press = true; go(.3, 31); assert.equal(p.y, 0); assert.ok(p.x > Math.min(x + 1.5, .9)); if (click) assert.equal(p.act?.k, 'dash'); inp.mx = 0; go(.6, 28); const [a, b] = s.powers.stand(p.x, p.z); near(H(a - p.x, b - p.z), 0, .01);
   }
 });
+test('a dash on the ground slides along solid things or stops: never across one, or further than its step', () => {
+  const D = POWERS.dash, at = t => { const u = 1 - Math.max(0, t) / D.time; return D.dist * (1.5 * u - .5 * u * u); }, B = CFG.bounds, clearOf = (x, z) => Math.min(...CFG.solids.map(([a, b, r]) => H(x - a, z - b) - r - .3)), s = still(make({ dash: 1 })), p = s.ranger;
+  for (const dt of [1 / 60, 1 / 30]) for (const [sx, sz, r] of CFG.solids) for (let i = 0; i < 16; i++) for (const gap of [.31, .8, 1.5]) for (let j = 0; j < 24; j++) {
+    const a = i * Math.PI / 8, b = j * Math.PI / 12, x = sx + Math.sin(a) * (r + gap), z = Math.max(B.z0, Math.min(B.z1, sz + Math.cos(a) * (r + gap))), at0 = `from ${x} ${z} at ${j * 15}`; if (clearOf(x, z) < 0) continue;
+    Object.assign(p, { x, z, dashT: 0 }); s.powers.dials.dash.cool = 0; const inp = input({ dash: true, mx: Math.sin(b), mz: Math.cos(b) });
+    for (let t = D.time; t > 1e-9; t -= dt) { const o = [p.x, p.z]; s.step(dt, inp); assert.ok(H(p.x - o[0], p.z - o[1]) <= at(t - dt) - at(t) + 1e-6, `moved ${H(p.x - o[0], p.z - o[1])} ${at0}`); assert.ok(clearOf(p.x, p.z) > -.01, `inside ${at0}`); assert.ok(p.x >= B.x0 && p.x <= B.x1 && p.z >= B.z0 && p.z <= B.z1); }
+  }
+  Object.assign(p, { x: -7.6, z: -1, dashT: 0 }); s.powers.dials.dash.cool = 0; run(s, D.time, input({ dash: true, mx: 1 })); near(p.x, -3.6, 1e-9); near(p.z, -1, 1e-9);
+});
+test('a demon at the beach edge goes round a solid thing in steps, and still gets there', () => {
+  const s = still(make({ demon: 1 }, ['melee'])), d = s.powers.demons[0], p = s.ranger; Object.assign(d, { x: -7.58, z: 5.62 }); p.x = -10.96; p.z = 4.72;
+  for (let i = 0; i < 240; i++) { const o = [d.x, d.z]; s.powers.step(DT, input()); assert.ok(H(d.x - o[0], d.z - o[1]) < 9 * DT + 1e-6, `moved ${H(d.x - o[0], d.z - o[1])}`); } assert.ok(H(d.x - p.x, d.z - p.z) < 2, `stuck at ${d.x} ${d.z}`);
+});
 test('a dash or a jump pressed a little early is kept, but not past the end, the mecha or a pause', () => {
   const P = { dash: 1, jump: 1, slam: 1, mecha: 1 };
   for (const k of ['dash', 'jump']) for (const [left, stop, n] of [[.14, null, 1], [.2, null, 0], [.1, s => { s.done = true; }, 0], [.1, s => s.powers.forget(), 0], [.1, (s, inp) => { inp.mecha = true; }, 0]]) { const s = still(make(P)), inp = input({ [k]: true }); s.powers.dials.mecha.cool = 0; s.powers.dials[k].cool = left; let ev = run(s, .05, inp); stop?.(s, inp); ev = ev.concat(run(s, stop ? 20 : .4, inp)); assert.equal(ev.filter(e => e.k === k).length, n, `${k} ${left} ${stop}`); }
@@ -73,6 +86,13 @@ test('snacks hold raccoons, then gulls, never a thief, and refill', () => {
   const p = go({ snack: 1, poison: 1 }, 'raccoon'); assert.equal(p.s.stats.by.poison, 1); assert.equal(p.s.foes.length, 0); assert.equal(go({ snack: 2, poison: 1 }, 'gull').s.stats.by.poison, undefined); assert.equal(go({ snack: 1, poison: 2 }, 'gull').s.stats.by.poison, 1);
   const s = make({ snack: 2 }), T = s.powers.traps[1], t = walker(s, T.x, T.z), f = thief(s, 'raccoon', t); run(s, 1); assert.equal(f.state, 'hold'); assert.ok(T.full);
   const h = still(make({ snack: 1 })), S = h.powers.traps[1], e = foe(h, 'raccoon', S.x, S.z); run(h, 1); assert.equal(e.state, 'eat'); assert.ok(h.hit(e, { dmg: 1, x: e.x + 1, z: e.z, src: 'broom' })); run(h, .1); assert.equal(S.eater, null); assert.equal(e.hp, 8);
+});
+test('a ground demon that has stood still follows again', () => {
+  for (const type of ['melee', 'ranged']) { const s = still(make({ demon: 1 }, [type])), d = s.powers.demons[0], p = s.ranger; p.x = -16; run(s, 5); p.x = -4; run(s, 5); assert.ok(H(d.x - p.x, d.z - p.z) < 3, type); }
+});
+test('after a dash in the air the ranger is back on the ground for good', () => {
+  const s = make({ dash: 1, jump: 1 }), p = s.ranger; run(s, .2, input({ jump: true, ax: p.x + 4, az: p.z })); assert.ok(p.air); run(s, .4, input({ dash: true, mx: 1 })); run(s, .5); assert.equal(p.y, 0); assert.equal(p.over, false);
+  const g = make({ dash: 1, jump: 1 }), q = g.ranger, at = (deg, o) => input({ mx: Math.sin(deg * Math.PI / 180), mz: Math.cos(deg * Math.PI / 180), ...o }); q.x = -16.206; q.z = 3.565; run(g, .15, at(45, { jump: true, ax: q.x + 2.121, az: q.z + 2.121 })); run(g, .3, at(45, { dash: true })); run(g, 1, at(315)); assert.equal(q.over, false, 'walking against a rock does not hold her in it');
 });
 test('demons: one per level, every type frees a turtle', () => {
   for (const type of ['melee', 'ranged', 'flying']) for (const kind of ['raccoon', 'gull']) { const s = make({ demon: 1 }, [type]), t = walker(s), f = thief(s, kind, t, { y: kind === 'gull' ? .55 : 0, hp: 1 }); Object.assign(s.powers.demons[0], { x: -9.5, z: 1 }); s.ranger.x = -10; run(s, 6, input({ ax: -13, az: 5 })); assert.equal(s.stats.by.demon, 1, type + kind); assert.notEqual(t.state, 'lost'); }
