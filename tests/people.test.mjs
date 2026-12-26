@@ -1,6 +1,6 @@
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import { Sim } from '../js/sim.js'; import { RangerMotion } from '../js/people.js'; import { MODEL } from '../js/slots.js';
-import * as THREE from '../lib/three.module.min.js'; import { R_RIG, V, posePerson, gripPoint, along } from '../js/pose.js';
+import * as THREE from '../lib/three.module.min.js'; import { R_RIG, RC_RIG, V, posePerson, poseRaccoon, gripPoint, along } from '../js/pose.js';
 const DT = 1 / 60, SCALE = 1.08; // the ranger's, in js/view.js
 const flat = v => typeof v === 'number' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(flat) : [];
 
@@ -23,7 +23,7 @@ for (const id of ['broom', 'shovel', 'hammer', 'ninja', 'buster']) for (const cl
 const BUTT = { broom: 0, hammer: .342, buster: .203 }, joint = n => R_RIG.find(b => b.n === n).a;
 // her body as [bone, from, to, radius], in the rest pose
 const BODY = [['chest', [0, 1.02, 0], [0, 1.2, .006], .128], ['chest', [-.1, 1.3, 0], [.1, 1.3, 0], .092], ['chest', [-.055, 1.215, .05], [.055, 1.215, .05], .087], ['pelvis', [-.035, .86, -.01], [.035, .86, -.01], .13], ['pelvis', [0, .9, 0], [0, 1, 0], .13], ['head', [0, 1.65, .05], [0, 1.651, .05], .172], ['head', [0, 1.582, .084], [0, 1.583, .084], .12]];
-const person = () => { const ch = new THREE.Group(), bones = {}; for (const r of R_RIG) { const b = bones[r.n] = new THREE.Bone(), a = r.p ? joint(r.p) : [0, 0, 0]; b.position.set(...r.a.map((v, i) => v - a[i])); (r.p ? bones[r.p] : ch).add(b); } ch.userData = { rig: R_RIG, bones, world: {} }; return ch; };
+const person = (rig = R_RIG) => { const ch = new THREE.Group(), bones = {}, joint = n => rig.find(b => b.n === n).a; for (const r of rig) { const b = bones[r.n] = new THREE.Bone(), a = r.p ? joint(r.p) : [0, 0, 0]; b.position.set(...r.a.map((v, i) => v - a[i])); (r.p ? bones[r.p] : ch).add(b); } ch.userData = { rig, bones, world: {} }; return ch; };
 // how deep a point is in her body, in metres. Below 0 it is outside
 const inside = (ch, p, parts = BODY) => Math.max(...parts.map(([n, a, b, r]) => { const M = ch.userData.bones[n].matrixWorld, o = V(...joint(n)), A = V(...a).sub(o).applyMatrix4(M), d = V(...b).sub(o).applyMatrix4(M).sub(A), t = Math.min(1, Math.max(0, p.clone().sub(A).dot(d) / d.lengthSq())); return (r - p.distanceTo(A.addScaledVector(d, t))) * SCALE; }));
 function play(id, move, flip) {
@@ -46,3 +46,37 @@ for (const id of ['hammer', 'buster']) for (const move of [1, 2, 3, 'dash', 'div
   assert.ok(n(q => q.through) <= 2, `it comes out of the other side in ${n(q => q.through)} frames`); assert.ok(n(q => q.deep > .02) <= 2, `it is in her in ${n(q => q.deep > .02)} frames`);
 });
 test('the broom stays off her face in a dash attack, and both hands stay on it', () => { const o = play('broom', 'dash').filter(q => q.act); assert.ok(Math.max(...o.map(q => q.head)) < -.03); assert.ok(Math.max(...o.map(q => q.deep)) < .01); assert.ok(Math.max(...o.map(q => q.off)) < .03); });
+
+// Each corner of a model: [place, bones, weights]
+const corners = file => { const g = JSON.parse(fs.readFileSync(new URL('../models/' + file, import.meta.url))), B = Buffer.from(g.buffers[0].uri.split(',')[1], 'base64'), read = i => { const a = g.accessors[i], v = g.bufferViews[a.bufferView], f = a.componentType === 5126, n = { VEC3: 3, VEC4: 4 }[a.type], w = v.byteStride || n * (f ? 4 : 1), o = (v.byteOffset || 0) + (a.byteOffset || 0); return Array.from({ length: a.count }, (_, k) => Array.from({ length: n }, (_, j) => f ? B.readFloatLE(o + k * w + j * 4) : B[o + k * w + j])); };
+  return g.nodes.filter(n => n.mesh != null).flatMap(n => g.meshes[n.mesh].primitives.flatMap(p => { const names = n.skin != null && g.skins[n.skin].joints.map(j => g.nodes[j].name), at = read(p.attributes.POSITION), J = names && read(p.attributes.JOINTS_0), W = names && read(p.attributes.WEIGHTS_0); return at.map((q, i) => [q.map((v, j) => v * (n.scale?.[j] ?? 1) + (n.translation?.[j] || 0)), names && J[i].map(j => names[j]), names && W[i]]); })); };
+// how deep a point is in her head or hat, in metres: the face and hair as one egg, the brim, then the crown
+const inHead = (ch, p) => { const q = p.clone().applyMatrix4(ch.userData.bones.head.matrixWorld.clone().invert()).add(V(...joint('head'))), r = Math.hypot(q.x, q.z); return Math.max((1 - Math.hypot(q.x / .19, (q.y - 1.62) / .19, (q.z - .05) / .2)) * .19, ...[[.29, 1.71, 1.79], [.14, 1.75, 1.97]].map(([R, a, b]) => Math.min(R - r, q.y - a, b - q.y))) * SCALE; };
+// Every weapon in a run, or a dash with no attack. way: where she goes, from where she faces. Gives how deep the weapon is in her head or hat, how far a hand is from its grip, and the longest move of the weapon in a frame.
+function carry(name, move, way = 0, fired = false) {
+  const id = name === 'handgun' || name === 'ak47' ? 'gun' : name, s = new Sim(3, { first: 1e9 }, { weapons: [{ id, level: name === 'ak47' ? 2 : 1 }], powers: { dash: 1, jump: 1 }, demons: [] }), p = s.ranger, motion = new RangerMotion(SCALE), M = MODEL[name], ch = person(), inp = { mx: 0, mz: 0, down: false, press: false }, style = ['shovel', 'hammer', 'ninja', 'buster'].includes(name) ? 'swing' : ['ball', 'spear', 'boomerang', 'fireball'].includes(name) ? 'throw' : 'aim';
+  const G = M && { name, style, left: M.grip.left / SCALE, right: M.grip.right / SCALE, age: 9 }, len = M ? M.size / SCALE : 1.6, pts = M ? corners(M.file).map(c => V(...c[0]).divideScalar(SCALE)) : Array.from({ length: 40 }, (_, i) => V(0, 0, len * i / 39)), out = { head: -9, off: 0, jump: 0, lean: 0, low: 9 }; let last = null;
+  const step = (n, on) => { for (; n > 0; n--) {
+    inp.ax = p.x + 9; inp.az = p.z; s.step(DT, inp); s.ev.length = 0; if (G) G.age += DT; const { bar, pose } = motion.pose(p, DT, s.t, { ...s.C, now: null, len, ground: () => 0 }, G); posePerson(ch, pose, bar); ch.updateMatrixWorld(true);
+    if (on) {
+      const d = V(...bar.d).normalize(), up = V(...(bar.up || [0, 1, 0])); up.addScaledVector(d, -up.dot(d)).normalize(); const at = new THREE.Matrix4().makeBasis(V().crossVectors(up, d), up, d).setPosition(...bar.a);
+      for (const q of pts) { const w = q.clone().applyMatrix4(at); out.head = Math.max(out.head, inHead(ch, w)); }
+      for (const k of ['L', 'R']) if (bar['t' + k] != null) out.off = Math.max(out.off, SCALE * gripPoint(ch, k).distanceTo(V(...along(bar.a, bar.d, bar['t' + k])))); out.jump = Math.max(out.jump, Math.hypot(...bar.a.map((v, i) => v - last[i]))); out.lean = Math.max(out.lean, Math.hypot(pose.chest[0] - pose.pelvis[0], pose.chest[2] - pose.pelvis[2])); out.low = Math.min(out.low, pose.pelvis[1]);
+    } last = bar.a;
+  } };
+  const go = () => { inp.mx = Math.cos(way); inp.mz = -Math.sin(way); }; step(40); if (move === 'run') { go(); step(20); step(40, true); return out; }
+  if (move === 'air') { inp.jump = true; step(14); } go(); inp.dash = true; if (fired) G.age = 0; step(12, true); inp.mx = inp.mz = 0; step(8, true); return out;
+}
+const HELD = ['broom', ...Object.keys(MODEL).filter(n => MODEL[n].kind === 'held')], AIMED = ['paintgun', 'handgun', 'ak47', 'rocket'];
+for (const name of HELD) test(`in a dash with no attack the weapon stays off her head and in her hands: ${name}`, () => {
+  for (const way of [0, 1.57, -1.57, 3.14]) { const o = carry(name, 'dash', way); assert.ok(o.head < 0, `way ${way}: ${(o.head * 100).toFixed(1)} cm in her head`); assert.ok(o.off < .045, `way ${way}: a hand is ${(o.off * 100).toFixed(1)} cm off`); assert.ok(o.jump < .12, `way ${way}: it jumps ${o.jump.toFixed(2)} in a frame`); }
+  const o = carry(name, 'dash'); assert.ok(o.lean > .4 && o.low < .72, 'the dash is still a low lunge');
+});
+for (const name of AIMED) test(`a dash right after a shot, and a dash in a jump: ${name}`, () => { for (const o of [carry(name, 'dash', 0, true), carry(name, 'air')]) { assert.ok(o.head < 0, `${(o.head * 100).toFixed(1)} cm in her head`); assert.ok(o.off < .035, `a hand is ${(o.off * 100).toFixed(1)} cm off`); } });
+for (const name of AIMED) test(`in a run the gun stays off her head and in her hands: ${name}`, () => { for (const way of [0, 1.57, -1.57, 3.14]) { const o = carry(name, 'run', way); assert.ok(o.head < -.005, `way ${way}: ${(o.head * 100).toFixed(1)} cm in her head`); assert.ok(o.off < .035, `way ${way}: a hand is ${(o.off * 100).toFixed(1)} cm off`); } });
+
+test('the feet of a raccoon stay on the sand when it crouches to grab or eats', () => {
+  const ch = person(RC_RIG), feet = corners('raccoon.gltf.json').filter(([p, names]) => p[1] < .05 && names[0].match(/^(leg|foot)/));
+  const low = o => { poseRaccoon(ch, o); ch.updateMatrixWorld(true); return Math.min(...feet.map(([p, names, w]) => { const sum = w.reduce((a, b) => a + b), v = V(); names.forEach((n, i) => { if (w[i]) v.addScaledVector(V(...p).sub(V(...RC_RIG.find(b => b.n === n).a)).applyMatrix4(ch.userData.bones[n].matrixWorld), w[i] / sum); }); return v.y; })) * 1.4; };
+  const stand = low({}); for (const [what, o] of [['grab', { lean: .62, bob: -.07 }], ['eat', { lean: .5, bob: -.03 }]]) assert.ok(Math.abs(low(o) - stand) < .015, `${what}: ${((low(o) - stand) * 100).toFixed(1)} cm`); assert.equal(low({}), stand, 'its legs are long again');
+});
