@@ -16,7 +16,7 @@ function stepDemon(P, d, dt) {
   } else {
     f = d.foe = choose(P, d, D); const st = f ? 'chase' : 'follow'; if (d.state !== st) { d.state = st; d.t = 0; }
     if (f) { const r = away(d.x, d.z, f), k = D.back && r < D.back ? -1 : r > D.near * .85 ? 1 : 0; face = f; gx = d.x + (f.x - d.x) * k; gz = d.z + (f.z - d.z) * k; if (fly && r < 2.5 && !d.wait) y = f.y + .3; if (r < D.near && !d.wait && (!fly || Math.abs(d.y - f.y) < 1.3)) { d.state = 'attack'; d.t = 0; d.hit = false; } }
-    else { const p = s.ranger, a = 2.2 + d.id * 1.1; gx = p.x + Math.cos(a) * 1.7; gz = p.z + Math.sin(a) * 1.7; }
+    else { const p = s.ranger, a = 2.2 + d.id * 1.1, r = P.mecha ? 2.9 : 1.7; gx = p.x + Math.cos(a) * r; gz = p.z + Math.sin(a) * r; } // further out from the mecha, clear of its legs
   }
   const dx = gx - d.x, dz = gz - d.z, L = hyp(dx, dz), v = L > .15 ? Math.min(sp, L * 5) : 0, k = 1 - Math.exp(-9 * dt); d.vx += ((L ? dx / L : 0) * v - d.vx) * k; d.vz += ((L ? dz / L : 0) * v - d.vz) * k;
   for (const o of P.demons) if (o !== d) { const ax = d.x - o.x, az = d.z - o.z, r = hyp(ax, az); if (r < .9) { d.vx += (r > .01 ? ax / r : 1) * (.9 - r) * 20 * dt; d.vz += (r > .01 ? az / r : 0) * (.9 - r) * 20 * dt; } }

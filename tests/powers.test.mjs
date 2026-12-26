@@ -95,6 +95,9 @@ test('snacks hold raccoons, then gulls, never a thief, and refill', () => {
 test('a ground demon that has stood still follows again', () => {
   for (const type of ['melee', 'ranged']) { const s = still(make({ demon: 1 }, [type])), d = s.powers.demons[0], p = s.ranger; p.x = -16; run(s, 5); p.x = -4; run(s, 5); assert.ok(H(d.x - p.x, d.z - p.z) < 3, type); }
 });
+test('demons step back from the mecha before it lands on them, and return after', () => {
+  for (const type of ['melee', 'ranged', 'flying']) { const s = still(make({ demon: 3, mecha: 1 }, [type, type, type])), p = s.ranger, far = () => Math.min(...s.powers.demons.map(d => H(d.x - p.x, d.z - p.z))); run(s, 3); s.powers.dials.mecha.cool = 0; run(s, .42, input({ mecha: true })); assert.ok(far() > 2.4, `${type} ${far()}`); run(s, 25); assert.equal(s.powers.mecha, null); assert.ok(far() < 2, type); }
+});
 test('after a dash in the air the ranger is back on the ground for good', () => {
   const s = make({ dash: 1, jump: 1 }), p = s.ranger; run(s, .2, input({ jump: true, ax: p.x + 4, az: p.z })); assert.ok(p.air); run(s, .4, input({ dash: true, mx: 1 })); run(s, .5); assert.equal(p.y, 0); assert.equal(p.over, false);
   const g = make({ dash: 1, jump: 1 }), q = g.ranger, at = (deg, o) => input({ mx: Math.sin(deg * Math.PI / 180), mz: Math.cos(deg * Math.PI / 180), ...o }); q.x = -16.206; q.z = 3.565; run(g, .15, at(45, { jump: true, ax: q.x + 2.121, az: q.z + 2.121 })); run(g, .3, at(45, { dash: true })); run(g, 1, at(315)); assert.equal(q.over, false, 'walking against a rock does not hold her in it');
