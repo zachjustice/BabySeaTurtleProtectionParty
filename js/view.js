@@ -23,11 +23,11 @@ function noGpu() { const c = document.createElement('canvas').getContext('webgl2
 const LIVE = 1, STILL = 2; // layers: moving and fixed shadow casters
 const BROOM = 1.6; // from the hands to the bristles' end, in character space
 export function grass() {
-  const g = new THREE.ConeGeometry(.024, 1, 3, 2, true); g.translate(0, .5, 0); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) + .38 * y * y); p.setY(i, y - .12 * y * y); } g.computeVertexNormals();
+  const g = new THREE.ConeGeometry(.03, 1, 3, 2, true); g.translate(0, .5, 0); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) + .38 * y * y); p.setY(i, y - .12 * y * y); } g.computeVertexNormals();
   let s = 21; const r = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }, L = [];
-  for (let i = 0; i < 70; i++) { const z = -26 + r() * 40; L.push([shore(z) - 20.5 - r() * 9, z, .8 + r() * .6, 14 + r() * 10 | 0]); } for (let i = 0; i < 34; i++) { const x = -21 + r() * 19; L.push([x, i % 2 ? -7.6 - r() * 3 : 7.3 + r() * 3.4, .7 + r() * .5, 13 + r() * 9 | 0]); }
+  for (let i = 0; i < 70; i++) { const z = -26 + r() * 40; L.push([shore(z) - 20.5 - r() * 9, z, .8 + r() * .6, 12 + r() * 8 | 0]); } for (let i = 0; i < 34; i++) { const x = -21 + r() * 19; L.push([x, i % 2 ? -7.6 - r() * 3 : 7.3 + r() * 3.4, .7 + r() * .5, 11 + r() * 8 | 0]); }
   const m = new THREE.InstancedMesh(g, GRASS, L.reduce((a, l) => a + l[3], 0)), O = new THREE.Object3D(), C = ['#93a56f', '#a3ad72', '#7f9764', '#b9b27a', '#c9ba80'].map(c => new THREE.Color().setStyle(c, THREE.LinearSRGBColorSpace)); let k = 0;
-  for (const [x, z, H, n] of L) for (let i = 0; i < n; i++) { const a = r() * 6.28, q = r() * .16 * H; O.position.set(x + K(a) * q, h(x, z) - .04, z + S(a) * q); O.rotation.set(0, -a + r() - .5, 0); O.scale.set(H * (.5 + r() * .9), H * (.6 + r() * .55), 1.2); O.updateMatrix(); m.setMatrixAt(k, O.matrix); m.setColorAt(k++, C[r() * 5 | 0]); } g.setAttribute('color', new THREE.Uint8BufferAttribute(new Uint8Array(p.count * 4).fill(255), 4, true)); m.layers.set(STILL); return m;
+  for (const [x, z, H, n] of L) for (let i = 0; i < n; i++) { const a = r() * 6.28, q = r() * .16 * H; O.position.set(x + K(a) * q, h(x, z) - .04, z + S(a) * q); O.rotation.set(0, -a + r() - .5, 0); O.scale.set(H * (.5 + r() * .9), H * (.6 + r() * .55), 1.2); O.updateMatrix(); m.setMatrixAt(k, O.matrix); m.setColorAt(k++, C[r() * 5 | 0]); } g.setAttribute('color', new THREE.Uint8BufferAttribute(Array.from({ length: p.count }, (_, i) => { const v = 158 + 97 * Math.min(1, p.getY(i) * 1.6); return [v, v, v, 255]; }).flat(), 4, true)); m.layers.set(STILL); return m;
 }
 
 export async function createView(canvas, over, onProgress) {

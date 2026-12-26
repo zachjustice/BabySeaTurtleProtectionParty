@@ -7,7 +7,7 @@ export const MODEL = {
   // swung: origin at the butt of the handle, business end toward +z
   shovel: held(1.46, .08, .4, { file: 'shovel.gltf.json' }), hammer: held(1.54, .06, .34, { file: 'hammer.gltf.json' }), ninja: held(1.72, .05, .2, { file: 'ninja.gltf.json' }), buster: held(2.44, .08, .36, { file: 'buster.gltf.json' }),
   // aimed: origin at the rear grip, barrel toward +z
-  airhorn: held(.21, .06, 0, { file: 'airhorn.gltf.json' }), paintgun: held(.61, .28, 0, { file: 'paintgun.gltf.json' }), handgun: held(.42, .03, 0, { file: 'handgun.gltf.json' }), ak47: held(.95, .38, 0), rocket: held(.74, .2, 0, { file: 'rocket.gltf.json' }),
+  airhorn: held(.21, .06, 0, { file: 'airhorn.gltf.json' }), paintgun: held(.61, .28, 0, { file: 'paintgun.gltf.json' }), handgun: held(.42, .03, 0, { file: 'handgun.gltf.json' }), ak47: held(.95, .38, 0, { file: 'ak47.gltf.json' }), rocket: held(.74, .2, 0, { file: 'rocket.gltf.json' }),
   // thrown: also drawn in the hands until thrown
   ball: held(.55, 0, 0, { file: 'ball.gltf.json' }), spear: held(1.73, .55, .85, { file: 'spear.gltf.json' }), boomerang: held(.6, .05, .1, { file: 'boomerang.gltf.json' }), fireball: held(.4, 0, 0, { file: 'fireball.gltf.json' }),
   shot_paint: shot(.16), shot_bullet: shot(.3), shot_rocket: shot(.46, { file: 'shot_rocket.gltf.json' }), shot_ball: shot(.55, { file: 'ball.gltf.json' }), shot_spear: shot(1.7, { file: 'shot_spear.gltf.json' }), shot_boomerang: shot(.6, { file: 'shot_boomerang.gltf.json' }), shot_fireball: shot(.6, { file: 'shot_fireball.gltf.json' }), shot_pellet: shot(.12), shot_laser: shot(.7), shot_demon: shot(.45, { file: 'shot_demon.gltf.json' }),
