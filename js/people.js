@@ -67,7 +67,7 @@ export class Legs {
 // ranger
 // legs follow movement, the rest follows the cursor
 export class RangerMotion {
-  constructor(scale) { this.legs = new Legs(scale); this.lean = new Spring([0, 0], 2.6, .62); this.tw = new Spring([0], 3.4, .72); this.hand = new Spring([0, 0, 0], 3.2, .5); this.braid = new Spring([.15, 0], 1.9, .32); this.pel = new Spring([0, .84, 0], 5, .75); this.last = null; this.act = null; this.from = null; this.v = [0, 0]; this.yaw = null; this.rest = 9; this.arms = 0; }
+  constructor(scale) { this.legs = new Legs(scale); this.lean = new Spring([0, 0], 2.6, .62); this.tw = new Spring([0], 3.4, .72); this.hand = new Spring([0, 0, 0], 3.2, .5); this.braid = new Spring([.15, 0], 1.9, .32); this.pel = new Spring([0, .84, 0], 5, .75); this.last = null; this.act = null; this.off = this.offT = 0; this.v = [0, 0]; this.yaw = null; this.rest = 9; this.arms = 0; }
   // up: which way the back of a blade faces. The broom ignores it.
   static READY = { a: [.18, .96, .26], d: [-.42, .8, .22], tL: .05, tR: .24, up: [0, .2, -1] };
   // how each held item is carried. twist: shoulders. A null grip leaves that hand free: L and R say where it goes.
@@ -79,11 +79,17 @@ export class RangerMotion {
     airhorn: { a: [-.25, 1.06, .3], d: [.12, .35, 1], one: true }, ball: { a: [0, 1.02, .4], d: [0, 0, 1], two: .25 }, spear: { a: [-.2, 1.02, -.36], d: [.12, .06, 1], twist: .35 }, boomerang: { a: [-.27, 1.02, .3], d: [-.1, .75, .5], one: true }, fireball: { a: [-.24, 1.38, .4], d: [0, 0, 1], palm: true },
   };
   static swat(phi) { const y = phi * .85; return { a: [.02 * K(y) + .28 * S(y), 1.05, .28 * K(y)], d: [S(phi) * .96, -.02, K(phi)], tL: .05, tR: .2, up: [-K(phi), 0, S(phi)] }; }
-  // wide: beside the hat, for items thicker than the broom
-  static lift(ang, wide) { const s = S(clamp(ang, 0, 1.6)); if (wide) return { a: [-.22 * s, 1 + .24 * s, .3 - .02 * s], d: [-.4 * s * s, S(ang), K(ang)], up: [0, K(ang), -S(ang)] }; return { a: [-.2 * s, 1 + .34 * s, .3 - .12 * s], d: [.15, S(ang), K(ang)], tL: .05, tR: .24, up: [0, K(ang), -S(ang)] }; }
+  // overhead it goes beside the hat
+  static lift(ang) { const s = S(clamp(ang, 0, 1.6)); return { a: [-.22 * s, 1 + .24 * s, .3 - .02 * s], d: [-.4 * s * s, S(ang), K(ang)], tL: .05, tR: .24, up: [0, K(ang), -S(ang)] }; }
   static blend(A, B, w) { const m = (a, b) => a.map((v, i) => mix(v, b[i], w)); const g = (a, b) => b == null ? null : a == null ? b : mix(a, b, w); return { a: m(A.a, B.a), d: m(A.d, B.d), tL: g(A.tL, B.tL), tR: g(A.tR, B.tR), up: m(A.up || [0, 1, 0], B.up || [0, 1, 0]) }; }
-  // the same, but round the body by way of `over`
-  static swing(A, B, w, over) { const r = RangerMotion.blend(A, B, w); if (over) { const k = 2 * w * (1 - w); for (const n of ['a', 'd']) r[n] = r[n].map((v, i) => v + k * (over[n][i] - (A[n][i] + B[n][i]) / 2)); } return r; }
+  // the same, but the item turns at an even speed, round the body: by way of `over`, or up and over when the two point apart
+  static swing(A, B, w, over) {
+    const r = RangerMotion.blend(A, B, w), unit = v => { const l = Math.hypot(...v) || 1; return v.map(q => q / l); }, a = unit(A.d), b = unit(B.d), dot = (u, v) => clamp(u[0] * v[0] + u[1] * v[1] + u[2] * v[2], -1, 1), arc = (u, v, t) => { const g = Math.acos(dot(u, v)), q = S(g); return q < .01 ? u.map((e, i) => mix(e, v[i], t)) : u.map((e, i) => (e * S(g * (1 - t)) + v[i] * S(g * t)) / q); }, near = dot(a, b), apart = Math.max(0, -near), u = over ? ease((.6 - near) / .8) : 0; // no detour between two places close together
+    if (u) r.a = r.a.map((v, i) => v + 2 * w * (1 - w) * u * (over.a[i] - (A.a[i] + B.a[i]) / 2));
+    if (!u && !apart) r.d = arc(a, b, w); else { const m = unit([a[0] + b[0], a[1] + b[1] + apart, a[2] + b[2] + apart * .6]), o = u ? unit(m.map((v, i) => mix(v, over.d[i], u))) : m; r.d = arc(arc(a, o, w), arc(o, b, w), w); } return r;
+  }
+  // how far the tip of an item `len` long is from one place to the other
+  static gap(A, B, len) { const a = Math.hypot(...A.d) || 1, b = Math.hypot(...B.d) || 1; return Math.hypot(...A.a.map((v, i) => v - B.a[i] + (A.d[i] / a - B.d[i] / b) * len)); }
   // The three cuts of the Buster Sword. sd: 1 goes right to left. q: seconds. e: 0 to 1 through the cut.
   // 0 falls from the shoulder, 1 rises back, 2 is a full turn in the air. spin turns the whole body. lift: metres off the sand.
   // yaw: seen with its plane in line with the camera a cut looks flat, so there it stays higher and the blade rolls toward the camera.
@@ -100,11 +106,14 @@ export class RangerMotion {
   }
   // stab: the whole length goes forward with the dash. e: 0 pulled back, 1 all the way out
   static stab(e, G) { return { a: [mix(-.26, -.06, e), mix(1.04, 1.12, e), mix(-.12, .44, e)], d: [mix(.12, .02, e), mix(.08, -.06, e), 1], up: [0, 1, 0], tL: G.left, tR: G.right }; }
-  // G: the item in hand, from js/gear.js. null is the broom. C.now: the numbers of the swing going on.
-  pose(p, dt, t, C, G = null) {
-    const R = RangerMotion, hold = G && R.CARRY[G.name], k = this.legs.k, s = S(p.yaw), c = K(p.yaw), dts = Math.max(dt, .004), L = this.legs.step(dt, p.x, p.z, p.yaw, p.vx, p.vz), o = L.osc, run = this.legs.run, go = this.legs.go;
+  // G: the item in hand, from js/gear.js. null is the broom. C.now: the numbers of the swing going on. C.len: from the hands to the tip. C.ground: height of the sand.
+  pose(p, dt, t, C = {}, G = null) {
+    const R = RangerMotion, hold = G && R.CARRY[G.name], k = this.legs.k, dts = Math.max(dt, .004), len = C.len || 1.4, a = p.act, mode = a || (p.air ? p.air.dive ? 'dive' : 'air' : p.hold > .1 ? 'hold' : 'free'), fresh = mode !== this.mode || G?.name !== this.item;
+    // What she was doing may stop at any moment, and her aim can turn at once. The rest of the turn, or of a spin, goes on for a moment, the short way round.
+    if (fresh || Math.abs(wrap(p.yaw - (this.aim ?? p.yaw))) > .1 + 25 * dts) { this.off = wrap((this.drawn ?? p.yaw) - p.yaw); this.offT = 0; const q = this.spun || 0, qs = S(q), qc = K(q); if (q) for (const f of this.legs.foot || []) { const x = f.x - p.x, z = f.z - p.z; f.x = p.x + x * qc + z * qs; f.z = p.z - x * qs + z * qc; f.yaw += q; } this.spun = 0; } this.aim = p.yaw; this.offT += dt;
+    const yaw = p.yaw + this.off * (1 - ease(this.offT / clamp(Math.abs(this.off) * .07, .05, .15))), s = S(yaw), c = K(yaw), L = this.legs.step(dt, p.x, p.z, yaw, p.vx, p.vz), o = L.osc, run = this.legs.run, go = this.legs.go;
     const ax = (p.vx - this.v[0]) / dts, az = (p.vz - this.v[1]) / dts; if (dt > 0) this.v = [p.vx, p.vz]; const acc = [clamp((ax * c - az * s) * .009, -.2, .2), clamp((ax * s + az * c) * .009, -.2, .2)], vel = [clamp((p.vx * c - p.vz * s) / k, -8, 8), clamp((p.vx * s + p.vz * c) / k, -8, 8)];
-    const rate = clamp(wrap(p.yaw - (this.yaw ?? p.yaw)) / dts, -14, 14); this.yaw = p.yaw;
+    const rate = clamp(wrap(yaw - (this.yaw ?? yaw)) / dts, -14, 14); this.yaw = yaw;
     let lean = [vel[0] * .022 + acc[0], .02 + vel[1] * (vel[1] > 0 ? .032 : .018) + acc[1]], twist = -o.hipYaw * .75, drop = 0, shift = [0, 0], shout = false, arms = 0, hipTo = null, stiff = 0;
     const breathe = S(t * 1.9) * (1 - go), idle = (ease(S(t * .75) * 1.1 + .5) * 2 - 1) * (1 - go);
     if (hold?.turn && G.style === 'swing') twist += hold.turn; const over = hold?.over; let free = (() => { const b = hold && G.style === 'swing' ? hold : R.READY, y = (twist - (hold?.turn || 0)) * .9 + (this.tw.v[0] - (hold?.turn || 0)) * .25, q = [b.a[0] * K(y) + b.a[2] * S(y), 0, -b.a[0] * S(y) + b.a[2] * K(y)], h = this.hand.to([o.arm * .035, o.bob * .8 + breathe * .006, -Math.abs(o.arm) * .02], dt); return { ...b, a: [q[0] + h[0] + L.side * .6, b.a[1] + (L.h - .842) + h[1] - run * .02, q[2] + h[2] + this.lean.v[1] * .5], d: [b.d[0] + o.arm * .13, b.d[1], b.d[2] + run * .18 + breathe * .01], ...(hold && { tL: G.left, tR: G.right }) }; })();
@@ -120,36 +129,43 @@ export class RangerMotion {
         twist = mix(twist, mix(.5, -.55, f), w); lean[1] += mix(-.06, .16, f) * w; shout = w > .4;
       }
     }
-    if (G?.name !== this.item) { this.item = G?.name; this.swap = 0; this.old = this.last; } this.swap = Math.min(1, (this.swap ?? 1) + dt / .16);
-    let bar = free, spin = 0, lift = 0, step = null; const a = p.act, N = a && C.now, grip = G || { left: .05, right: .2 }, kind = !a ? '' : a.k === 'heavy' ? 'heavy' : G?.name === 'buster' && a.k === 'swat' || N.style === 'spin' ? 'turn' : N.style || 'cut';
-    if (a !== this.act) { this.act = a; if (a) { this.way = 0; this.from = this.last || free; this.fromTw = this.tw.v[0]; this.keep = null; } }
+    let bar = free, spin = 0, lift = 0, step = null, from = 0; const N = a && C.now, grip = G || { left: .05, right: .2 }, kind = !a ? '' : a.k === 'heavy' ? 'heavy' : G?.name === 'buster' && a.k === 'swat' || N.style === 'spin' ? 'turn' : N.style || 'cut';
+    if (a !== this.act) { this.act = a; if (a) { this.way = 0; this.fromTw = this.tw.v[0]; } else if (!this.keep) this.end = null; this.keep = null; }
     if (kind === 'turn') { // hips lead, then the chest, then the blade
-      const W = N, q = a.t, sd = a.side, n = N.style === 'spin' ? 2 : a.combo || 0, c = R.cut(n, q, sd, W, grip, p.yaw, this.way), e = c.e, w = ease(q / (n === 2 ? .06 : W.from)), low = n === 1 ? 1 - e : e, B = S(clamp(q / W.time, 0, 1) * PI); this.way = c.way; bar = w < 1 ? R.blend(this.from, c.bar, w) : c.bar; stiff = 1; arms = w; shout = true; lift = c.lift;
+      const W = N, q = a.t, sd = a.side, n = N.style === 'spin' ? 2 : a.combo || 0, c = R.cut(n, q, sd, W, grip, yaw, this.way), e = c.e, w = ease(q / (from = n === 2 ? .06 : W.from)), low = n === 1 ? 1 - e : e, B = S(clamp(q / W.time, 0, 1) * PI); this.way = c.way; bar = c.bar; stiff = 1; arms = w; shout = true; lift = c.lift;
       twist = mix(this.fromTw, c.phi * .8, w); hipTo = sd * mix(-.5, .6, ease((q - W.from + .05) / (W.sweep * .9)));
       if (n < 2) { lean = [sd * mix(-.13, .13, e) * w, mix(lean[1], mix(-.12, .3, low), w)]; drop = mix(0, mix(.01, .13, low), w); shift = [sd * mix(-.06, .06, e) * w, mix(-.07, .12, e) * w]; step = { w: (1 - go) * ease((q - .04) / .13), u: clamp((q - .04) / .13, 0, 1), s: sd, far: .3 }; }
       else { const at = W.from + W.sweep; const land = ease((q - at + .09) / .09); spin = c.spin; if (q > at + .02) spin *= 1 - ease((q - at - .02) / .25); lean = [sd * .1 * B, mix(.1, .28, land)]; drop = mix(.1 * w * (1 - ease((q - .05) / .08)), .19, land); shift = [0, .08 * land]; step = { w: (1 - go) * land, u: 1, s: -sd, far: .26 }; }
     } else if (kind === 'cut') { // starts from wherever the last swat ended
       const W = N, q = a.t, sd = a.side, wind = clamp(q / W.from, 0, 1), u = clamp((q - W.from) / W.sweep, 0, 1), e = u * u * (3 - 2 * u), over = .16 * ease((q - W.from - W.sweep + .01) / .06), half = Math.min(W.half || 1.4, 1.5), phi = sd * (mix(-half, half, e) + over);
-      bar = q < W.from ? R.blend(this.from, R.swat(-sd * half), ease(wind)) : R.swat(phi); if (hold) { bar.tL = G.left; bar.tR = G.right; if (sd < 0) bar.up = bar.up.map(v => -v); } twist = q < W.from ? mix(this.fromTw, -sd * .98, ease(wind)) : phi * .85; stiff = 1; arms = q < W.from ? ease(wind) : 1;
+      from = W.from; bar = R.swat(q < from ? -sd * half : phi); if (hold) { bar.tL = G.left; bar.tR = G.right; if (sd < 0) bar.up = bar.up.map(v => -v); } twist = q < W.from ? mix(this.fromTw, -sd * .98, ease(wind)) : phi * .85; stiff = 1; arms = q < W.from ? ease(wind) : 1;
       hipTo = sd * mix(-.3, .42, ease((q - .01) / .12)); lean = [lean[0] + sd * mix(-.03, .05, e), lean[1] + .1]; drop = .045 * S(clamp(q / .3, 0, 1) * Math.PI); shift = [sd * mix(-.035, .045, e), .03]; shout = true;
       if (N.step || N.lunge) { const f = ease(q / W.from) * (1 - ease((q - W.to) / .12)); step = { w: (1 - go) * f, u: clamp(q / (W.from + .05), 0, 1), s: sd, far: .24 }; lean[1] += (a.k === 'dash' ? .24 : .07) * f; if (a.k === 'dash') drop += .1 * f; }
     } else if (kind === 'thrust') {
-      const q = a.t, L = N.lunge, w = ease(q / .035), e = ease((q - .015) / (L.to - .05)); bar = R.blend(this.from, R.stab(e, grip), w); arms = w; stiff = 1; shout = true; twist = mix(this.fromTw, mix(-.5, .42, e), w); hipTo = mix(-.2, .3, e); lean = [0, mix(.1, .42, e) * w]; drop = .15 * e; shift = [0, .1 * e]; step = { w: e, u: 1, s: 1, far: .42 };
+      const q = a.t, L = N.lunge, w = ease(q / (from = .035)), e = ease((q - .015) / (L.to - .05)); bar = R.stab(e, grip); arms = w; stiff = 1; shout = true; twist = mix(this.fromTw, mix(-.5, .42, e), w); hipTo = mix(-.2, .3, e); lean = [0, mix(.1, .42, e) * w]; drop = .15 * e; shift = [0, .1 * e]; step = { w: e, u: 1, s: 1, far: .42 };
     } else if (kind === 'heavy' || kind === 'smash') {
-      const smash = kind === 'smash', q = a.t, hit = N.hit, u = clamp(q / hit, 0, 1), e = smash ? ease((u - .5) / .5) : u * u, after = clamp((q - hit) / .3, 0, 1), rec = S(after * Math.PI) * (1 - after) * .22; bar = R.lift(mix(2.15, -.5, e) + rec, hold); if (hold) { bar.tL = G.left; bar.tR = G.right; } arms = 1; stiff = 1; twist = mix(.12, 0, e); lean = [0, mix(-.16, .34, e) - after * .06]; drop = mix(-.01, .15, e); shift = [0, mix(-.05, .07, e)]; shout = true; if (smash) { bar = R.blend(this.from, bar, ease(u / .35)); lift = .42 * S(PI * clamp((u - .08) / .92, 0, 1)); step = { w: ease((u - .8) / .2) * (1 - go), u: 1, s: 1, far: .3 }; }
+      const smash = kind === 'smash', q = a.t, hit = N.hit, u = clamp(q / hit, 0, 1), e = smash ? ease((u - .5) / .5) : u * u, after = clamp((q - hit) / .3, 0, 1), rec = S(after * Math.PI) * (1 - after) * .22; bar = R.lift(mix(2.15, -.5, e) + rec); from = smash ? hit * .35 : 0; if (hold) { bar.tL = G.left; bar.tR = G.right; } arms = 1; stiff = 1; twist = mix(this.fromTw, mix(.12, 0, e), ease(q / .07)); lean = [0, mix(-.16, .34, e) - after * .06]; drop = mix(-.01, .15, e); shift = [0, mix(-.05, .07, e)]; shout = true; if (smash) { lift = .42 * S(PI * clamp((u - .08) / .92, 0, 1)); step = { w: ease((u - .8) / .2) * (1 - go), u: 1, s: 1, far: .3 }; }
     } else if (p.hold > .1) {
-      const q = ease((p.hold - .1) / .3), full = p.hold > C.heavy.charge ? 1 : 0; bar = R.blend(free, { ...R.lift(2.15, hold), ...(hold && { tL: G.left, tR: G.right }) }, q); bar.a = [bar.a[0] + full * S(t * 48) * .008, bar.a[1], bar.a[2]]; arms = q; stiff = .5; twist = mix(twist, .16, q); lean = [lean[0], mix(lean[1], -.15, q)]; drop = .05 * q; shift = [0, -.045 * q]; shout = true; this.rest = 0; this.end = null;
+      const q = ease((p.hold - .1) / .3), full = p.hold > C.heavy.charge ? 1 : 0; bar = R.blend(free, { ...R.lift(2.15), ...(hold && { tL: G.left, tR: G.right }) }, q); bar.a = [bar.a[0] + full * S(t * 48) * .008, bar.a[1], bar.a[2]]; arms = q; stiff = .5; twist = mix(twist, .16, q); lean = [lean[0], mix(lean[1], -.15, q)]; drop = .05 * q; shift = [0, -.045 * q]; shout = true; this.rest = 0; this.end = null;
     } else {
       if (this.plant > 0 && !p.air) { // the weapon stays in the sand for a moment after a dive
-        const w = ease(this.plant / .2); this.plant -= dt; const l = R.lift(-.42, hold); l.tL = grip.left; l.tR = grip.right; bar = R.blend(free, l, w); arms = w; stiff = 1; lean = [0, mix(lean[1], .42, w)]; drop = .24 * w; shift = [0, .05 * w]; step = { w: w * (1 - go), u: 1, s: 1, far: .3 }; shout = true; this.rest = 9; this.end = null;
+        const w = ease(this.plant / .3); this.plant -= dt; const l = R.lift(-.42); l.tL = grip.left; l.tR = grip.right; bar = R.swing(l, free, 1 - w, over); arms = w; stiff = 1; lean = [0, mix(lean[1], .42, w)]; drop = .24 * w; shift = [0, .05 * w]; step = { w: w * (1 - go), u: 1, s: 1, far: .3 }; shout = true; this.rest = 9; this.end = null;
       }
       this.rest += dt; if (this.rest < .36 && this.end) { const w = ease(this.rest / .36); bar = R.swing(this.end, free, w, over); arms = 1 - w; stiff = 0; }
     }
-    if (p.air?.dive) this.plant = !G || G.style === 'swing' ? .34 : 0; else if (a) this.plant = 0; const cut = a ? (N.reach ? N.to + .015 : N.radius ? N.hit + .18 : N.lunge.to + .02) : 0; // when recovery starts
+    if (p.air?.dive) this.plant = !G || G.style === 'swing' ? .44 : 0; else if (a) this.plant = 0; const cut = a ? (N.reach ? N.to + .015 : N.radius ? N.hit + .18 : N.lunge.to + .02) : 0; // when recovery starts
     if (a && a.t > cut) { const w = ease((a.t - cut) / .36); this.keep ??= { bar, twist, lean, drop, shift }; const e = this.keep; bar = R.swing(e.bar, free, w, over); if (step) step.w *= 1 - w; arms = 1 - w; twist = mix(e.twist, -o.hipYaw * .75 + (hold?.turn || 0), w); lean = e.lean.map((v, i) => mix(v, [vel[0] * .022, .02 + vel[1] * .03][i], w)); drop = e.drop * (1 - w); shift = e.shift.map(v => v * (1 - w)); this.rest = a.t - cut; if (w > .35) hipTo = null; } else if (a) this.keep = null;
     if (a) this.end = this.keep?.bar || bar; else if (p.hold > .1) this.end = null;
-    if (this.swap < 1 && this.old && !a) bar = R.blend(this.old, bar, ease(this.swap)); if (p.dashT > 0) { lean = [lean[0] * 1.8, lean[1] * 1.6 + .16]; drop = .14; }
-    const fly = p.air ? clamp((p.air.t || 0) / (p.air.dur || 1), 0, 1) : p.y > .05 ? .5 : 0, up = fly > 0 ? ease(fly * 6) : 0; if (up) { drop = 0; lean = [0, mix(-.1, .34, ease((fly - .45) / .5))]; if (!G || G.style === 'swing') { const l = R.lift(mix(2.2, -.2, ease((fly - .72) / .28)), hold); if (hold) { l.tL = G.left; l.tR = G.right; } bar = p.air.dive || !p.air ? l : R.blend(bar, l, up * .55); arms = 1; } shout = true; }
+    if (p.dashT > 0) { lean = [lean[0] * 1.8, lean[1] * 1.6 + .16]; drop = .14; }
+    const fly = p.air ? clamp((p.air.t || 0) / (p.air.dur || 1), 0, 1) : p.y > .05 ? .5 : 0, up = fly > 0 ? ease(fly * 6) : 0; if (up) { drop = 0; lean = [0, mix(-.1, .34, ease((fly - .45) / .5))]; if (!G || G.style === 'swing') { const l = R.lift(mix(2.2, -.2, ease((fly - .5) / .45))); if (hold) { l.tL = G.left; l.tR = G.right; } bar = p.air.dive || !p.air ? l : R.swing(bar, l, up * .55, over); arms = 1; } shout = true; }
+    // from the last pose to this one. The further the tip has to go, the longer it takes.
+    if (fresh) { this.mode = mode; const far = this.last ? R.gap(this.last, bar, len) : 0; if (G?.name !== this.item) { this.item = G?.name; from = Math.max(from, .16); } this.was = far > .2 || from ? this.last : null; this.wasT = 0; this.wasFor = Math.max(from, clamp(far * .07, 0, a ? .12 : p.air?.dive ? .08 : .28)); }
+    if (this.was) { const w = ease((this.wasT += dt) / this.wasFor); if (w < 1) bar = R.swing(this.was, bar, w, a ? null : over); else this.was = null; }
+    lift = this.up = Math.max(lift, (this.up || 0) - 4 * dts); if (lift < .001) lift = 0;
+    if (C.ground && (!G || G.style === 'swing')) { // the tip stays out of the sand
+      const l = Math.hypot(...bar.d) || 1, d = bar.d.map(v => v / l), q = yaw + spin, X = bar.a[0] + d[0] * len, Z = bar.a[2] + d[2] * len, low = ((C.ground(p.x + (X * K(q) + Z * S(q)) * k, p.z + (Z * K(q) - X * S(q)) * k) - C.ground(p.x, p.z) - (p.y || 0) - lift) / k - .05 - bar.a[1]) / len;
+      if (d[1] < low) { const y = clamp(low, -.95, .95), h = Math.sqrt((1 - y * y) / Math.max(1e-6, 1 - d[1] * d[1])); bar = { ...bar, d: [d[0] * h, y, d[2] * h] }; }
+    }
     this.arms = arms; const le = this.lean.to(lean, dt, stiff ? 6 : 0), tw = stiff === 1 ? (this.tw.d[0] = 0, this.tw.v[0] = twist, twist) : this.tw.to([twist], dt)[0];
     let hip = L.hip + o.hipYaw; if (hipTo != null) this.push = mix(this.push || 0, hipTo, near(30, dt)); else this.push = (this.push || 0) * Math.exp(-9 * dt); hip = clamp(hip + this.push, tw - 1.15, tw + 1.15);
     drop = this.dropS = mix(this.dropS ?? drop, drop, near(24, dt)); const pel = this.pel.to([L.side + shift[0] + idle * .028, L.h - drop, shift[1] - le[1] * .1], dt, stiff ? 9 : 7).slice(); pel[1] = L.h - drop + (pel[1] - L.h + drop) * .5;
@@ -157,9 +173,9 @@ export class RangerMotion {
     if (up) { const q = up * (1 - ease((fly - .85) / .15)); L.footL = [.13, mix(L.footL[1], .34, q), mix(L.footL[2], .16, q)]; L.footR = [-.13, mix(L.footR[1], .2, q), mix(L.footR[2], -.2, q)]; L.pitchL = .3 * q; L.pitchR = .9 * q; L.kneeL = [.15, 0, 1]; L.kneeR = [-.15, 0, 1]; }
     if (step?.w > 0) { const k = step.w, z = step.far, s = step.s; L.footR = [L.footR[0] - .05 * k, L.footR[1] + (s > 0 ? .1 * S(PI * step.u) : 0), L.footR[2] + (s > 0 ? z : -z * .6) * k]; L.footL = [L.footL[0] + .05 * k, L.footL[1] + (s < 0 ? .1 * S(PI * step.u) : 0), L.footL[2] + (s < 0 ? z : -z * .6) * k]; if (s > 0) L.pitchL += .35 * k; else L.pitchR += .35 * k; }
     if (lift > 0) { const k = Math.min(1, lift / .2); L.footL = [.14, mix(L.footL[1], .16, k), mix(L.footL[2], .12, k)]; L.footR = [-.14, mix(L.footR[1], .24, k), mix(L.footR[2], -.16, k)]; L.pitchL = .3 * k; L.pitchR = .8 * k; }
-    this.last = bar; bar.thumb = 1;
+    this.last = bar; bar.thumb = 1; this.spun = spin; this.drawn = yaw + spin;
     const aL = [.6, 0, -1], aR = [-.6, 0, -1], m = (A, B) => A.map((v, i) => mix(v, B[i], arms));
-    return { bar, shout, spin, lift, pose: { ...(hands?.L && { handL: hands.L }), ...(hands?.R && { handR: hands.R }), pelvis: pel, hips: [le[1] * .45, hip, o.roll - le[0] * .4], chest: [pel[0] * .55 + le[0] + idle * .006, pel[1] + .38 + breathe * .006, pel[2] + le[1]], yaw: tw, headRot: [clamp(le[1] * .3 - o.bob * .8, -.2, .25) + breathe * .012, tw * .12, -le[0] * .35 + idle * .015], footL: L.footL, footR: L.footR, pitchL: L.pitchL, pitchR: L.pitchR, toeL: L.toeL, toeR: L.toeR, kneeL: L.kneeL, kneeR: L.kneeR, poleL: m(aL, [.4, -1, 0]), poleR: m(aR, [-.4, -1, 0]), braid: [clamp(br[0], -.35, .95), 0, clamp(br[1], -.8, .8)] }, landed: L.landed && run > .5 };
+    return { bar, shout, yaw, spin, lift, pose: { ...(hands?.L && { handL: hands.L }), ...(hands?.R && { handR: hands.R }), pelvis: pel, hips: [le[1] * .45, hip, o.roll - le[0] * .4], chest: [pel[0] * .55 + le[0] + idle * .006, pel[1] + .38 + breathe * .006, pel[2] + le[1]], yaw: tw, headRot: [clamp(le[1] * .3 - o.bob * .8, -.2, .25) + breathe * .012, tw * .12, -le[0] * .35 + idle * .015], footL: L.footL, footR: L.footR, pitchL: L.pitchL, pitchR: L.pitchR, toeL: L.toeL, toeR: L.toeR, kneeL: L.kneeL, kneeR: L.kneeR, poleL: m(aL, [.4, -1, 0]), poleR: m(aR, [-.4, -1, 0]), braid: [clamp(br[0], -.35, .95), 0, clamp(br[1], -.8, .8)] }, landed: L.landed && run > .5 };
   }
 }
 // teenagers
