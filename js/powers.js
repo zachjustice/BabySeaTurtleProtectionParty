@@ -4,7 +4,7 @@ import { makeDemons, stepDemons, castGod, stepGod, startMecha, moveMecha, fireMe
 // Lists hold one value per level. Metres, seconds, health.
 export const POWERS = {
   dash: { dist: 4, time: .2, wait: .9 },
-  jump: { reach: 4.5, time: .5, height: 1.7, r: 1.5, top: 3, push: 5, wait: 1.2 }, // lands with a shove that makes thieves let go
+  jump: { reach: 4.5, time: .5, height: 1.7, r: 1.5, top: 3, dmg: 2, push: 5, wait: 1.2 }, // the landing hurts and makes thieves let go. Not a heavy hit
   dashattack: { late: .14, shot: 1.5 }, // late: seconds after a dash a click still counts. shot: damage of weapons that shoot, fired in a dash. Melee ones have their own strike
   slam: { reach: 3, time: .2, wait: 2.5, high: 2.6, r: 2.1, dmg: 3, push: 11 }, // the jump attack. reach: how far the dive can turn aside. wait: until the next jump. high: hits gulls in the air this close as it starts. Melee weapons have their own r, dmg and push
   faster: { pace: [1.25, 1.45, 1.65] },
@@ -16,7 +16,7 @@ export const POWERS = {
   turret: { shot: ['paint', 'pellet', 'laser'], range: [3, 3.2, 3.5], every: [1.6, 1.4, 1.3], dmg: [0, .08, .15], speed: [11, 14, 24], slow: [[.8, 1], [.8, 1], [.8, 1]], turn: 7 },
   headstart: { ahead: 2.5 },
   gopro: { each: [5, 10, 15] }, // money a turtle, before the level's multiplier
-  snack: { spots: [[-14.6, -4.6], [-9.2, 4.9], [-17.2, 4.4], [-9.6, -4.3]], smell: 4.2, eat: 6, refill: 5, full: [.6, 10] }, // full: [pace, seconds] after a meal
+  snack: { spots: [[-14.6, -4.6], [-9.2, 4.9], [-17.2, 4.4], [-9.6, -4.3]], smell: 4.2, eat: 6, refill: 10, full: [.6, 10] }, // full: [pace, seconds] after a meal
   poison: { eat: 1.4 },
   demon: {
     leash: 4.5, // how close to the ranger they pick a fight. They finish one they started
@@ -95,7 +95,7 @@ export class Powers {
     const J = POWERS.jump, D = POWERS.slam, p = this.sim.ranger, C = this.sim.C; if (inp.press && this.lv('slam') && !p.air.dive) { inp.press = false; p.used = true; const y0 = p.y; this.leap(inp, D.reach, D.time); p.air.dive = true; p.air.y0 = y0; p.air.hit = new Set(); this.sim.arms.was = inp.down; this.dials.jump.cool = this.dials.jump.wait = D.wait; this.sim.emit('jumpattack', { x: p.x, z: p.z });
       for (const f of [...this.sim.foes]) if (f.y > 2 && f.y < p.y + 3 && hyp(f.x - p.x, f.z - p.z) < D.high) { p.air.hit.add(f); this.sim.hit(f, { dmg: this.sim.arms.moves().dive?.dmg || D.dmg, push: D.push, x: p.x, z: p.z, heavy: true, src: 'slam' }); } }
     const a = p.air, u = Math.min(1, (a.t += dt) / a.dur), v = a.dive ? u * u : u; p.x = a.x0 + (a.x1 - a.x0) * v; p.z = a.z0 + (a.z1 - a.z0) * v; p.y = a.dive ? a.y0 * (1 - v) + .5 * Math.sin(Math.min(1, u * 1.6) * Math.PI) * (1 - u) : Math.sin(u * Math.PI) * J.height; p.moved += hyp(p.vx, p.vz) * dt; if (u < 1) return;
-    const S = a.dive ? { ...D, ...this.sim.arms.moves().dive } : { ...J, dmg: 0 }; p.air = null; p.y = p.vx = p.vz = 0; this.sim.emit('land', { x: p.x, z: p.z, r: S.r, attack: !!a.dive, id: this.sim.arms.now.id });
+    const S = a.dive ? { ...D, ...this.sim.arms.moves().dive } : J; p.air = null; p.y = p.vx = p.vz = 0; this.sim.emit('land', { x: p.x, z: p.z, r: S.r, attack: !!a.dive, id: this.sim.arms.now.id });
     for (const f of [...this.sim.foes]) if (!a.hit?.has(f) && f.y <= J.top && hyp(f.x - p.x, f.z - p.z) < S.r + C[f.kind].r) this.sim.hit(f, { dmg: S.dmg, push: S.push, x: p.x, z: p.z, heavy: !!a.dive, src: a.dive ? 'slam' : 'jump' });
   }
   use(dt, inp) { // true when it took over the attack buttons

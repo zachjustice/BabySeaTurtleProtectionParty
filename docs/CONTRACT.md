@@ -15,7 +15,7 @@ Rules, catalog and player have no DOM and run in Node. Tests: `npm test`.
 
 ## Player
 
-    { v: 1, money, level, rounds, owned: { shovel: 2 }, picks: { demon: ['melee'] }, slots: ['broom', 'shovel', null] }
+    { v: 1, rev: 2, money, level, rounds, owned: { shovel: 2 }, picks: { demon: ['melee'] }, slots: ['broom', 'shovel', null] }
 
 All pure. They return a new player and never change the old one.
 
@@ -24,6 +24,7 @@ All pure. They return a new player and never change the old one.
 - `buy(p, id, option)` gives the same, plus `player`.
 - `equip(p, id, slot)` puts an owned weapon in slot 0 to 2. `id` null empties it. A weapon already in another slot swaps. The broom is a weapon like any other. With all three empty the ranger holds the broom.
 - `isOpen(p, branch)`: Attacks is always open. Every other branch opens once all five attacks are owned. Closed only stops buying: what is owned keeps working. `clean()` gives older saves the attacks they had and pays back Run faster.
+- `rev` says which rules `clean()` last fitted a save to. `v` stays 1, so older code still reads newer saves. A save without `rev` that owns something nobody could buy without all five attacks, and lacks some, is from before Attacks: `clean()` lowers its level to 6 at most, because only attacks can be bought and failed high levels pay almost nothing. The player it returns has `rev`, so this happens once and levels won later stay.
 - One level of an item unlocks what comes after it. All of `needs` are required.
 
 ## A level

@@ -32,6 +32,14 @@ test('saves from before Attacks keep what they had', () => {
   assert.deepEqual(old({ run: 3, dash: 1, slam: 1 }).owned, five()); assert.equal(old({ run: 3 }).money, 560); assert.equal(old({ run: 1 }).money, 110); assert.deepEqual(old({ dash: 1 }).owned, { broom: 1, combo: 1, dash: 1 });
   const p = old({ run: 2, shovel: 2, buster: 1 }); assert.deepEqual(p.owned, { broom: 1, shovel: 2, buster: 1, combo: 1 }); assert.equal(canBuy(p, 'shovel').why, 'closed'); assert.deepEqual(equip(p, 'buster', 1).slots, ['broom', 'buster', null]); assert.deepEqual(clean(p), p);
 });
+test('a save from before Attacks that lacks some starts at level 6 or lower, once', () => {
+  const m = new Map(), s = { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }, put = o => m.set('turtle-party.player', JSON.stringify({ v: 1, money: 10, rounds: 9, slots: ['broom', null, null], picks: {}, ...o })), at = (level, owned, o) => { put({ level, owned: { broom: 1, ...owned }, ...o }); return load(s).level; };
+  for (const o of [{ shovel: 3 }, { paintgun: 1, gun: 2 }, { faster: 1 }, { dash: 1 }, { run: 2 }, { combo: 1, buster: 1 }]) { assert.equal(at(15, o), 6, JSON.stringify(o)); assert.equal(at(4, o), 4); } assert.equal(at(15, { shovel: 1, slam: 1 }), 15, 'has every attack');
+  // a level won afterwards stays, saved and loaded again and again
+  at(15, { shovel: 3 }); let p = load(s); for (const level of [7, 8]) { p = finishLevel(p, { round: p.rounds, level: p.level, passed: true, pay: { total: 5 } }); save(p, s); p = load(s); assert.equal(p.level, level); assert.deepEqual(clean(clean(p)), p); }
+  // nobody who only ever played with Attacks is moved, with or without rev
+  for (const o of [{}, { combo: 1 }, { combo: 1, dash: 1, jump: 1 }]) assert.equal(at(9, o), 9); assert.equal(at(9, { ...five(), shovel: 1 }), 9); save({ ...newPlayer(), level: 9, owned: { broom: 1, combo: 1 } }, s); assert.equal(load(s).level, 9); assert.equal(newPlayer().v, 1);
+});
 test('three weapons of any kind, no doubles, only owned ones', () => {
   let p = get(get(rich(), 'shovel'), 'ball'); p = equip(p, 'shovel', 0); assert.deepEqual(p.slots, ['shovel', null, null]); p = equip(equip(p, 'broom', 1), 'ball', 2); assert.deepEqual(p.slots, ['shovel', 'broom', 'ball']);
   p = equip(p, 'ball', 0); assert.deepEqual(p.slots, ['ball', 'broom', 'shovel']); assert.equal(equip(p, 'rocket', 0), p); assert.equal(equip(p, 'ball', SLOTS), p); assert.deepEqual(loadout({ ...p, slots: [null, null, null] }).weapons, [{ id: 'broom', level: 1 }]);
@@ -54,7 +62,8 @@ test('turtles cross as one narrow line, evenly spaced, in order, never on top of
     const s = line(seed, cfg), out = [], sea = []; let widest = 0, close = 99;
     go(s, 200, ev => { for (const e of ev) { if (e.k === 'hatch') out.push(s.t); if (e.k === 'saved') sea.push(s.t); } const L = onSand(s); close = Math.min(close, tight(L)); widest = Math.max(widest, wide([...L.filter(t => t.x > -10), { z: L.find(t => t.x > -10)?.z ?? 0 }])); });
     assert.equal(s.saved, 12); for (let i = 1; i < 12; i++) assert.ok(Math.abs(out[i] - out[i - 1] - s.C.apart) < .05); assert.ok(close > .7, `${close} m apart`); assert.ok(widest < 1.6, `${widest} m wide`);
-    sea.forEach((t, i) => { if (i) assert.ok(Math.abs(t - sea[i - 1] - s.C.apart) < 1.2, `${t - sea[i - 1]} s between two at the sea`); });
+    // in metres, as level 1 is slower
+    sea.forEach((t, i) => { if (i) assert.ok(Math.abs(t - sea[i - 1] - s.C.apart) * s.C.crawl < .42, `${t - sea[i - 1]} s between two at the sea`); });
   }
 });
 test('turtles queue behind a teen, one after another, and walk on as one line when the teen goes', () => {
@@ -80,8 +89,13 @@ test('a turtle dropped into a queue makes room for itself, and every level ends'
   for (const level of [1, 2, 3, 5, 8, 12, 20]) for (const seed of [1, 2, 3]) for (const bot of ['idle', 'average']) { const s = startLevel({ ...newPlayer(), level }, seed), r = play(seed, BOTS[bot], null, s); assert.ok(s.done && r.t < 390, `level ${level} ${bot} ${r.t} s`); }
 });
 test('level 1 needs a player: doing nothing usually fails, a new player always passes', () => {
-  const n = 60, at = bot => Array.from({ length: n }, (_, i) => play(i + 1, bot).saved), none = at(BOTS.idle).filter(v => v >= CFG.pass).length, some = at(SKILL.new); assert.ok(none <= n * .2, `${none} of ${n} passed`);
+  const n = 60, at = bot => Array.from({ length: n }, (_, i) => play(i + 1, bot).saved), none = at(BOTS.idle).filter(v => v >= CFG.pass).length, some = at(SKILL.new); assert.ok(none <= n * .03, `${none} of ${n} passed`);
   assert.ok(Math.min(...some) >= CFG.pass); assert.ok(some.reduce((a, b) => a + b) / n > 10); const s = startLevel(newPlayer(), 1); let most = 0; go(s, 300, () => { most = Math.max(most, s.foes.filter(f => !f.safe).length); }); assert.equal(most, 1, 'one threat at a time');
+});
+test('level 1 cannot be won by standing at the nest and clicking', () => {
+  let won = 0; const n = 100; for (let seed = 1; seed <= n; seed++) { const s = startLevel(newPlayer(), seed), p = s.ranger, inp = { ...STILL }; let click = 0, aim = null, late = 0; // at the nearest visitor, a second after it comes
+    while (!s.done) { const L = s.foes.filter(f => !f.safe); if (!L.includes(aim)) { aim = null; if (L.length && (late += 1 / 60) > 1) { aim = L[0]; late = 0; } } const dx = -15 - p.x, dz = -p.z, go = s.t < 6 && Math.hypot(dx, dz) > .3; inp.mx = go ? dx : 0; inp.mz = go ? dz : 0; inp.ax = aim ? aim.x : p.x + 2; inp.az = aim ? aim.z : p.z; if ((click -= 1 / 60) <= 0) { inp.press = true; click = .35; } s.step(1 / 60, inp); s.ev.length = 0; } won += s.saved >= CFG.pass; }
+  assert.ok(won < n / 2, `${won} of ${n} passed`); for (const cfg of LINES) { const { C } = line(1, cfg), m = C.apart * C.crawl; assert.ok(m >= C.path.space + .15 - 1e-9 && m < 1.1, `${m} m apart`); } // closer than space + .15 they hold each other up
 });
 test('level 1 with a broom is easy for a weak player', () => {
   const R = Array.from({ length: 20 }, (_, i) => play(i + 1, BOTS.weak)); const av = k => R.reduce((a, r) => a + r[k], 0) / 20; assert.ok(av('saved') > 11, `saved ${av('saved')}`); assert.ok(av('pay') > 350 && av('pay') < 500, `paid ${av('pay')}`);

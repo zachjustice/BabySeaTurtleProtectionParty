@@ -8,7 +8,7 @@ export const CFG = {
   // one line of turtles. apart: seconds from one to the next. path: how far up or down the beach it heads, how much it winds, how loose it is, metres between two that wait
   turtles: 12, apart: 2, path: { off: 1.8, wind: .5, loose: .35, space: .85 }, crawl: .5, hurry: 1.35, nest: [-16.3, -.4],
   // while clock is 0, level 1: slower turtles, just as close together. One visitor at a time needs that long to take enough of them from a player who does nothing
-  early: { apart: 3, crawl: .35 },
+  early: { apart: 3.5, crawl: .3 },
   run: 5.6, runCharging: 3.1, runSwinging: 4.2, accel: 16,
   swat: { time: .34, from: .05, to: .19, sweep: .12, half: 1.15, reach: 2.15, dmg: 1 },
   heavy: { charge: .45, time: .52, hit: .12, ahead: 1.35, radius: 1.85, rest: 2.5, dmg: 3 },
