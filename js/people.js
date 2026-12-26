@@ -129,7 +129,7 @@ export class RangerMotion {
       if (n < 2) { lean = [sd * mix(-.13, .13, e) * w, mix(lean[1], mix(-.12, .3, low), w)]; drop = mix(0, mix(.01, .13, low), w); shift = [sd * mix(-.06, .06, e) * w, mix(-.07, .12, e) * w]; step = { w: (1 - go) * ease((q - .04) / .13), u: clamp((q - .04) / .13, 0, 1), s: sd, far: .3 }; }
       else { const at = W.from + W.sweep; const land = ease((q - at + .09) / .09); spin = c.spin; if (q > at + .02) spin *= 1 - ease((q - at - .02) / .25); lean = [sd * .1 * B, mix(.1, .28, land)]; drop = mix(.1 * w * (1 - ease((q - .05) / .08)), .19, land); shift = [0, .08 * land]; step = { w: (1 - go) * land, u: 1, s: -sd, far: .26 }; }
     } else if (kind === 'cut') { // starts from wherever the last swat ended
-      const W = N, q = a.t, sd = a.side, wind = clamp(q / W.from, 0, 1), u = clamp((q - W.from) / W.sweep, 0, 1), e = u * u * (3 - 2 * u), over = .16 * ease((q - W.from - W.sweep + .01) / .06), half = Math.min(W.half, 1.5), phi = sd * (mix(-half, half, e) + over);
+      const W = N, q = a.t, sd = a.side, wind = clamp(q / W.from, 0, 1), u = clamp((q - W.from) / W.sweep, 0, 1), e = u * u * (3 - 2 * u), over = .16 * ease((q - W.from - W.sweep + .01) / .06), half = Math.min(W.half || 1.4, 1.5), phi = sd * (mix(-half, half, e) + over);
       bar = q < W.from ? R.blend(this.from, R.swat(-sd * half), ease(wind)) : R.swat(phi); if (hold) { bar.tL = G.left; bar.tR = G.right; if (sd < 0) bar.up = bar.up.map(v => -v); } twist = q < W.from ? mix(this.fromTw, -sd * .98, ease(wind)) : phi * .85; stiff = 1; arms = q < W.from ? ease(wind) : 1;
       hipTo = sd * mix(-.3, .42, ease((q - .01) / .12)); lean = [lean[0] + sd * mix(-.03, .05, e), lean[1] + .1]; drop = .045 * S(clamp(q / .3, 0, 1) * Math.PI); shift = [sd * mix(-.035, .045, e), .03]; shout = true;
       if (N.step || N.lunge) { const f = ease(q / W.from) * (1 - ease((q - W.to) / .12)); step = { w: (1 - go) * f, u: clamp(q / (W.from + .05), 0, 1), s: sd, far: .24 }; lean[1] += (a.k === 'dash' ? .24 : .07) * f; if (a.k === 'dash') drop += .1 * f; }
@@ -140,9 +140,12 @@ export class RangerMotion {
     } else if (p.hold > .1) {
       const q = ease((p.hold - .1) / .3), full = p.hold > C.heavy.charge ? 1 : 0; bar = R.blend(free, { ...R.lift(2.15, hold), ...(hold && { tL: G.left, tR: G.right }) }, q); bar.a = [bar.a[0] + full * S(t * 48) * .008, bar.a[1], bar.a[2]]; arms = q; stiff = .5; twist = mix(twist, .16, q); lean = [lean[0], mix(lean[1], -.15, q)]; drop = .05 * q; shift = [0, -.045 * q]; shout = true; this.rest = 0; this.end = null;
     } else {
+      if (this.plant > 0 && !p.air) { // the weapon stays in the sand for a moment after a dive
+        const w = ease(this.plant / .2); this.plant -= dt; const l = R.lift(-.42, hold); l.tL = grip.left; l.tR = grip.right; bar = R.blend(free, l, w); arms = w; stiff = 1; lean = [0, mix(lean[1], .42, w)]; drop = .24 * w; shift = [0, .05 * w]; step = { w: w * (1 - go), u: 1, s: 1, far: .3 }; shout = true; this.rest = 9; this.end = null;
+      }
       this.rest += dt; if (this.rest < .36 && this.end) { const w = ease(this.rest / .36); bar = R.swing(this.end, free, w, over); arms = 1 - w; stiff = 0; }
     }
-    const cut = a ? (N.reach ? N.to + .015 : N.radius ? N.hit + .18 : N.lunge.to + .02) : 0; // when recovery starts
+    if (p.air?.dive) this.plant = !G || G.style === 'swing' ? .34 : 0; else if (a) this.plant = 0; const cut = a ? (N.reach ? N.to + .015 : N.radius ? N.hit + .18 : N.lunge.to + .02) : 0; // when recovery starts
     if (a && a.t > cut) { const w = ease((a.t - cut) / .36); this.keep ??= { bar, twist, lean, drop, shift }; const e = this.keep; bar = R.swing(e.bar, free, w, over); if (step) step.w *= 1 - w; arms = 1 - w; twist = mix(e.twist, -o.hipYaw * .75 + (hold?.turn || 0), w); lean = e.lean.map((v, i) => mix(v, [vel[0] * .022, .02 + vel[1] * .03][i], w)); drop = e.drop * (1 - w); shift = e.shift.map(v => v * (1 - w)); this.rest = a.t - cut; if (w > .35) hipTo = null; } else if (a) this.keep = null;
     if (a) this.end = this.keep?.bar || bar; else if (p.hold > .1) this.end = null;
     if (this.swap < 1 && this.old && !a) bar = R.blend(this.old, bar, ease(this.swap)); if (p.dashT > 0) { lean = [lean[0] * 1.8, lean[1] * 1.6 + .16]; drop = .14; }

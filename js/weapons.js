@@ -78,7 +78,7 @@ export class Arms {
   of(a) { return this.movesOf(this.now)[a.k]; }
   // a swing starts
   // A dash attack counts as the first hit, so the combo goes on from there.
-  begin(a) { if (!this.combos) return; if (a.k === 'swat') a.combo = this.n = this.rest > 0 ? (this.n + 1) % spec(this.now).combo.length : 0; else this.n = a.k === 'dash' ? 0 : -1; this.size(this.now); }
+  begin(a) { if (!this.combos) return; if (a.k === 'swat') { a.combo = this.n = this.rest > 0 ? (this.n + 1) % spec(this.now).combo.length : 0; a.side = this.sim.ranger.side = a.combo % 2 ? -1 : 1; } else this.n = a.k === 'dash' ? 0 : -1; this.size(this.now); }
   // true when it handled the input itself, so the ranger doesn't swing
   use(dt, inp) {
     const p = this.sim.ranger, w = this.now, S = spec(w), tap = inp.press || inp.down && !this.was; this.was = inp.down;
