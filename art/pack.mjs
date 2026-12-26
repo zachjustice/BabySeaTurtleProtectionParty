@@ -1,8 +1,8 @@
 // Merges each model's parts, cuts triangles, stores compact numbers.
 import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS, KHRMeshQuantization } from '@gltf-transform/extensions'; import { prune } from '@gltf-transform/functions'; import { MeshoptSimplifier as MS } from 'meshoptimizer';
 await MS.ready; const enc = c => { c = Math.min(1, Math.max(0, c)); return Math.round(255 * (c <= .0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - .055)); };
-// largest shape error allowed, in metres
-const ERR = { ranger: .0028, teen_cap: .0027, teen_long: .0027, turtle: .0014, raccoon: .0017, gull_fly: .0016, level: .005 };
+// largest shape error allowed, in metres: body, face, then the same for the edges between two colours, which show more than the shape does
+export const ERR = { ranger: [.0028, .0014], teen_cap: [.0027, .00135], teen_long: [.0027, .00135], turtle: [.0045, .0022, .0026, .0009], raccoon: [.0036, .0026, .002, .0009], gull_fly: [.003, .0024, .0016, .0009], level: [.005] };
 export async function pack(name, glb) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS), doc = await io.readBinary(glb);
   doc.createExtension(KHRMeshQuantization).setRequired(true); const buf = doc.getRoot().listBuffers()[0], mat = doc.createMaterial('m'); doc.getRoot().listNodes().find(n => n.getName() === 'ground')?.dispose(); for (const m of doc.getRoot().listMeshes()) if (!doc.getRoot().listNodes().some(n => n.getMesh() === m)) m.dispose();
@@ -14,8 +14,11 @@ export async function pack(name, glb) {
       for (let i = 0; i < n; i++) { const k = I ? I.getScalar(i) : i, pos = P.getElement(k, []), nor = N.getElement(k, []), c = C ? C.getElement(k, []).map((q, z) => q * b[z]) : b.slice(0, 3), col = glint ? [255, 253, 246, 0] : [enc(c[0]), enc(c[1]), enc(c[2]), 255]; let jo = null, we = null; if (J) { jo = J.getElement(k, []); we = W.getElement(k, []); }
         const key = flat ? pos.map(q => Math.round(q * 2000)).join() : [...pos.map(q => Math.round(q * 20000)), ...nor.map(q => Math.round(q * 50)), ...col].join(); let v = map.get(key); if (v === undefined) { v = V.length; map.set(key, v); V.push({ pos, nor, col, jo, we }); } idx.push(v); } }
     const n = V.length, P = new Float32Array(n * 3), At = new Float32Array(n * 6), I = new Uint32Array(idx); V.forEach((v, i) => { P.set(v.pos, i * 3); At.set([...v.nor, ...v.col.slice(0, 3).map(q => q / 255)], i * 6); });
-    const err = nn.startsWith('face') ? ERR[name] * .5 : flat ? .004 : ERR[name]; const w = flat ? [0, 0, 0, 0, 0, 0] : name === 'level' ? [.004, .004, .004, .5, .5, .5] : [.006, .006, .006, .02, .02, .02];
-    let [ix] = nn === 'props' ? [I] : MS.simplifyWithAttributes(I, P, 3, At, 6, w, null, 3, err, ['ErrorAbsolute']); const [re, cnt] = MS.compactMesh(ix); // compactMesh rewrites ix in place
+    const fc = nn.startsWith('face') ? 1 : 0, err = flat ? .004 : ERR[name][fc], edge = ERR[name][2 + fc]; const w = flat ? [0, 0, 0, 0, 0, 0] : name === 'level' ? [.004, .004, .004, .5, .5, .5] : [.006, .006, .006, .02, .02, .02];
+    const cut = (ix, lock, e) => MS.simplifyWithAttributes(ix, P, 3, At, 6, w, lock, 3, e, ['ErrorAbsolute'])[0];
+    // first everything as finely as the colour edges need, then the rest more coarsely with those edges and the eye glints held still
+    const seams = () => { const at = new Map(), lock = new Uint8Array(n), key = i => V[i].pos.join(), c = i => V[i].col.join(); for (const i of I) { const k = key(i), o = at.get(k); if (o === undefined) at.set(k, c(i)); else if (o !== c(i)) at.set(k, ''); } for (let i = 0; i < n; i++) lock[i] = at.get(key(i)) === '' || !V[i].col[3] ? 1 : 0; return lock; };
+    let ix = nn === 'props' ? I : edge ? cut(cut(I, null, edge), seams(), err) : cut(I, null, err); const [re, cnt] = MS.compactMesh(ix); // compactMesh rewrites ix in place
     const K = new Array(cnt); re.forEach((to, from) => { if (to !== 0xffffffff) K[to] = V[from]; }); 
     for (const p of prims) { mesh.removePrimitive(p); p.dispose(); } const acc = (type, arr, norm) => doc.createAccessor().setType(type).setArray(arr).setNormalized(!!norm).setBuffer(buf), q = doc.createPrimitive().setMaterial(mat).setIndices(acc('SCALAR', cnt < 65536 ? new Uint16Array(ix) : new Uint32Array(ix))).setAttribute('POSITION', acc('VEC3', new Float32Array(K.flatMap(v => v.pos))));
     if (!flat) { q.setAttribute('NORMAL', acc('VEC3', new Int8Array(K.flatMap(v => v.nor.map(e => Math.round(e * 127)))), 1)); q.setAttribute('COLOR_0', acc('VEC4', new Uint8Array(K.flatMap(v => v.col)), 1)); }

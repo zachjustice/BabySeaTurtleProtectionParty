@@ -11,7 +11,7 @@ const onEll = (c, r, yaw, pit, out = 0) => { const d = [Math.sin(yaw) * Math.cos
 const spot = (e, a, b, roll = 0) => { const n = e.n, r0 = nrm(crs([0, 1, 0], n)), u0 = crs(n, r0), c = Math.cos(roll), s = Math.sin(roll), R = r0.map((v, i) => v * c + u0[i] * s), U = u0.map((v, i) => v * c - r0[i] * s); return (x, y, z) => { const d = [x - e.p[0], y - e.p[1], z - e.p[2]]; return Math.max((Math.hypot(dot(d, R) / a, dot(d, U) / b) - 1) * Math.min(a, b), -dot(d, n) - Math.max(a, b)); }; };
 const stroke = (pts, w0, w1 = w0) => (x, y, z) => { let m = 1e9; const n = pts.length - 1; for (let i = 0; i < n; i++) { const a = pts[i], ab = sub3(pts[i + 1], a), ap = [x - a[0], y - a[1], z - a[2]], t = Math.min(1, Math.max(0, dot(ap, ab) / dot(ab, ab))), u = (i + t) / n; m = Math.min(m, len(add(ap, ab, -t)) - (w0 + (w1 - w0) * Math.abs(u * 2 - 1))); } return m; };
 const arc = (c, r, y0, y1, p0, bend, n = 9) => Array.from({ length: n }, (_, i) => { const t = i / (n - 1) * 2 - 1; return onEll(c, r, y0 + (y1 - y0) * (t + 1) / 2, p0 + bend * (1 - t * t)).p; });
-const glint = (kit, e, r, bone, rx = 1) => { const m = put(mesh(new THREE.SphereGeometry(1, 10, 7), '#ffffff'), add(e.p, e.n, .0015), null, [r * rx, r * 1.08, r * .32]); m.quaternion.setFromUnitVectors(V(0, 0, 1), V(...e.n)); kit.prim(m, bone, { glint: 1 }); };
+const glint = (kit, e, r, bone, rx = 1) => { const m = put(mesh(new THREE.SphereGeometry(1, 10, 2, 0, 2 * PI, 0, PI / 2).rotateX(PI / 2), '#ffffff'), add(e.p, e.n, .0015), null, [r * rx, r * 1.08, r * .32]); m.quaternion.setFromUnitVectors(V(0, 0, 1), V(...e.n)); kit.prim(m, bone, { glint: 1 }); };
 // push a surface point out of a blob so trim sits on it exactly
 const surf = (F, o, d) => { let t = 0; for (let i = 0; i < 80; i++) { const p = add(o, d, t), v = F(...p); if (Math.abs(v) < 2e-4) break; t += v * .8; } const p = add(o, d, t), e = .002, n = nrm([F(p[0] + e, p[1], p[2]) - F(p[0] - e, p[1], p[2]), F(p[0], p[1] + e, p[2]) - F(p[0], p[1] - e, p[2]), F(p[0], p[1], p[2] + e) - F(p[0], p[1], p[2] - e)]); return { p, n }; };
 const stickOn = (m, e, out = 0) => { m.position.set(...add(e.p, e.n, out)); m.quaternion.setFromUnitVectors(V(0, 0, 1), V(...e.n)); return m; };
@@ -104,7 +104,7 @@ function personKit(sp) {
   P.push([c.trim, (x, y, z) => Math.max(-cuffW - along1(x, y, z), .2 - Math.abs(x))]);
   kit.sculpt([...TB, ...SL], c.top, ['pelvis', 'chest', 'upperL', 'upperR', ...(long ? ['foreL', 'foreR'] : [])], { k: .06, ks: .008, res: 150, pad: .012, soft: .055, tris: 2300,
     sub: [{ f: (x, y) => y - bot }, { f: (x, y, z) => Math.max(-along1(x, y, z), .2 - Math.abs(x)) }],
-    mod: (d, x, y, z) => { if (R) d -= .0105 * ss(.031, .017, Math.abs(y - by)); else d -= .012 * ss(bot + .12, bot + .036, y) - .0055 * ss(bot + .044, bot + .028, y); if (Math.abs(x) > .2) d -= (long ? -.007 : .005) * ss(-cuffW - .008, -cuffW + .008, along1(x, y, z)); return d; }, paint: P });
+    mod: (d, x, y, z) => { if (R) d -= .0105 * ss(.031, .017, Math.abs(y - by)); else d -= .012 * ss(bot + .12, bot + .036, y) - .0055 * ss(bot + .044, bot + .028, y); d -= .016 * ss(.93, 1.04, y) * ss(1.3, 1.2, y) * ss(.07, .15, Math.abs(x)) * ss(.24, .21, Math.abs(x)); /* fuller sides, so no slit of light shows beside a hanging arm */ if (Math.abs(x) > .2) d -= (long ? -.007 : .005) * ss(-cuffW - .008, -cuffW + .008, along1(x, y, z)); return d; }, paint: P });
   // --- arms and hands ---
   for (const s of [1, -1]) { const k = s > 0 ? 'L' : 'R', q = side(s), h = handFrame(s), H = handParts(h.W, h.d, h.n, h.t, s > 0 ? gripL : gripR);
     if (!long) kit.sculpt([cone(add(q.S, q.d, .14), q.E, .049, .045), cone(q.E, add(q.E, q.fd, .1), .046, .046), cone(add(q.E, q.fd, .1), q.W, .046, .034)], c.skin, ['upper' + k, 'fore' + k, 'hand' + k], { k: .03, res: 64, tris: 700, err: .0012, soft: .055 });
@@ -217,7 +217,7 @@ function gullKit(fly, stun) {
   const kit = new Kit(gRig(fly)), Wh = '#f6f3ea', G = '#a7b1b6', Gd = '#8e999f', K = '#45474f', hc = [0, .535, .185], hr = [.09, .087, .095], E = s => onEll(hc, hr, s * .82, .16), P = [];
   for (const s of [1, -1]) { if (stun) for (const q of [.75, -.75]) { const e = E(s), r0 = nrm(crs([0, 1, 0], e.n)), v = add(r0.map(t => t * Math.cos(q) * .024), [0, Math.sin(q) * .024, 0]); P.push(['#2b2a30', stroke([sub3(e.p, v), add(e.p, v)], .0052)]); } else P.push(['#f0c65c', spot(E(s), .0255, .0255)], ['#26252b', spot(onEll(hc, hr, s * .79, .16), .0145, .0155)], [K, stroke([onEll(hc, hr, s * .44, .31).p, onEll(hc, hr, s * .78, .5).p, onEll(hc, hr, s * 1.12, .62).p], .0085, .0062)]); }
   const body = [ell([0, .3, -.01], [.13, .125, .21], [-.12, 0, 0]), cone([0, .34, .09], [0, .5, .165], .096, .078), ell(hc, hr), cone([0, .3, -.14], [0, .325, -.3], .085, .04), flat3(ell([0, .332, -.365], [.085, .085, .115]), .332, .17)];
-  if (fly) { P.push([G, (x, y, z) => Math.max(ell([0, .43, -.045], [.112, .1, .2]).f(x, y, z), .36 - y)]); for (const x0 of [-.028, .028]) P.push([Gd, (x, y, z) => Math.max(Math.abs(x - x0 * (1 + (-.33 - z) * 5)) - .0028, z + .36)]); }
+  if (fly) { P.push([G, (x, y, z) => Math.max(ell([0, .43, -.045], [.112, .1, .2]).f(x, y, z), .36 - y)]); for (const x0 of [-.028, .028]) P.push([Gd, (x, y, z) => Math.max(Math.abs(x - x0 * (1 + (-.33 - z) * 5)) - .0052, z + .37)]); }
   if (!fly) for (const s of [1, -1]) body.push(cone([s * .055, .2, .0], [s * .055, .14, .002], .036, .016));
   kit.sculpt(body, Wh, ['body', 'head'], { k: .05, res: 128, paint: P, tris: 2200, err: .0005, face: 1, soft: .06, limit: ['head', (x, y) => ss(.38, .47, y)] });
   if (!stun) for (const s of [1, -1]) glint(kit, onEll(hc, hr, s * .79 - .05, .215), .0048, 'head');
@@ -232,7 +232,7 @@ function gullKit(fly, stun) {
       const W = GW.map(X), H = .375, T = [.095, .088, .066, .02];
       const arm = union([flat3(cone(W[0], W[1], T[0], T[1]), H, .27), flat3(cone(W[1], W[2], T[1], T[2]), H, .24), ell(X([.075, .36, .045]), [.075, .048, .1])], .04);
       const tips = [[.6, -.02, .82, -.17, .056, .018], [.585, -.05, .765, -.215, .044, .019], [.56, -.065, .7, -.24, .042, .02], [.53, -.07, .625, -.24, .04, .02]].map(([x, z, x2, z2, a, b]) => flat3(cone(X([x, H, z]), X([x2, H, z2]), a, b), H, .25)), hand = union(tips, .022);
-      const slots = [[.64, -.085, .79, -.194], [.615, -.1, .728, -.235], [.585, -.105, .66, -.246]].map(([a, b, p, q]) => stroke([[a * s, 0, b], [p * s, 0, q]], .0024, .0038));
+      const slots = [[.64, -.085, .79, -.194], [.615, -.1, .728, -.235], [.585, -.105, .66, -.246]].map(([a, b, p, q]) => stroke([[a * s, 0, b], [p * s, 0, q]], .0052, .0058));
       const lead = x => { x = Math.abs(x); return x < GW[1][0] ? GW[0][2] + (GW[1][2] - GW[0][2]) * (x - GW[0][0]) / (GW[1][0] - GW[0][0]) : x < GW[2][0] ? GW[1][2] + (GW[2][2] - GW[1][2]) * (x - GW[1][0]) / (GW[2][0] - GW[1][0]) : GW[2][2] + (GW[3][2] - GW[2][2]) * (x - GW[2][0]) / (GW[3][0] - GW[2][0]); };
       // feather rows: each feather is a rounded tile along the wing. fe: 0 mid-feather, 1 at its sides
       const N = .062, fe = (x, z, o = 0) => Math.abs(((Math.abs(x) + (z - lead(x)) * .3) / N + o + 9) % 1 - .5) * 2, row = (o, e, r) => (x, y, z) => z - lead(x) + e - r * fe(x, z, o) ** 2;

@@ -9,7 +9,7 @@ await MS.ready;
 const PI = Math.PI, HAND = 2900, GEAR = 2200, BODY = 7000;
 const without = (o, ...names) => { const out = []; o.traverse(q => { if (names.includes(q.userData.j)) out.push(q); }); for (const q of out) q.removeFromParent(); return o; };
 const only = (o, name) => { let m; o.updateMatrixWorld(true); o.traverse(q => { if (q.userData.j === name) m ??= q; }); const g = group(); g.applyMatrix4(m.parent.matrixWorld); m.removeFromParent(); g.add(m); return group(g); };
-const item = (id, round = false) => { look.round = round; return without(ITEMS[id]().o, 'picture'); };
+const item = (id, round = false, held = false) => { look.round = round; return without(ITEMS[id](held).o, 'picture'); };
 // o: where the origin goes in the picture's own space. turn: rotation that brings the front to +z. s: size
 const set = (m, s, turn = [0, 0, 0], o = [0, 0, 0]) => { const g = group(put(m, m.position.toArray().map((v, i) => v - o[i]))), r = group(g); r.rotation.set(...turn); r.scale.setScalar(s); return group(r); };
 const LEFT = [0, PI / 2, 0], RIGHT = [0, -PI / 2, 0], UP = [PI / 2, 0, 0], BACK = [-PI / 2, 0, 0], TURTLE = 1.3; // the game draws turtles this much bigger
@@ -20,7 +20,7 @@ export const MODELS = {
   airhorn: () => ({ o: set(item('horn'), .44, RIGHT, [0, .3, 0]), muzzle: [0, .22, .23] }),
   paintgun: () => ({ o: set(item('paint'), .62, LEFT, [.12, .03, 0]), muzzle: [0, .1, .58] }),
   handgun: () => ({ o: set(item('gun'), .46, LEFT, [.235, -.06, 0]), muzzle: [0, .14, .43] }),
-  ak47: () => ({ o: set(item('ak'), .5, LEFT), muzzle: [0, .045, .72] }),
+  ak47: () => ({ o: set(item('ak', false, true), .5, LEFT), muzzle: [0, .045, .72] }),
   rocket: () => ({ o: set(item('rocket'), .7, RIGHT, [0, -.24, 0]), muzzle: [0, .17, .6], own: ['warhead'] }),
   shot_rocket: () => ({ o: set(only(item('rocket'), 'warhead'), .7, RIGHT, [.72, 0, 0]), tris: 900 }),
   ball: () => ({ o: set(item('ball'), .55), tris: 1400 }),
@@ -28,7 +28,7 @@ export const MODELS = {
   shot_spear: () => ({ o: set(item('umbrella'), .92, UP, [0, .84, 0]) }),
   boomerang: () => ({ o: set(set(item('boomerang'), 1, [0, 0, .67], [-.53, -.21, 0]), .52, UP), tris: 1800 }),
   shot_boomerang: () => ({ o: set(item('boomerang'), .52, [PI / 2, 0, 0], [0, 0, 0]), tris: 1800 }),
-  fireball: () => ({ o: set(item('fireball', true), .42, [0, 0, 0], [0, .1, 0]), tris: 1400 }),
+  fireball: () => ({ o: set(item('fireball', true), .42, [0, 0, 0], [0, .25, 0]), tris: 1400 }),
   shot_fireball: () => ({ o: fire(.55), tris: 1400 }), shot_demon: () => ({ o: fire(.4), tris: 900 }),
   turret_paint: () => ({ o: worn(gatling('paint')), tris: GEAR }), turret_pellet: () => ({ o: worn(gatling('pellet')), tris: GEAR }), turret_laser: () => ({ o: worn(gatling('laser')), tris: GEAR }),
   jets: () => ({ o: worn(group(without(jetPair(), 'picture'), wear('head', goggles()))), tris: GEAR }),
