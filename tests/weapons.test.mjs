@@ -47,6 +47,7 @@ test('combo: a press swings at once, one early press is kept, and holding still 
   const g = rig(['broom'], [], 50, FIGHT); g.inp.down = true; g.tap(1 / 60); assert.ok(g.s.ranger.act); g.run(.1); g.inp.down = false; g.run(1); assert.equal(g.ev('swing').length, 1, 'letting go does not swing again');
   g.tap(.05).tap(.05).tap(1); assert.equal(g.ev('swing').length, 3); const h = rig(['broom'], [], 50, FIGHT); h.inp.press = true; h.heavy(.45).run(.6); assert.equal(h.ev('heavyswing').length, 1); assert.equal(h.ev('swing').length, 1);
 });
+test('holding through the third hit gives no free heavy hit', () => { const g = rig(['hammer'], [], 50, FIGHT).tap(.5).tap(.5); g.inp.down = true; g.tap(.05); assert.equal(g.s.ranger.act.combo, 2); g.run(.75); g.inp.down = false; g.run(1); assert.equal(g.ev('heavyswing').length, 0); });
 test('a dash or a jump gets out of any swing', () => { for (const [w, l] of MELEE) for (const k of ['dash', 'jump']) { const g = rig([[w, l]], [], 50, FIGHT).tap(.06); assert.ok(g.s.ranger.act); g.inp[k] = true; g.run(1 / 60); assert.equal(g.s.ranger.act, null, w); assert.ok(k === 'dash' ? g.s.ranger.dashT > 0 : g.s.ranger.air); } });
 test('dash attack: a click in a dash or just after cuts through, and the combo goes on from it', () => {
   for (const [w, l] of MELEE) for (const wait of [.05, .3]) { const g = rig([[w, l]], [], 50, FIGHT); g.inp.dash = true; g.inp.mx = 1; g.run(wait); g.inp.mx = 0; const p = g.s.ranger, f = { ...rig(['broom'], [[0, 0]]).all[0], x: p.x + 1.8, h0: 50 }; g.s.foes.push(f); const x = p.x; g.tap(.03); assert.equal(p.act?.k, 'dash', w + wait); g.run(.6); assert.equal(g.ev('dashattack').length, 1); assert.equal(g.ev('swing').length, 0); assert.ok(p.x > x + 1.5); assert.equal(+(50 - f.hp).toFixed(3), +WEAPONS[w][l - 1].dash.dmg.toFixed(3), w); g.tap(.02); assert.equal(p.act.combo, 1); }
@@ -54,6 +55,19 @@ test('dash attack: a click in a dash or just after cuts through, and the combo g
   const shot = P => { const g = rig(['spear'], [[3, 0]], 50, P); g.inp.dash = true; g.inp.mz = 1; g.run(.02); g.inp.mz = 0; g.inp.ax = -7; return g.tap(.5).hurt()[0]; }; assert.equal(shot(FIGHT), shot({ dash: 1 }) * 1.5);
 });
 test('a dash keeps the combo: hit, hit, dash, click is still the big one', () => { const g = rig(['broom'], [], 50, FIGHT).tap(.36).tap(.36); g.inp.dash = true; g.run(.08).tap(.1); assert.equal(g.s.ranger.act.combo, 2); assert.equal(g.ev('dashattack').length, 0); const h = rig(['broom'], [], 50, FIGHT).tap(.36); h.inp.dash = true; h.run(.08).tap(.5); assert.equal(h.ev('dashattack').length, 1); h.tap(.05); assert.equal(h.s.ranger.act.combo, 2); });
+test('five to ten clicks a second after hit, hit, dash: the third hit lands', () => {
+  for (const [w, l] of MELEE) for (const dt of STEPS.slice(0, 2)) for (let cps = 5; cps <= 10; cps++) for (const at of [.03, .08, .15, .25]) {
+    const g = rig([[w, l]], [], 500, FIGHT), p = g.s.ranger, C = WEAPONS[w][l - 1].combo; g.tap(C[0].time + .02, dt).tap(C[1].time + .02, dt); g.inp.dash = true; g.run(at, dt); const f = { ...rig(['broom'], [[0, 0]], 500).all[0], x: p.x + 1.6, z: p.z }; g.s.foes.push(f); g.inp.ax = 5;
+    for (let i = 0; i < 6 && !(p.act?.combo === 0); i++) g.tap(1 / cps, dt); const m = `${w} ${l} ${cps} a second, ${at} into the dash`; assert.deepEqual(g.ev('swing').slice(0, 3).map(e => e.combo), [0, 1, 2], m); assert.equal(g.ev('dashattack').length, 0, m); assert.ok(g.ev('hit').some(e => e.heavy) && 500 - f.hp >= C[2].dmg, m);
+  }
+});
+test('clicks with the button never seen up do not add up to a heavy hit, a held one still does', () => {
+  for (const P of [{}, FIGHT]) { const g = rig(['broom'], [], 50, P); g.inp.down = true; for (let i = 0; i < 8; i++) g.tap(.15); g.inp.down = false; g.run(1); assert.equal(g.ev('heavyswing').length + g.ev('charged').length, 0); g.inp.down = true; g.tap(.6); g.tap(.05); g.inp.down = false; g.run(1); assert.equal(g.ev('heavyswing').length, 1, 'charged, then clicked between two frames'); }
+});
+test('dash attack of the hammer and the buster: hits as the weapon crosses the front, everyone on the way, once', () => {
+  for (const w of ['hammer', 'buster']) for (const dt of STEPS) { const D = WEAPONS[w][0].dash, mid = D.from + D.sweep / 2, W = D.lunge.wide, g = rig([w], [[.6, 0], [.3, -W], [1.2, W], [D.lunge.dist, -W], [D.lunge.dist + W, 0], [D.lunge.dist + W + 1, 0]], 50, FIGHT), p = g.s.ranger; p.since = 0; g.tap(dt, dt); assert.equal(p.act.k, 'dash'); let first = null; while (p.act?.k === 'dash') { g.run(dt, dt); if (first == null && g.ev('hit').length) first = p.act.t; } assert.ok(first >= mid - 1e-6 && first < mid + dt + 1e-6, `${w} ${first} ${mid}`); assert.ok(first < D.lunge.to, 'still moving'); assert.deepEqual(g.hurt(), [D.dmg, D.dmg, D.dmg, D.dmg, D.dmg, 0]); }
+  for (const w of ['broom', 'ninja']) { const g = rig([w], [[.6, 0]], 50, FIGHT); g.s.ranger.since = 0; g.tap(.06); assert.ok(g.hurt()[0] > 0, w); }
+});
 test('thieves show it before they grab, and a hit in that time stops them', () => {
   for (const hit of [false, true]) { const g = rig(['broom'], [[4, 0, 'raccoon']]), t = g.s.turtles[0], f = g.all[0]; for (const q of g.s.turtles) q.wait = 1e9; Object.assign(t, { state: 'crawl', x: -5, z: 0, lane: 0 }); f.state = 'in'; while (!g.ev('warn').length) g.run(1 / 60); const at = g.s.t; if (hit) g.s.hit(f, { dmg: 0, x: f.x - 1, z: f.z, src: 'jump' }); g.run(.55); assert.equal(g.ev('grab').length, hit ? 0 : 1); if (!hit) assert.ok(g.s.t - at > .35); }
 });

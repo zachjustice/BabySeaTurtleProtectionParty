@@ -15,7 +15,7 @@ const CLIP = { d: 5.2, y: .1, w: 1.94, h: 2.12, paper: [1.74, 1.86, -.075] };
 // Pictures: middle x and y on the board, width, height. Order is the order Tab goes in.
 const wx = i => -1.85 + i * .925, WY = [1.02, .12, -.78], peg = (i, r) => [wx(i), WY[r], .74, .5];
 export const BOARDS = {
-  attacks: { color: '#83a06a', items: Object.fromEntries(['combo', 'dash', 'jump', 'dashattack', 'slam'].map((id, i) => [id, [wx(i), -.04, .82, 1]])) },
+  attacks: { color: '#83a06a', items: { combo: [-1.66, .27, 1.04, .7], dash: [-.77, -.6, 1.02, .54], jump: [0, .31, .84, .78], dashattack: [.77, -.6, 1.02, .54], slam: [1.68, .31, .84, .78] } }, // up, down, up, down, up: an arrow fits beside every tag
   sorcery: { color: '#7f719f', items: { fireball: [-1.6, .02, 1, 1.16], demon: [-.1, .02, 1.3, 1.22], god: [1.52, 0, 1.42, 1.2] } },
   weapons: { color: '#5a9d99', items: { shovel: peg(0, 0), hammer: peg(1, 0), ninja: peg(2, 0), buster: peg(3, 0), mecha: [wx(4) - .02, .52, .98, 1.3], paintgun: peg(0, 1), gun: peg(1, 1), rocket: peg(2, 1), ball: peg(0, 2), spear: peg(1, 2), boomerang: peg(2, 2), airhorn: peg(3, 2), broom: peg(4, 2) } },
   turtles: { color: '#5b8bb5', items: { faster: [-1.76, .74, .96, .74], sprint: [-.42, .74, .96, .74], heavier: [-1.76, -.5, .9, .82], bite: [-.55, -.5, .92, .82], turret: [.64, -.5, .9, .82], jets: [1.8, -.5, .92, .82] } },
@@ -27,6 +27,7 @@ export const ARROWS = ITEMS.flatMap(i => i.needs.map(n => {
   const [ax, ay, aw, ah] = at(n), [bx, by, bw, bh] = at(i.id), dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy), cut = (w, h) => Math.min(w / 2 / Math.max(Math.abs(dx / l), 1e-3), h / 2 / Math.max(Math.abs(dy / l), 1e-3)), flat = Math.abs(dy) < .1 || i.id === 'mecha', big = !['weapons', 'attacks'].includes(HOME[n]);
   if (i.id === 'mecha' && n === 'rocket') return { from: n, to: i.id, a: [ax + aw * .47, ay], b: [bx - bw * .5, ay], big };
   if (i.id === 'mecha') return { from: n, to: i.id, a: [ax + aw * .36, ay - .06], b: [bx - bw * .3, ay - .2], big };
+  if (HOME[n] === 'attacks') return dy < 0 ? { from: n, to: i.id, a: [bx - .3, .12], b: [bx - .08, -.24], big } : { from: n, to: i.id, a: [ax + .08, -.24], b: [ax + .3, .12], big }; // above the lower picture
   if (i.id === 'bite' && n === 'faster') return { from: n, to: i.id, a: [-1.3, .2], b: [-.84, -.3], big };
   const p = cut(aw, ah) - (flat ? .03 : -.02), q = cut(bw, bh) - (flat ? .03 : .1), D = l - p - q, mid = (p + l - q) / 2, L = Math.max(D, big ? .3 : .22); return { from: n, to: i.id, a: [ax + dx / l * (mid - L / 2), ay + dy / l * (mid - L / 2)], b: [ax + dx / l * (mid + L / 2), ay + dy / l * (mid + L / 2)], big };
 }));

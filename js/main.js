@@ -25,7 +25,7 @@ function begin() { seed = test ? 1 : (Math.random() * 1e9) | 0; sim = startLevel
 function fetchModels() { const L = loadout(flow.player), id = flow.question?.id; if (id) L.weapons.push({ id, level: flow.player.owned[id] }); return view?.load(needed(L)); }
 // Files still on the way get a moment first. #test starts at once.
 async function go() { if (test) return begin(); if (root.inert) return; const from = root.dataset.mode; sound.start(); root.inert = true; await Promise.race([fetchModels(), new Promise(r => setTimeout(r, 1500))]); root.inert = false; if (root.dataset.mode === from) begin(); }
-function quiet() { drop(); sim.ranger.hold = -1; sim.ranger.next = null; } // or a charged hit lands by itself
+function quiet() { drop(); sim.ranger.hold = -1; sim.ranger.next = null; sim.powers.forget(); } // or a charged hit lands by itself
 let lost = false; // the browser took the 3D picture away, so the level waits for it
 function gone(v) { lost = v; $('gone').hidden = !v; $('resume').hidden = v; if (v) pause(true); else if (paused) $('resume').focus({ preventScroll: true }); }
 function pause(v) { if (!play || ended || (lost && !v)) return; paused = v; if (v) quiet(); else drop(); mode(v ? 'paused' : 'play'); $(v ? 'resume' : 'view').focus({ preventScroll: true }); if (!v) sound.start(); }

@@ -7,6 +7,8 @@ const S = Math.sin, K = Math.cos, PI = Math.PI, clamp = (v, a, b) => Math.min(b,
 const SAND = ['#f1e3c2', '#e6d2a4', '#fbf2dc'], FIRE = ['#fff2b0', '#f7a23b', '#e4572e'], SMOKE = ['#6b6258', '#8d8374', '#b3a995'], SPLASH = ['#ffffff', '#cfe9ee', '#a9d2c6'], PAINTS = ['#8a63a8', '#6f4b8f', '#b08acb'];
 const rgba = (g, f) => { const P = g.attributes.position, C = new Uint8Array(P.count * 4), c = new THREE.Color(); for (let i = 0; i < P.count; i++) { const [hex, a] = f(P.getX(i), P.getY(i), P.getZ(i), i), h = c.set(hex).getHex(); C.set([h >> 16, h >> 8 & 255, h & 255, a], i * 4); } g.setAttribute('color', new THREE.BufferAttribute(C, 4, true)); return g; };
 const starShape = (n, R, r) => { const s = new THREE.Shape(); for (let i = 0; i < n * 2; i++) { const a = i * PI / n + PI / 2, q = i % 2 ? r : R; s[i ? 'lineTo' : 'moveTo'](K(a) * q, S(a) * q); } return new THREE.ShapeGeometry(s); };
+// Lays a flat shape on the sand, so a slope doesn't hide part of it. flat: x and z of each corner. off: metres above the sand
+export const drape = (m, flat, ground, x, z, k, off, turn = 0) => { const P = m.geometry.attributes.position, s = S(turn), c = K(turn); for (let i = 0; i < P.count; i++) { const a = flat[i * 2] * k, b = flat[i * 2 + 1] * k, X = x + a * c + b * s, Z = z + b * c - a * s; P.setXYZ(i, X, ground(X, Z) + off, Z); } P.needsUpdate = true; };
 // how each weapon's swing looks: colour of the arc, inner glow, width
 export const SWING = { broom: ['#fffaf0', null, 1], shovel: ['#f2f7f4', null, 1], hammer: ['#dff6f7', '#3fb5c4', 1.1], ninja: ['#a9f2ff', '#19c8ee', .45], buster: ['#fff4d2', '#ff8a4a', 1.5] };
 
@@ -57,7 +59,8 @@ export function createFx({ scene, cam, ground, puff, ringAt }) {
   const lineM = many(new THREE.BoxGeometry(.045, .045, 1), basic({ color: '#fffaf0', transparent: true, opacity: .8, depthWrite: false }), 36, 5), lines = Array.from({ length: 36 }, () => ({ t: 0, x: 0, y: 0, z: 0, yaw: 0, l: 1 })); let li = 0;
   const flameG = rgba(mergeGeometries([new THREE.ConeGeometry(1, 1, 8).rotateX(PI / 2).translate(0, 0, .5).toNonIndexed(), new THREE.ConeGeometry(.55, .62, 7).rotateX(PI / 2).translate(0, .12, .3).toNonIndexed()]), (x, y, z, i) => [i < 48 ? '#f7923b' : '#fff2b0', 0]), flameM = many(flameG, basic({ vertexColors: true }), 32, 4); let flames = 0;
   // cracks where a slam lands
-  const cracks = [0, 1].map(() => { const m = one(starShape(13, 1, .5).rotateX(-PI / 2), basic({ color: '#c6a368', transparent: true, depthWrite: false }), 3); m.t = 0; return m; });
+  const crackAt = [0, 0], crackG = new THREE.BufferGeometry(); { const ix = [], n = 26, R = 4; for (let i = 0; i < n; i++) { const a = i * PI / 13, q = i % 2 ? .5 : 1, e = (i + 1) % n; for (let j = 1; j <= R; j++) { crackAt.push(S(a) * q * j / R, K(a) * q * j / R); const A = i * R + j, B = e * R + j; if (j === 1) ix.push(0, A, B); else ix.push(A - 1, A, B, A - 1, B, B - 1); } } crackG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(crackAt.length / 2 * 3), 3)); crackG.setIndex(ix); } // a star, cut small enough to bend with the sand
+  const cracks = [0, 1].map(() => { const m = one(crackG.clone(), basic({ color: '#c6a368', transparent: true, depthWrite: false }), 3); m.t = 0; return m; });
   const ribbon = createRibbon(scene); 
   const fx = {
     ribbon,
@@ -71,7 +74,7 @@ export function createFx({ scene, cam, ground, puff, ringAt }) {
       puff(x, y + .3, z, big ? 20 : 12, { sp: big ? r * 2.4 : r * 1.8, up: big ? 4 : 2.6, g: 6, r: .12, life: .6, c: FIRE }); if (big) puff(x, y + .5, z, 16, { sp: r * 1.1, up: 2, g: -.8, r: .28, life: 1, c: SMOKE });
     },
     horn(x, z, r) { const y = ground(x, z); for (const [q, l] of [[1, .32], [.92, .44], [.8, .56]]) ringAt(x, y + .5 + q * .3, z, r * q, l, q < .9 ? '#ecc05a' : '#fffaf0'); ringAt(x, y + .05, z, r, .5, '#c14d38'); },
-    crack(x, z, r) { const c = cracks[0].t <= cracks[1].t ? cracks[0] : cracks[1]; c.t = 1.4; c.position.set(x, ground(x, z) + .03, z); c.rotation.y = Math.random() * 6; c.scale.set(r * .62, 1, r * .62); },
+    crack(x, z, r) { const c = cracks[0].t <= cracks[1].t ? cracks[0] : cracks[1]; c.t = 1.4; drape(c, crackAt, ground, x, z, r * .62, .04, Math.random() * 6); },
     dust: (x, z, n, k = 1) => puff(x, ground(x, z) + .06, z, n, { sp: 1.5 * k, up: 1 * k, r: .07 * k, life: .4, c: SAND }),
     paint: (x, y, z, n) => puff(x, y, z, n, { sp: 2.2, up: 1.8, r: .06, life: .45, c: PAINTS }), water: (x, y, z, n, k = 1) => puff(x, y, z, n, { sp: 3 * k, up: 3 * k, r: .13 * k, life: .6, c: SPLASH }),
     reset() { ribbon.clear(); for (const b of booms) { b.life = 0; b.a.visible = b.b.visible = b.c.visible = false; } for (const L of [splats, pops, lines]) for (const q of L) q.t = 0; for (const c of cracks) { c.t = 0; c.visible = false; } },

@@ -65,20 +65,21 @@ export class Sim {
     const p = this.ranger, C = this.C, L = hyp(inp.mx, inp.mz) || 1, heavy = p.act?.k === 'heavy', top = heavy ? 1.2 : p.act && this.arms.combos && p.act.t < (this.arms.of(p.act).link || 9) ? C.runSwinging : p.hold > .16 ? C.runCharging : C.run, m = hyp(inp.mx, inp.mz) > .01 ? 1 : 0;
     const wx = inp.mx / L * top * m, wz = inp.mz / L * top * m, k = 1 - Math.exp(-C.accel * dt); p.vx += (wx - p.vx) * k; p.vz += (wz - p.vz) * k;
     p.x = clamp(p.x + p.vx * dt, C.bounds.x0, C.bounds.x1); p.z = clamp(p.z + p.vz * dt, C.bounds.z0, C.bounds.z1); p.moved += hyp(p.vx, p.vz) * dt;
-    this.clear(p);
+    this.clear(p, dt);
     const ax = inp.ax - p.x, az = inp.az - p.z; if (hyp(ax, az) > .15) p.yaw = p.act ? turn(p.yaw, Math.atan2(ax, az), 7 * dt) : turn(p.yaw, Math.atan2(ax, az), 22 * dt);
   }
-  clear(p) { // out of solid things. Where that would leave the beach, stop beside them on the edge
+  clear(p, dt) { // out of solid things. After a dash in the air (p.over), only once down, and at 9 m/s. Where that would leave the beach, stop beside them on the edge
+    if (p.over) { if (p.y > 0 || !dt) return; const [x, z] = this.powers.stand(p.x, p.z), d = hyp(x - p.x, z - p.z), k = Math.min(1, 9 * dt / (d || 1)); p.x += (x - p.x) * k; p.z += (z - p.z) * k; p.over = k < 1; return; }
     const { solids, bounds: B } = this.C; for (const [x, z, r] of solids) { const dx = p.x - x, dz = p.z - z, d = hyp(dx, dz), q = r + .3; if (d < q && d > 0) { p.x = x + dx / d * q; p.z = z + dz / d * q; } }
     if (p.z >= B.z0 && p.z <= B.z1) return; p.z = clamp(p.z, B.z0, B.z1); for (const [x, z, r] of solids) { const dx = p.x - x, dz = p.z - z, q = r + .3; if (hyp(dx, dz) < q) p.x = x + (dx < 0 ? -1 : 1) * Math.sqrt(q * q - dz * dz); }
   }
   // A press swings at once. A press during a hit is kept, and with Combo attack the next hit starts at that hit's `link`. Holding on charges the heavy hit. A click in a dash is a dash attack, unless the third hit is due.
   swing(dt, inp) {
     const p = this.ranger, A = this.arms, H = A.moves().heavy, fast = A.combos;
-    if (inp.press) { inp.press = false; if (this.powers.strikes()) { p.next = A.third ? 'swat' : 'dash'; p.used = true; if (A.third) p.dashT = 0; } else { p.next = 'swat'; p.used = true; } } // used: this press has had its swing
+    if (inp.press) { const cut = this.powers.strikes(); inp.press = false; p.next = p.hold >= H.charge ? 'heavy' : cut && !A.third ? 'dash' : 'swat'; p.used = true; p.hold = -1; if (cut && A.third) { p.dashT = 0; p.since = 9; } } // used: this press has had its swing. The button may go up and down between two steps, so each press starts a new hold
     if (inp.down) { if (p.hold < 0) p.hold = 0; else { const was = p.hold; p.hold += dt; if (was < H.charge && p.hold >= H.charge) this.emit('charged'); } }
     else if (p.hold >= 0) { if (p.hold >= H.charge) p.next = 'heavy'; else if (!p.used) p.next = 'swat'; p.hold = -1; p.used = false; } else p.used = false;
-    if (p.next === 'dash' && p.act?.k !== 'dash') p.act = null;
+    if (p.next === 'dash' && p.act?.k !== 'dash') p.act = null; if (p.act && A.of(p.act).big) p.hold = Math.min(p.hold, 0); // a hold charges from the end of a big hit, or every combo would end in a free heavy one
     A.lunge(dt, inp); const a = p.act, S = a && A.of(a);
     if (a) { a.t += dt; if (S.reach ? a.t >= S.from && a.t <= S.to : S.radius && a.t >= S.hit && !a.fired) { if (!S.reach) { a.fired = true; this.emit('slam', { x: p.x + Math.sin(p.yaw) * S.ahead, z: p.z + Math.cos(p.yaw) * S.ahead, r: S.radius }); } this.strike(a, S); } if (a.t >= (fast && p.next && S.link || S.time)) p.act = null; }
     if (!p.act && p.next && A.want == null && (p.next === 'dash' || !(p.dashT > 0))) { // without Dash attack a press in a dash waits for its end
