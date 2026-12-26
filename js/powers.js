@@ -67,7 +67,7 @@ export class Powers {
     for (const id of ['dash', 'jump']) { if (on[id] && this.dials[id]) this.kept[id] = s.t + EARLY; on[id] = this.kept[id] >= s.t - 1e-6 && this.ready(id); }
     if (on.jump && !p.air && !p.y) this.leave(inp); else if (on.dash && !p.air?.dive) this.rush(inp); if (p.air) { this.fly(dt, inp); return true; }
     if (p.y > 0) p.y = Math.max(0, p.y - p.fall * dt); p.since += dt; if (!(p.dashT > 0)) return false; p.since = 0;
-    const D = POWERS.dash, at = t => { const u = 1 - Math.max(0, t) / D.time; return D.dist * (1.5 * u - .5 * u * u); }, go = at(p.dashT - dt) - at(p.dashT), x = p.x + this.dir[0] * go, z = p.z + this.dir[1] * go, B = s.C.bounds; if (p.over) { p.x = clamp(x, B.x0, B.x1); p.z = clamp(z, B.z0, B.z1); s.clear(p, dt); } else [p.x, p.z] = this.stand(x, z); p.moved += go; // fastest at the start
+    const D = POWERS.dash, at = t => { const u = 1 - Math.max(0, t) / D.time; return D.dist * (1.5 * u - .5 * u * u); }, go = at(p.dashT - dt) - at(p.dashT), x = p.x + this.dir[0] * go, z = p.z + this.dir[1] * go, B = s.C.bounds; if (p.over) { p.x = clamp(x, B.x0, B.x1); p.z = clamp(z, B.z0, B.z1); s.clear(p, dt); } else this.glide(go); p.moved += go; // fastest at the start
     p.dashT = Math.max(0, p.dashT - dt);
     p.vx = this.dir[0] * s.C.run; p.vz = this.dir[1] * s.C.run; const ax = inp.ax - p.x, az = inp.az - p.z; if (hyp(ax, az) > .15) p.yaw = turn(p.yaw, Math.atan2(ax, az), 22 * dt); return true;
   }
@@ -75,6 +75,10 @@ export class Powers {
   spend(id, on) { const d = this.dials[id]; d.cool = d.wait = POWERS[id].wait; d.on = on; }
   drop() { const p = this.sim.ranger; p.act = p.next = null; p.hold = -1; } // forget a swing or a charge
   forget() { this.kept = {}; this.early = this.sim.arms.tap = 0; } // no kept press goes on after a pause
+  glide(go) { // a dash on the ground, in small steps: slides along solid things as walking does, never further than the step, and stops where it would end deeper in one
+    const s = this.sim, p = s.ranger, { bounds: B, solids } = s.C, n = Math.ceil(go / .05), step = go / n, deep = () => Math.max(0, ...solids.map(([x, z, r]) => r + .3 - hyp(p.x - x, p.z - z)));
+    for (let i = 0; i < n; i++) { const { x, z } = p, was = deep(); p.x = clamp(x + this.dir[0] * step, B.x0, B.x1); p.z = clamp(z + this.dir[1] * step, B.z0, B.z1); s.clear(p); const d = hyp(p.x - x, p.z - z), k = step / d; if (k < 1) { p.x = x + (p.x - x) * k; p.z = z + (p.z - z) * k; } if (deep() > was + .002) { p.x = x; p.z = z; return; } }
+  }
   stand(x, z) { // nearest spot the ranger can stand on
     const { bounds: B, solids } = this.sim.C; for (let i = 0; i < 6; i++) { x = clamp(x, B.x0, B.x1); z = clamp(z, B.z0, B.z1); let ok = true; for (const [sx, sz, r] of solids) { const dx = x - sx, dz = z - sz, d = hyp(dx, dz), q = r + .301; if (d >= q - .001) continue; ok = false; if (d > .001 && i < 3) { x = sx + dx / d * q; z = sz + dz / d * q; } else z = sz - Math.sign(sz) * Math.sqrt(q * q - dx * dx); } if (ok) break; } return [x, z];
   }

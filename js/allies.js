@@ -20,7 +20,7 @@ function stepDemon(P, d, dt) {
   }
   const dx = gx - d.x, dz = gz - d.z, L = hyp(dx, dz), v = L > .15 ? Math.min(sp, L * 5) : 0, k = 1 - Math.exp(-9 * dt); d.vx += ((L ? dx / L : 0) * v - d.vx) * k; d.vz += ((L ? dz / L : 0) * v - d.vz) * k;
   for (const o of P.demons) if (o !== d) { const ax = d.x - o.x, az = d.z - o.z, r = hyp(ax, az); if (r < .9) { d.vx += (r > .01 ? ax / r : 1) * (.9 - r) * 20 * dt; d.vz += (r > .01 ? az / r : 0) * (.9 - r) * 20 * dt; } }
-  d.x += d.vx * dt; d.z += d.vz * dt; if (fly) { const B = s.C.bounds; d.x = clamp(d.x, B.x0, B.x1); d.z = clamp(d.z, B.z0 - 1.5, B.z1 + 1.5); } else [d.x, d.z] = P.stand(d.x, d.z);
+  const nx = d.x + d.vx * dt, nz = d.z + d.vz * dt; if (fly) { const B = s.C.bounds; d.x = clamp(nx, B.x0, B.x1); d.z = clamp(nz, B.z0 - 1.5, B.z1 + 1.5); } else { const [x, z] = d.way || P.stand(nx, nz), q = hyp(x - d.x, z - d.z), k = Math.min(1, 9 * dt / (q || 1)); d.x += (x - d.x) * k; d.z += (z - d.z) * k; d.way = k < 1 ? [x, z] : null; } // way: at the beach edge the free spot can be across a solid thing. Go there at 9 m/s, not at once
   d.y += (y - d.y) * Math.min(1, 8 * dt); if (face) d.yaw = turn(d.yaw, Math.atan2(face.x - d.x, face.z - d.z), 10 * dt); else if (hyp(d.vx, d.vz) > .3) d.yaw = turn(d.yaw, Math.atan2(d.vx, d.vz), 8 * dt);
 }
 // god. First cast is the tsunami, the next the water gun, and so on.
