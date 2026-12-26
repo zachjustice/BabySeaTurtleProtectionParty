@@ -15,15 +15,15 @@ const near = w => w.range * 1.5 / 2.15, far = w => w.range * 2.1 / 2.15; // wher
 // paint is for a thief nothing else reaches: a short burst on the way there, never instead of a hit
 const spray = (w, all, f, d) => w.id !== 'paintgun' || !!f.held && d > 3.5 && !all.some(o => !CONTROL.has(o.id) && !(o.cool > .5) && d < far(o));
 // weapon to use on f, d metres away: a control weapon first if it helps, then the best one. If none reaches, the longest. -1: all reloading
-const best = (s, f, d, tried) => {
-  const all = s.arms.list, only = all.every(w => CONTROL.has(w.id)), fresh = !(f.slowT > 0) && !(f.stunT > 0) && !tried.has(f);
+const best = (s, f, d, tried, B) => {
+  const can = s.arms.list.filter(w => !(w.level <= B.shuns?.[w.id])), all = can.length ? can : s.arms.list, only = all.every(w => CONTROL.has(w.id)), fresh = !(f.slowT > 0) && !(f.stunT > 0) && !tried.has(f);
   const L = all.filter(w => !(w.cool > .5) && (only || !CONTROL.has(w.id) || fresh && spray(w, all, f, d))), R = L.filter(w => d < far(w)), v = w => worth(w) + (CONTROL.has(w.id) && !only ? 1e6 : 0);
-  return all.indexOf(R.length ? R.reduce((a, b) => v(b) > v(a) ? b : a) : L.reduce((a, b) => !a || b.range > a.range ? b : a, null));
+  return s.arms.list.indexOf(R.length ? R.reduce((a, b) => v(b) > v(a) ? b : a) : L.reduce((a, b) => !a || b.range > a.range ? b : a, null));
 };
 const ready = (s, id) => s.powers.dials[id] && !(s.powers.dials[id].cool > 0) && !(s.powers.dials[id].on > 0);
 // The attack moves, for bots with `moves`: chances to think of one, for each target. follow: also of the click in it. drop: chance to click again too late for the combo.
 // lag: seconds from the start of a dash or a jump to the click. cancel: dashes out of the end of a swing. They use what is owned and nothing else.
-const DASH = POWERS.dash.speed * POWERS.dash.time, LEAP = POWERS.jump.reach + POWERS.slam.reach, live = f => !f.safe && !f.dead;
+const DASH = POWERS.dash.dist, LEAP = POWERS.jump.reach + POWERS.slam.reach, live = f => !f.safe && !f.dead;
 // what to do about f, d metres away: 'dash', 'jump' or null
 function move(s, B, f, d, will) {
   const p = s.ranger, a = p.act, M = a && s.arms.of(a), S = s.arms.moves(), dash = will.dash && ready(s, 'dash'), jump = will.jump && ready(s, 'jump'), strike = s.powers.lv('dashattack') && S.dash;
@@ -40,7 +40,7 @@ export function play(seed, B, cfg, s = new Sim(seed, cfg || {})) {
       if (!focus || !chase(focus, B)) { focus = null; if (L.length) { wait += dt; if (wait > B.react) { L.sort((a, b) => (b.held ? b.held.danger : .2) * 4 - (a.held ? a.held.danger : .2) * 4 + Math.hypot(a.x - p.x, a.z - p.z) * .4 - Math.hypot(b.x - p.x, b.z - p.z) * .4); focus = L[0]; wait = 0; if (B.moves) roll(); } } else wait = 0; }
       if (focus) {
         const dx = focus.x - p.x, dz = focus.z - p.z, d = Math.hypot(dx, dz); inp.ax = focus.x + Math.sin(s.t * 3) * B.wobble; inp.az = focus.z + Math.cos(s.t * 2.3) * B.wobble;
-        const i = best(s, focus, d, tried); if (press <= 0 && swap <= 0 && i >= 0 && i !== s.arms.i) { inp.slot = i; swap = .2 + B.react * .2; }
+        const i = best(s, focus, d, tried, B); if (press <= 0 && swap <= 0 && i >= 0 && i !== s.arms.i) { inp.slot = i; swap = .2 + B.react * .2; }
         const w = s.arms.now, soft = CONTROL.has(w.id), go = w.id === 'paintgun' && s.arms.list.find(o => !CONTROL.has(o.id)) || w; if (d > near(go)) { inp.mx = dx / d; inp.mz = dz / d; } cool -= dt;
         // in the air, or in a dash and just after, one click at the right moment is the attack
         const V = B.moves, combos = s.arms.combos, strike = V && s.powers.lv('dashattack') && s.arms.moves().dash, dive = V && s.powers.lv('slam') && p.air, inDash = strike && s.powers.dashing && p.act?.k !== 'dash';
@@ -59,8 +59,9 @@ export function play(seed, B, cfg, s = new Sim(seed, cfg || {})) {
   }
   return { saved: s.saved, t: s.t, pay: s.pay().total, ...log };
 }
+// shuns: { weapon: rank } they can't aim up to that rank, so it stays on its hook if there is anything else. A new player with a handgun saves fewer turtles than with the broom.
 export const SKILL = {
-  new: { act: true, finish: true, react: 1.6, wobble: 1.3, heavy: .2, cool: .7, moves: { dash: .35, jump: .25, follow: .4, drop: .5, lag: .2 } },
+  new: { act: true, finish: true, shuns: { gun: 1 }, react: 1.6, wobble: 1.3, heavy: .2, cool: .7, moves: { dash: .35, jump: .25, follow: .4, drop: .5, lag: .2 } },
   average: { act: true, finish: true, react: .6, wobble: .5, heavy: .4, cool: .3, moves: { dash: .8, jump: .7, follow: .9, drop: .1, lag: .1 } },
   expert: { act: true, finish: true, react: .25, wobble: .15, heavy: .6, cool: .15, cancel: true, moves: { dash: 1, jump: 1, follow: 1, drop: 0, lag: .05 } },
 };

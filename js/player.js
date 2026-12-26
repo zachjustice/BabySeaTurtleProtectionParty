@@ -1,6 +1,7 @@
 // The saved player. Every function returns a new player and leaves the old one alone.
 // rounds counts finished levels, so one result can't pay twice.
-// { v, money, level, rounds, owned: { id: level }, picks: { demon: ['melee', ...] }, slots: [id|null, id|null, id|null] }
+// rev: which rules clean() last fitted the save to. Missing in saves from before it.
+// { v, rev, money, level, rounds, owned: { id: level }, picks: { demon: ['melee', ...] }, slots: [id|null, id|null, id|null] }
 import { ATTACKS, FIRST, ITEM, ITEMS, SLOTS, isWeapon, maxLevel } from './catalog.js';
 import { levelCfg } from './levels.js';
 import { Sim } from './sim.js';
@@ -8,7 +9,8 @@ const KEY = 'turtle-party.player';
 const copy = p => ({ ...p, owned: { ...p.owned }, picks: Object.fromEntries(Object.entries(p.picks).map(([k, v]) => [k, [...v]])), slots: [...p.slots] });
 const whole = (v, lo, hi) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.floor(v))) : lo;
 const RUN = [100, 175, 275]; // what Run faster cost
-export const newPlayer = () => ({ v: 1, money: 0, level: 1, rounds: 0, owned: { broom: 1 }, picks: {}, slots: ['broom', null, null] });
+const REV = 2, EASED = 6; // a save from before Attacks starts at this level or lower, or it could fail for good with nothing it can afford
+export const newPlayer = () => ({ v: 1, rev: REV, money: 0, level: 1, rounds: 0, owned: { broom: 1 }, picks: {}, slots: ['broom', null, null] });
 export const owned = (p, id) => p.owned[id] || 0;
 // store
 // A closed category only stops buying. What is owned already keeps working.
@@ -48,7 +50,9 @@ export function clean(raw) { // repairs anything a saved file can hold
   p.money = whole(raw.money, 0, 1e9); p.level = whole(raw.level, 1, 999); p.rounds = whole(raw.rounds, 0, 1e9);
   for (const i of ITEMS) { const n = whole(raw.owned?.[i.id], 0, maxLevel(i.id)); if (n) p.owned[i.id] = n; }
   // Saves from before Attacks: the old jump slam was a jump and its attack in one, the Buster Sword came with a combo, and Run faster is paid back.
+  const early = !(raw.rev >= REV) && (p.owned.dash && !p.owned.combo || whole(raw.owned?.run, 0, RUN.length) || ITEMS.some(i => i.branch !== FIRST && !i.free && p.owned[i.id])); // nobody gets these without every attack now
   if (p.owned.slam) for (const id of ATTACKS) p.owned[id] = 1; if (p.owned.dash || p.owned.buster) p.owned.combo = 1;
+  if (early && missing(p).length) p.level = Math.min(p.level, EASED); // once: the new player has rev, so a level won later stays
   for (let i = whole(raw.owned?.run, 0, RUN.length); i > 0; i--) p.money += RUN[i - 1];
   for (const i of ITEMS) if (i.options && p.owned[i.id]) { const ok = i.options.map(o => o.id), had = Array.isArray(raw.picks?.[i.id]) ? raw.picks[i.id] : []; p.picks[i.id] = Array.from({ length: p.owned[i.id] }, (_, k) => ok.includes(had[k]) ? had[k] : ok[0]); }
   if (Array.isArray(raw.slots)) p.slots = Array.from({ length: SLOTS }, (_, k) => { const id = raw.slots[k]; return typeof id === 'string' && isWeapon(id) && p.owned[id] && raw.slots.indexOf(id) === k ? id : null; });
