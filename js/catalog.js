@@ -5,16 +5,24 @@
 // options: the buyer picks one at each purchase. key: button that uses it in a level.
 // model: slot in js/slots.js.
 export const SLOTS = 3;
-export const BRANCHES = [{ id: 'weapons', name: 'Weapons' }, { id: 'sorcery', name: 'Sorcery' }, { id: 'turtles', name: 'Turtles' }, { id: 'legs', name: 'Legs' }, { id: 'beach', name: 'Beach' }];
+// Attacks come first. Every other branch opens once all of them are owned: isOpen() in player.js.
+export const FIRST = 'attacks';
+export const BRANCHES = [{ id: FIRST, name: 'Attacks' }, { id: 'weapons', name: 'Weapons' }, { id: 'sorcery', name: 'Sorcery' }, { id: 'turtles', name: 'Turtles' }, { id: 'beach', name: 'Beach' }];
 const W = (id, name, needs, price, text, o = {}) => ({ id, name, branch: 'weapons', slot: 'weapon', needs, price, text, model: id, ...o });
 const A = (id, branch, name, needs, price, text, o = {}) => ({ id, name, branch, slot: 'auto', needs, price, text, model: null, ...o });
 export const ITEMS = [
   W('broom', 'Broom', [], [0], ['Click to swat, hold for a heavy hit'], { free: true }),
+  // attacks, in order: each opens the next
+  A('combo', FIRST, 'Combo attack', [], [150], ['Click three times: the third hit is the big one'], { key: 'Click' }),
+  A('dash', FIRST, 'Dash', ['combo'], [200], ['Dash out of anything, even a swing'], { key: 'Space' }),
+  A('jump', FIRST, 'Jump', ['dash'], [250], ['Leap where you aim and shove whoever is there'], { key: 'F' }),
+  A('dashattack', FIRST, 'Dash attack', ['jump'], [275], ['Click in a dash to strike right through them'], { key: 'Click' }),
+  A('slam', FIRST, 'Jump attack', ['dashattack'], [325], ['Click in the air to dive onto a crowd'], { key: 'Click' }),
   // melee
   W('shovel', 'Shovel', [], [150, 250, 400], ['Hits harder than the broom', 'Hits even harder', 'Hits hardest']),
   W('hammer', 'Two-handed hammer', ['shovel'], [350], ['Enemies you hit crash into others']),
   W('ninja', 'Ninja sword', ['hammer'], [500], ['Cuts through a crowd']),
-  W('buster', 'Giant Buster Sword', ['ninja'], [750], ['Huge swings in a three-hit combo']),
+  W('buster', 'Giant Buster Sword', ['ninja'], [750], ['Huge swings that reach the furthest']),
   // the rest
   W('airhorn', 'Air horn', [], [150, 250, 400], ['Stuns everyone close to you', 'Reaches further, stuns longer', 'Reaches furthest, stuns longest']),
   W('paintgun', 'Paint gun', [], [200], ['Slows enemies down']),
@@ -35,16 +43,13 @@ export const ITEMS = [
   A('bite', 'turtles', 'Bite', ['faster', 'heavier'], [250], ['Each turtle can bite itself free once']),
   A('turret', 'turtles', 'Little turrets', ['bite'], [350, 500, 750], ['Paint turrets slow nearby enemies', 'Pellet turrets hurt them', 'Laser turrets hurt them more'], { model: 'turret_paint', models: ['turret_paint', 'turret_pellet', 'turret_laser'] }),
   A('jets', 'turtles', 'Jet boosters', ['turret'], [700], ['Turtles blast off when an enemy is close'], { model: 'jets' }),
-  // legs
-  A('run', 'legs', 'Run faster', [], [100, 175, 275], ['Get there in time']),
-  A('dash', 'legs', 'Dash', ['run'], [300], ['Short burst of speed'], { key: 'Space' }),
-  A('slam', 'legs', 'Jump slam', ['dash'], [600], ['Jump, then dive where you aim'], { key: 'F' }),
   // beach
   A('headstart', 'beach', 'Head start', [], [200], ['Turtles start closer to the sea']),
   A('gopro', 'beach', 'GoPro', [], [150, 275, 425], ['Live-stream for more money per turtle'], { model: 'gopro' }),
   A('snack', 'beach', 'Snack trap', [], [200, 350], ['Holds raccoons', 'Holds gulls too'], { model: 'snack' }),
   A('poison', 'beach', 'Poison snack', ['snack'], [350, 500], ['Raccoons that eat one leave', 'Gulls that eat one leave too'], { model: 'snack_poison' }),
 ];
+export const ATTACKS = ITEMS.filter(i => i.branch === FIRST).map(i => i.id);
 export const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
 export const maxLevel = id => ITEM[id].price.length;
 export const isWeapon = id => ITEM[id]?.slot === 'weapon';

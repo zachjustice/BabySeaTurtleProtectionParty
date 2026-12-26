@@ -9,11 +9,11 @@ export const CFG = {
   turtles: 12, apart: 2, path: { off: 1.8, wind: .5, loose: .35, space: .85 }, crawl: .5, hurry: 1.35, nest: [-16.3, -.4],
   // while clock is 0, level 1: slower turtles, just as close together. One visitor at a time needs that long to take enough of them from a player who does nothing
   early: { apart: 3, crawl: .35 },
-  run: 5.6, runCharging: 3.1, accel: 16,
+  run: 5.6, runCharging: 3.1, runSwinging: 4.2, accel: 16,
   swat: { time: .34, from: .05, to: .19, sweep: .12, half: 1.15, reach: 2.15, dmg: 1 },
   heavy: { charge: .45, time: .52, hit: .12, ahead: 1.35, radius: 1.85, rest: 2.5, dmg: 3 },
   gull: { fly: 6.5, dive: 1.75, from: 4.2, reach: .8, hold: 2, r: .55, hp: 1 },
-  raccoon: { run: 3.6, circle: 3.3, ring: 1.55, hold: 2.6, away: 2.9, r: .45, hp: 1 },
+  raccoon: { warn: .4, run: 3.6, circle: 3.3, ring: 1.55, hold: 2.6, away: 2.9, r: .45, hp: 1 },
   teen: { walk: 2.1, hp: 3, r: .4, bored: 8, spots: [[-4.4, -5.1], [-5.9, -5.1], [-5.2, -3.8]] },
   // gap: seconds between visitors
   active: 1, first: 4, gap: () => .3,
@@ -62,40 +62,47 @@ export class Sim {
   }
   // ranger
   move(dt, inp) {
-    const p = this.ranger, C = this.C, L = hyp(inp.mx, inp.mz) || 1, heavy = p.act?.k === 'heavy', top = heavy ? 1.2 : p.hold > .16 ? C.runCharging : C.run, m = hyp(inp.mx, inp.mz) > .01 ? 1 : 0;
+    const p = this.ranger, C = this.C, L = hyp(inp.mx, inp.mz) || 1, heavy = p.act?.k === 'heavy', top = heavy ? 1.2 : p.act && this.arms.combos && p.act.t < (this.arms.of(p.act).link || 9) ? C.runSwinging : p.hold > .16 ? C.runCharging : C.run, m = hyp(inp.mx, inp.mz) > .01 ? 1 : 0;
     const wx = inp.mx / L * top * m, wz = inp.mz / L * top * m, k = 1 - Math.exp(-C.accel * dt); p.vx += (wx - p.vx) * k; p.vz += (wz - p.vz) * k;
     p.x = clamp(p.x + p.vx * dt, C.bounds.x0, C.bounds.x1); p.z = clamp(p.z + p.vz * dt, C.bounds.z0, C.bounds.z1); p.moved += hyp(p.vx, p.vz) * dt;
-    this.clear(p);
+    this.clear(p, dt);
     const ax = inp.ax - p.x, az = inp.az - p.z; if (hyp(ax, az) > .15) p.yaw = p.act ? turn(p.yaw, Math.atan2(ax, az), 7 * dt) : turn(p.yaw, Math.atan2(ax, az), 22 * dt);
   }
-  clear(p) { // out of solid things. Where that would leave the beach, stop beside them on the edge
+  clear(p, dt) { // out of solid things. After a dash in the air (p.over), only once down, and at 9 m/s. Where that would leave the beach, stop beside them on the edge
+    if (p.over) { if (p.y > 0 || !dt) return; const [x, z] = this.powers.stand(p.x, p.z), d = hyp(x - p.x, z - p.z), k = Math.min(1, 9 * dt / (d || 1)); p.x += (x - p.x) * k; p.z += (z - p.z) * k; p.over = k < 1; return; }
     const { solids, bounds: B } = this.C; for (const [x, z, r] of solids) { const dx = p.x - x, dz = p.z - z, d = hyp(dx, dz), q = r + .3; if (d < q && d > 0) { p.x = x + dx / d * q; p.z = z + dz / d * q; } }
     if (p.z >= B.z0 && p.z <= B.z1) return; p.z = clamp(p.z, B.z0, B.z1); for (const [x, z, r] of solids) { const dx = p.x - x, dz = p.z - z, q = r + .3; if (hyp(dx, dz) < q) p.x = x + (dx < 0 ? -1 : 1) * Math.sqrt(q * q - dz * dz); }
   }
+  // A press swings at once. A press during a hit is kept, and with Combo attack the next hit starts at that hit's `link`. Holding on charges the heavy hit. A click in a dash is a dash attack, unless the third hit is due.
   swing(dt, inp) {
-    const p = this.ranger, C = this.arms.moves();
-    if (inp.press) { inp.press = false; if (!inp.down && p.hold < 0) p.next = 'swat'; }
-    if (inp.down) { if (p.hold < 0) p.hold = 0; else { const was = p.hold; p.hold += dt; if (was < C.heavy.charge && p.hold >= C.heavy.charge) this.emit('charged'); } }
-    else if (p.hold >= 0) { p.next = p.hold >= C.heavy.charge ? 'heavy' : 'swat'; p.hold = -1; }
-    if (p.act) { p.act.t += dt; const a = p.act, S = C[a.k]; if (a.k === 'swat' ? a.t >= S.from && a.t <= S.to : a.t >= S.hit && !a.fired) { if (a.k === 'heavy') { a.fired = true; this.emit('slam', { x: p.x + Math.sin(p.yaw) * S.ahead, z: p.z + Math.cos(p.yaw) * S.ahead }); } this.strike(a); } if (a.t >= S.time) p.act = null; }
-    if (!p.act && p.next && this.arms.want == null) { p.side = -p.side; p.act = { k: p.next, t: 0, hit: new Set(), side: p.side, id: this.arms.now.id }; this.arms.begin(p.act); this.emit(p.next === 'heavy' ? 'heavyswing' : 'swing'); p.next = null; }
+    const p = this.ranger, A = this.arms, H = A.moves().heavy, fast = A.combos;
+    if (inp.press) { const cut = this.powers.strikes(); inp.press = false; p.next = p.hold >= H.charge ? 'heavy' : cut && !A.third ? 'dash' : 'swat'; p.used = true; p.hold = -1; if (cut && A.third) { p.dashT = 0; p.since = 9; } } // used: this press has had its swing. The button may go up and down between two steps, so each press starts a new hold
+    if (inp.down) { if (p.hold < 0) p.hold = 0; else { const was = p.hold; p.hold += dt; if (was < H.charge && p.hold >= H.charge) this.emit('charged'); } }
+    else if (p.hold >= 0) { if (p.hold >= H.charge) p.next = 'heavy'; else if (!p.used) p.next = 'swat'; p.hold = -1; p.used = false; } else p.used = false;
+    if (p.next === 'dash' && p.act?.k !== 'dash') p.act = null; if (p.act && A.of(p.act).big) p.hold = Math.min(p.hold, 0); // a hold charges from the end of a big hit, or every combo would end in a free heavy one
+    A.lunge(dt, inp); const a = p.act, S = a && A.of(a);
+    if (a) { a.t += dt; if (S.reach ? a.t >= S.from && a.t <= S.to : S.radius && a.t >= S.hit && !a.fired) { if (!S.reach) { a.fired = true; this.emit('slam', { x: p.x + Math.sin(p.yaw) * S.ahead, z: p.z + Math.cos(p.yaw) * S.ahead, r: S.radius }); } this.strike(a, S); } if (a.t >= (fast && p.next && S.link || S.time)) p.act = null; }
+    if (!p.act && p.next && A.want == null && (p.next === 'dash' || !(p.dashT > 0))) { // without Dash attack a press in a dash waits for its end
+      const k = p.next; p.next = null; p.side = -p.side; p.act = { k, t: 0, hit: new Set(), side: p.side, id: A.now.id }; A.begin(p.act); if (fast || k === 'dash') p.yaw = A.aim(inp)[0];
+      if (k === 'dash') { p.dashT = 0; this.emit('dashattack', { x: p.x, z: p.z, id: A.now.id }); } else { const big = !!A.of(p.act).big; this.emit(k === 'heavy' ? 'heavyswing' : 'swing', fast ? { combo: p.act.combo, big } : {}); }
+    }
   }
-  sweep(t) { const S = this.arms.moves().swat, u = clamp((t - S.from) / S.sweep, 0, 1); return S.half * (2 * u * u * (3 - 2 * u) - 1); } // broom angle from facing
-  strike(a) {
-    const p = this.ranger, S = this.arms.moves()[a.k], fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+  sweep(t, S = this.arms.moves().swat) { const u = clamp((t - S.from) / S.sweep, 0, 1); return S.half * (2 * u * u * (3 - 2 * u) - 1); } // broom angle from facing
+  strike(a, S) {
+    const p = this.ranger, fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), heavy = a.k === 'heavy' || !!S.big;
     for (const f of this.foes) {
       if (a.hit.has(f) || f.safe || f.y > 2.5) continue; const r = this.C[f.kind].r; let hit;
-      if (a.k === 'heavy') hit = hyp(f.x - p.x - fx * S.ahead, f.z - p.z - fz * S.ahead) < S.radius + r;
-      else { const dx = f.x - p.x, dz = f.z - p.z, d = hyp(dx, dz); const rel = d < .7 ? 0 : wrap(Math.atan2(dx, dz) - p.yaw), slack = Math.atan2(r, Math.max(d, .5)); hit = d < S.reach + r && Math.abs(rel) < S.half + slack && rel * a.side - slack <= this.sweep(a.t); }
-      if (hit) { a.hit.add(f); const heavy = a.k === 'heavy'; this.hit(f, { dmg: S.dmg, x: p.x, z: p.z, push: S.push, heavy, src: this.arms.now.id }); this.arms.struck(f, heavy); }
+      if (!S.reach) hit = hyp(f.x - p.x - fx * S.ahead, f.z - p.z - fz * S.ahead) < S.radius + r;
+      else { const dx = f.x - p.x, dz = f.z - p.z, d = hyp(dx, dz); const rel = d < .7 ? 0 : wrap(Math.atan2(dx, dz) - p.yaw), slack = Math.atan2(r, Math.max(d, .5)); hit = d < S.reach + r && Math.abs(rel) < S.half + slack && rel * a.side - slack <= this.sweep(a.t, S); }
+      if (hit) { a.hit.add(f); this.hit(f, { dmg: S.dmg, x: p.x, z: p.z, push: S.push, heavy, still: S.still, src: this.arms.now.id }); this.arms.struck(f, S); }
     }
   }
   // Every way to hurt an enemy ends here. dmg, x and z (where it came from), src (item id).
-  // push: m/s. heavy: counts as a heavy hit. light: no flinch, keeps its turtle. slow: [pace, seconds], a weaker one is ignored. stun: seconds. paint: no flash.
+  // push: m/s. heavy: counts as a heavy hit. light: no flinch, keeps its turtle. slow: [pace, seconds], a weaker one is ignored. stun: seconds. paint: no flash. still: seconds of flinch, if longer than usual.
   hit(f, o) {
     if (f.safe || f.dead) return false; const heavy = !!o.heavy; if (o.slow) { const [k, t] = o.slow, on = f.slowT > 0; if (!on || k < f.slow) { f.slow = k; f.slowT = t; } else if (k === f.slow) f.slowT = Math.max(f.slowT, t); }
     f.hp -= o.dmg || 0; if (o.dmg > 0) this.stats.hits++; if (!o.light) f.flash = .09; else if (!o.paint && !(this.t < f.lit)) { f.flash = .04; f.lit = this.t + .25; } const out = f.hp <= 1e-6;
-    if (out || !o.light) { const dx = f.x - o.x, dz = f.z - o.z, d = hyp(dx, dz) || 1, push = o.push ?? (heavy ? 11 : 5.5), t = f.held; f.vx = dx / d * push; f.vz = dz / d * push; this.release(f); if (t) this.powers.freed(t, o.src); f.most = 0; f.t = 0; f.state = out ? 'stun' : 'flinch'; }
+    if (out || !o.light) { const dx = f.x - o.x, dz = f.z - o.z, d = hyp(dx, dz) || 1, push = o.push ?? (heavy ? 11 : 5.5), t = f.held; f.vx = dx / d * push; f.vz = dz / d * push; this.release(f); if (t) this.powers.freed(t, o.src); f.most = 0; f.t = 0; f.still = o.still || 0; f.state = out ? 'stun' : 'flinch'; }
     if (out) { f.safe = true; f.stunT = 0; this.rest(heavy); if (heavy) this.gone++; this.stats.defeated++; this.stats.by[o.src] = (this.stats.by[o.src] || 0) + 1; this.emit('defeat', { x: f.x, y: f.y, z: f.z, kind: f.kind, src: o.src }); } else if (o.stun) f.stunT = Math.max(f.stunT || 0, o.stun);
     this.emit('hit', { x: f.x, y: f.y, z: f.z, heavy, light: !!o.light, kind: f.kind, src: o.src, out }); return true;
   }
@@ -148,22 +155,23 @@ export class Sim {
   lose(f) { const t = f.held; t.state = 'lost'; t.t = 0; f.state = 'gone'; f.t = 0; f.safe = true; this.rest(false); this.emit('lost', { x: t.x, z: t.z, y: t.y }); }
   do_gull(f, dt) {
     const G = this.C.gull, T = f.target; f.t += dt; this.slide(f, dt); if (f.state === 'hold') this.apart(f, dt, 2.6, 2.5);
-    if (f.state === 'in') { if (!T || !this.ok(T)) f.target = this.pick(f, t => (t.state === 'block' ? 4 : 0) - (this.foes.some(o => o !== f && o.kind === 'gull' && hyp((o.target || o).x - t.x, (o.target || o).z - t.z) < 2.2) ? 3 : 0) + Math.min(5, hyp(t.x - this.ranger.x, t.z - this.ranger.z)) * .5); if (!f.target) { this.go(f, -8, f.z > 0 ? 9 : -9, G.fly * .5, dt); f.y += (4.5 - f.y) * dt; return; } const d = this.go(f, f.target.x, f.target.z, G.fly, dt, 5); f.y += (3.8 - f.y) * 2 * dt; if (d < G.from) { f.state = 'dive'; f.t = 0; f.x0 = f.x; f.z0 = f.z; f.from = f.y; this.emit('dive', { x: f.x, z: f.z }); } }
-    else if (f.state === 'dive') { if (!T || !this.ok(T)) { f.state = 'in'; f.target = null; return; } const u = clamp(f.t / G.dive, 0, 1), a = Math.atan2(T.x - f.x0, T.z - f.z0), w = 1 - (1 - u) ** 2, X = T.x - Math.sin(a) * G.reach, Z = T.z - Math.cos(a) * G.reach; f.yaw = turn(f.yaw, a, 6 * dt); f.x = f.x0 + (X - f.x0) * w; f.z = f.z0 + (Z - f.z0) * w; f.y = f.from + (.55 - f.from) * u * u * (3 - 2 * u); if (u >= 1) this.grab(f, T); }
+    if (f.state === 'in') { if (!T || !this.ok(T)) f.target = this.pick(f, t => (t.state === 'block' ? 4 : 0) - (this.foes.some(o => o !== f && o.kind === 'gull' && hyp((o.target || o).x - t.x, (o.target || o).z - t.z) < 2.2) ? 3 : 0) + Math.min(5, hyp(t.x - this.ranger.x, t.z - this.ranger.z)) * .5); if (!f.target) { this.go(f, -8, f.z > 0 ? 9 : -9, G.fly * .5, dt); f.y += (4.5 - f.y) * dt; return; } const d = this.go(f, f.target.x, f.target.z, G.fly, dt, 5); f.y += (3.8 - f.y) * 2 * dt; if (d < G.from) { f.state = 'dive'; f.t = 0; f.warned = false; f.x0 = f.x; f.z0 = f.z; f.from = f.y; this.emit('dive', { x: f.x, z: f.z }); } }
+    else if (f.state === 'dive') { if (!T || !this.ok(T)) { f.state = 'in'; f.target = null; return; } if (!f.warned && f.t > G.dive - .4) { f.warned = true; this.emit('warn', { x: f.x, z: f.z, y: f.y, kind: f.kind }); } const u = clamp(f.t / G.dive, 0, 1), a = Math.atan2(T.x - f.x0, T.z - f.z0), w = 1 - (1 - u) ** 2, X = T.x - Math.sin(a) * G.reach, Z = T.z - Math.cos(a) * G.reach; f.yaw = turn(f.yaw, a, 6 * dt); f.x = f.x0 + (X - f.x0) * w; f.z = f.z0 + (Z - f.z0) * w; f.y = f.from + (.55 - f.from) * u * u * (3 - 2 * u); if (u >= 1) this.grab(f, T); }
     else if (f.state === 'hold') { f.y += (1.55 - f.y) * 4 * Math.min(1, f.t * 3.5) * dt; f.yaw = turn(f.yaw, .14 + clamp(wrap(f.yaw - .14), -1, 1), 5 * dt); this.carry(f, Math.max(0, f.y - .5), G.reach); this.fuse(f, G.hold - f.t + 1.07); if (f.t > G.hold) { f.state = 'away'; f.t = 0; this.emit('away', { x: f.x, z: f.z }); } }
     else if (f.state === 'away') { f.y += (f.t < .9 ? .5 : 3) * dt; f.yaw = turn(f.yaw, f.z > 0 ? 0 : Math.PI, 4 * dt); f.x += Math.sin(f.yaw) * 2.6 * dt; f.z += Math.cos(f.yaw) * 2.6 * dt; this.carry(f, f.y - .5, G.reach); this.fuse(f, 1.07 - f.t); if (f.y > 2.5) this.lose(f); }
     else if (f.state === 'gone') { f.y += 3.4 * dt; f.yaw = turn(f.yaw, f.z > 0 ? 0 : Math.PI, 4 * dt); f.x += Math.sin(f.yaw) * 4 * dt; f.z += Math.cos(f.yaw) * 4 * dt; this.carry(f, f.y - .5, G.reach); if (f.y > 9) this.leave(f); }
-    else if (f.state === 'flinch') { if (f.t > .6) { f.state = 'in'; f.t = 0; } }
+    else if (f.state === 'flinch') { if (f.t > Math.max(.6, f.still)) { f.state = 'in'; f.t = 0; } }
     else if (f.state === 'stun') { f.y = Math.max(.5, f.y - 1.5 * dt); if (f.t > .45) { f.state = 'flee'; f.t = 0; } }
     else if (f.state === 'flee') { f.y += 3.2 * dt; const s = f.z > 0 ? 1 : -1; this.go(f, f.x - 2, s * 20, 6.5, dt); if (f.y > 8) this.leave(f); }
   }
   do_raccoon(f, dt) {
     const R = this.C.raccoon, T = f.target; f.t += dt; this.slide(f, dt);
-    if (f.state === 'in') { if (!T || !this.ok(T)) f.target = this.pick(f, t => -hyp(t.x - f.x, t.z - f.z) * .6 + (t.state === 'block' ? 2 : 0)); if (!f.target) { this.go(f, f.x < -15 ? -20 : f.x, f.z > 0 ? 7.6 : -7.6, 1.5, dt); return; } if (this.go(f, f.target.x, f.target.z, R.run, dt) < .55) this.grab(f, f.target); }
+    if (f.state === 'in') { if (!T || !this.ok(T)) f.target = this.pick(f, t => -hyp(t.x - f.x, t.z - f.z) * .6 + (t.state === 'block' ? 2 : 0)); if (!f.target) { this.go(f, f.x < -15 ? -20 : f.x, f.z > 0 ? 7.6 : -7.6, 1.5, dt); return; } if (this.go(f, f.target.x, f.target.z, R.run, dt) < .8) { f.state = 'warn'; f.t = 0; this.emit('warn', { x: f.x, z: f.z, y: 1, kind: f.kind }); } }
+    else if (f.state === 'warn') { if (!T || !this.ok(T) || hyp(T.x - f.x, T.z - f.z) > 1.6) { f.state = 'in'; f.t = 0; return; } this.go(f, T.x, T.z, 0, dt); if (f.t >= R.warn && this.go(f, T.x, T.z, R.run * 1.6, dt) < .55) this.grab(f, T); } // crouches before it grabs, so there is time to stop it
     else if (f.state === 'hold') { const w = R.circle / R.ring; f.a += w * f.dir * dt; const x = f.cx + Math.cos(f.a) * R.ring, z = f.cz + Math.sin(f.a) * R.ring; const k = Math.min(1, f.t * 3); this.go(f, x, z, R.circle * (1 + .5 * (1 - k)) * 1.15, dt, 14); this.carry(f, 1.17); this.fuse(f, R.hold - f.t + this.wayOut(f)); if (f.t > R.hold) { f.state = 'away'; f.t = 0; this.emit('away', { x: f.x, z: f.z }); } }
     else if (f.state === 'away') { const up = Math.abs(f.z) > 3 || f.x > -12, gx = up ? f.x - 1 : -23, gz = up ? (f.z > 0 ? 9.5 : -9.5) : f.z; this.go(f, gx, gz, R.away, dt); this.carry(f, 1.17); this.fuse(f, this.wayOut(f)); if (f.x < -21 || Math.abs(f.z) > 7.9) this.lose(f); }
     else if (f.state === 'gone') { this.go(f, f.x < -17 ? -26 : f.x - 1, f.x < -17 ? f.z : (f.z > 0 ? 14 : -14), R.away, dt); this.carry(f, 1.17); if (f.t > 2) this.leave(f); }
-    else if (f.state === 'flinch') { if (f.t > .6) { f.state = 'in'; f.t = 0; } }
+    else if (f.state === 'flinch') { if (f.t > Math.max(.6, f.still)) { f.state = 'in'; f.t = 0; } }
     else if (f.state === 'stun') { if (f.t > .4) { f.state = 'flee'; f.t = 0; } }
     else if (f.state === 'flee') { this.go(f, f.x < -13 ? -23 : f.x - 1, f.x < -13 ? f.z : (f.z > 0 ? 10 : -10), 5, dt); if (f.x < -21.5 || Math.abs(f.z) > 8.6) this.leave(f); }
   }
@@ -173,7 +181,7 @@ export class Sim {
       let T = f.target; if (!T || !near(T) || T.x > shore(T.z) - 2.2) { T = null; let b = 1e9; for (const t of this.turtles) if (near(t) && t.x < shore(t.z) - 3 && !this.foes.some(o => o !== f && o.kind === 'teen' && o.target === t)) { const d = hyp(t.x + 1 - f.x, t.z - f.z) + (this.foes.some(o => o !== f && o.kind === 'teen' && o.target && hyp(o.target.x - t.x, o.target.z - t.z) < 1.3) ? 6 : 0); if (d < b) { b = d; T = t; } } f.target = T; if (f.state === 'block') { f.state = 'walk'; f.t = 0; } }
       if (!T) { const [x, z] = K.spots[f.slot % 3]; this.go(f, x, z, K.walk * k, dt); this.apart(f, dt); if ((f.idle = (f.idle || 0) + wait) > 2.5) { f.state = 'flee'; f.calm = true; f.safe = true; f.t = 0; this.rest(false); } return; }
       const d = this.go(f, T.x + 1.05, T.z, (f.state === 'block' ? 1 : K.walk) * k, dt); this.apart(f, dt); if (d < .25 || (d < .95 && this.foes.some(o => o !== f && o.kind === 'teen' && o.state === 'block' && hyp(o.x - f.x, o.z - f.z) < 1.05))) { if (f.state === 'walk') { f.state = 'block'; f.t = 0; } f.yaw = turn(f.yaw, Math.atan2(T.x - f.x, T.z - f.z), 10 * dt); }
-    } else if (f.state === 'flinch') { if (f.t > .8) { f.state = 'walk'; f.t = 0; } }
+    } else if (f.state === 'flinch') { if (f.t > Math.max(.8, f.still)) { f.state = 'walk'; f.t = 0; } }
     else if (f.state === 'stun') { if (f.t > .5) { f.state = 'flee'; f.t = 0; } }
     else if (f.state === 'flee') { this.go(f, -4.6, -9, f.calm ? 3.4 : 4.4, dt); if (f.z < -8.3) this.leave(f); }
   }
