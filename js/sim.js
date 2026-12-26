@@ -8,7 +8,7 @@ export const CFG = {
   // one line of turtles. apart: seconds from one to the next. path: how far up or down the beach it heads, how much it winds, how loose it is, metres between two that wait
   turtles: 12, apart: 2, path: { off: 1.8, wind: .5, loose: .35, space: .85 }, crawl: .5, hurry: 1.35, nest: [-16.3, -.4],
   // while clock is 0, level 1: slower turtles, just as close together. One visitor at a time needs that long to take enough of them from a player who does nothing
-  early: { apart: 3, crawl: .35 },
+  early: { apart: 3.5, crawl: .3 },
   run: 5.6, runCharging: 3.1, runSwinging: 4.2, accel: 16,
   swat: { time: .34, from: .05, to: .19, sweep: .12, half: 1.15, reach: 2.15, dmg: 1 },
   heavy: { charge: .45, time: .52, hit: .12, ahead: 1.35, radius: 1.85, rest: 2.5, dmg: 3 },
@@ -69,7 +69,7 @@ export class Sim {
     const ax = inp.ax - p.x, az = inp.az - p.z; if (hyp(ax, az) > .15) p.yaw = p.act ? turn(p.yaw, Math.atan2(ax, az), 7 * dt) : turn(p.yaw, Math.atan2(ax, az), 22 * dt);
   }
   clear(p, dt) { // out of solid things. After a dash in the air (p.over), only once down, and at 9 m/s. Where that would leave the beach, stop beside them on the edge
-    if (p.over) { if (p.y > 0 || !dt) return; const [x, z] = this.powers.stand(p.x, p.z), d = hyp(x - p.x, z - p.z), k = Math.min(1, 9 * dt / (d || 1)); p.x += (x - p.x) * k; p.z += (z - p.z) * k; p.over = k < 1; return; }
+    if (p.over) { if (p.y > 0 || !dt) return; const [x, z] = p.way ||= this.powers.stand(p.x, p.z), d = hyp(x - p.x, z - p.z), k = d ? Math.min(1, 9 * dt / d) : 1; p.x += (x - p.x) * k; p.z += (z - p.z) * k; if (k === 1) { p.over = false; p.way = null; } return; }
     const { solids, bounds: B } = this.C; for (const [x, z, r] of solids) { const dx = p.x - x, dz = p.z - z, d = hyp(dx, dz), q = r + .3; if (d < q && d > 0) { p.x = x + dx / d * q; p.z = z + dz / d * q; } }
     if (p.z >= B.z0 && p.z <= B.z1) return; p.z = clamp(p.z, B.z0, B.z1); for (const [x, z, r] of solids) { const dx = p.x - x, dz = p.z - z, q = r + .3; if (hyp(dx, dz) < q) p.x = x + (dx < 0 ? -1 : 1) * Math.sqrt(q * q - dz * dz); }
   }

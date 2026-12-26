@@ -67,6 +67,13 @@ test('the count of attack moves drops to nothing for a bot that forgets them', (
   const B = SKILL.average, still = moves(but(B, { follow: 0 }), five), slow = moves(but(B, { drop: 1 }), 1), none = moves({ ...B, moves: { ...B.moves, dash: 0, jump: 0 } }, five);
   assert.ok(still.dash > 20 && still.jump > 20); assert.deepEqual([still.dashHits, still.jumpHits], [0, 0]); assert.deepEqual([none.dash, none.jump, none.dashHits, none.jumpHits], [0, 0, 0, 0]); const right = moves(B, 1); assert.ok(slow.thirdHits < right.thirdHits * .2, `${slow.thirdHits} ${right.thirdHits}`);
 });
+test('someone alone just past a dash is reached by jump, nearer by dash', () => {
+  const first = d => { const s = new Sim(1, { first: 1e9 }, { weapons: [{ id: 'broom', level: 1 }], powers: { combo: 1, dash: 1, jump: 1, dashattack: 1, slam: 1 }, demons: [] }), p = s.ranger; for (const t of s.turtles) t.wait = 5; p.z = 0; s.foes.push({ id: 0, kind: 'teen', look: 0, slot: 0, x: p.x + d, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, t: 0, state: 'block', hp: 9, target: null, held: null, flash: 0, dist: 0 }); s.do_teen = () => {}; let k = null; const step = s.step.bind(s); s.step = (dt, inp) => { if (inp.dash || inp.jump) { k = inp.dash ? 'dash' : 'jump'; s.done = true; } step(dt, inp); }; play(1, { ...SKILL.expert, react: 0, wobble: 0 }, null, s); return k; };
+  assert.equal(first(6.2), 'jump'); assert.equal(first(4.8), 'dash');
+});
+test('a new player leaves the handgun on its hook while there is anything else', () => {
+  const r = go(['broom', 'gun'], [], 3, 'new'); assert.equal(r.n('gun'), 0); assert.ok(r.n('broom') > 20); assert.ok(go(['gun'], [], 3, 'new').n('gun') > 20); assert.ok(go(['broom', 'gun'], [], 3, 'average').n('gun') > 20);
+});
 test('bots never use an attack they do not own', () => {
   const at = { combo: ['third', 'thirdHits'], dash: ['dash'], jump: ['jump'], dashattack: ['dashattack', 'dashHits'], slam: ['jumpattack', 'jumpHits'] }; assert.deepEqual(Object.keys(at), ATTACKS);
   for (const [k, B] of Object.entries(SKILL)) for (let n = 0; n <= five; n++) { const c = moves(B, n, 5, 3); assert.equal(c.asked, 0); ATTACKS.forEach((id, i) => { for (const m of at[id]) if (i >= n) assert.equal(c[m], 0, `${k} ${m} with ${n}`); else if (k !== 'new') assert.ok(c[m] > 0, `${k} ${m} with ${n}`); }); }
@@ -128,6 +135,9 @@ test('an AK does not win from where the level starts, walking with it does, and 
 test('levels keep getting harder after the last row, up to a limit', () => {
   for (let n = 9; n < 60; n++) { const a = levelCfg(n), b = levelCfg(n + 1); assert.ok(b.active >= a.active && b.active <= 14 && b.clock <= a.clock && b.clock >= .35 && b.gull.hold <= a.gull.hold && b.raccoon.run >= a.raccoon.run && b.teen.hp > a.teen.hp, `level ${n + 1}`); }
   assert.ok(levelCfg(20).active > 12 && levelCfg(20).clock < .6); assert.equal(levelCfg(10).raccoon.run, CFG.raccoon.run);
+});
+test('no level is easier than the one before', () => {
+  for (let n = 2; n < 30; n++) { const a = levelCfg(n), b = levelCfg(n + 1), up = (x, y) => assert.ok(y >= x, `level ${n + 1}: ${x} to ${y}`); up(a.active, b.active); up(-a.clock, -b.clock); up(a.pay.scale, b.pay.scale); for (const k of ['gull', 'raccoon', 'teen']) up(a[k].hp, b[k].hp); }
 });
 test('level 20 tests a player who owns everything', () => {
   const all = ITEMS.filter(i => i.slot === 'auto').map(i => i.id), best = outfit([...all, 'buster', 'rocket', 'gun'], 20), at = (l, n) => saved({ ...best, level: l }, average, n), late = at(20, 10), early = at(10, 2);
