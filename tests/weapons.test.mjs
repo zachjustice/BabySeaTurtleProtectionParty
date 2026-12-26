@@ -3,11 +3,11 @@ import { Sim, CFG } from '../js/sim.js'; import { WEAPONS } from '../js/weapons.
 import { play, BOTS } from '../tools/bots.mjs';
 const STEPS = [1 / 60, 1 / 144, 1 / 1000];
 // ranger at (-10, 0) aiming along +x. at: [ahead, side, kind, hp] for each enemy. No visitors, and enemies stand still unless hit.
-function rig(ids, at = [], hp = 50) {
-  const s = new Sim(1, { active: 0 }, { weapons: ids.map(w => Array.isArray(w) ? { id: w[0], level: w[1] } : { id: w, level: 1 }), powers: {}, demons: [] }); Object.assign(s.ranger, { x: -10, z: 0, yaw: Math.PI / 2 });
+function rig(ids, at = [], hp = 50, powers = {}) {
+  const s = new Sim(1, { active: 0 }, { weapons: ids.map(w => Array.isArray(w) ? { id: w[0], level: w[1] } : { id: w, level: 1 }), powers, demons: [] }); Object.assign(s.ranger, { x: -10, z: 0, yaw: Math.PI / 2 });
   s.foes = at.map(([a, b, kind = 'teen', h = hp], i) => ({ id: i, kind, look: 0, slot: i % 3, x: -10 + a, y: 0, z: b, vx: 0, vz: 0, yaw: 0, t: 0, state: 'stand', hp: h, target: null, held: null, flash: 0, dist: 0 }));
   const inp = { mx: 0, mz: 0, ax: -2, az: 0, down: false, press: false }, log = [], all = [...s.foes];
-  const g = { s, inp, log, all, hurt: () => all.map(f => +(f.h0 - f.hp).toFixed(6)), ev: k => log.filter(e => e.k === k), run(sec, dt = 1 / 60) { for (let i = Math.round(sec / dt); i > 0; i--) { s.step(dt, inp); log.push(...s.ev.splice(0)); } return g; }, tap(sec = 0, dt) { inp.press = true; return g.run(sec, dt); }, heavy(charge, dt) { inp.down = inp.press = true; g.run(charge + .05, dt); inp.down = false; return g; } };
+  const g = { s, inp, log, all, hurt: () => all.map(f => +(f.h0 - f.hp).toFixed(6)), ev: k => log.filter(e => e.k === k), run(sec, dt = 1 / 60) { for (let i = Math.round(sec / dt); i > 0; i--) { s.step(dt, inp); log.push(...s.ev.splice(0)); } return g; }, tap(sec = 0, dt) { inp.press = true; return g.run(sec, dt); }, heavy(charge, dt) { inp.down = true; g.run(charge + .05, dt); inp.down = false; return g; } };
   all.forEach(f => { f.h0 = f.hp; }); return g;
 }
 const charge = (id, l = 1) => (WEAPONS[id][l - 1].heavy || CFG.heavy).charge;
@@ -35,8 +35,26 @@ test('a lunge stops at the edge and goes round solid things', () => {
   const B = CFG.bounds, dirs = 24; for (const [x, z, r] of CFG.solids) for (let i = 0; i < dirs; i++) { const a = i / dirs * Math.PI * 2, g = rig(['ninja']), p = g.s.ranger; p.x = x - Math.sin(a) * 2.5; p.z = z - Math.cos(a) * 2.5; if (p.z < B.z0 || p.z > B.z1) continue; g.inp.ax = x; g.inp.az = z; g.heavy(.4).run(.6); assert.ok(Math.hypot(p.x - x, p.z - z) >= r + .3 - 1e-6); }
   const g = rig(['ninja']); g.s.ranger.x = 0; g.inp.ax = 9; g.heavy(.4).run(.6); assert.ok(g.s.ranger.x <= B.x1);
 });
+const FIGHT = { combo: 1, dash: 1, jump: 1, dashattack: 1, slam: 1 }, MELEE = [['broom', 1], ['shovel', 1], ['shovel', 2], ['shovel', 3], ['hammer', 1], ['ninja', 1], ['buster', 1]];
+test('combo attack: three hits on every melee weapon, the last the biggest', () => {
+  for (const w of MELEE) for (const dt of STEPS.slice(0, 2)) {
+    const g = rig([w], [[1.4, 0]], 500, FIGHT), f = g.all[0], hits = []; for (let i = 0; i < 6; i++) { f.x = g.s.ranger.x + 1.4; f.z = 0; f.vx = f.vz = 0; g.inp.ax = 5; const h = f.hp, n = g.ev('swing').length; g.inp.press = true; while (g.ev('swing').length === n) g.run(dt, dt); const M = g.s.arms.moves().swat; g.run(Math.max(M.to || 0, M.hit || 0) + .02, dt); hits.push(h - f.hp); }
+    const [a, b, c] = hits; assert.ok(a > 0 && b >= a && c > b * 1.5, w + ' ' + hits); assert.deepEqual(hits.slice(3), hits.slice(0, 3), w + ' ' + hits); assert.deepEqual(g.ev('swing').map(e => e.big), [false, false, true, false, false, true]);
+    const one = rig([w], [[1.4, 0]], 500); for (let i = 0; i < 3; i++) one.tap(1.2, dt); assert.ok(one.ev('swing').length === 3 && one.s.ranger.act === null); assert.ok(one.ev('hit').every(e => !e.heavy), 'only once unlocked');
+  }
+});
+test('combo: a press swings at once, one early press is kept, and holding still charges', () => {
+  const g = rig(['broom'], [], 50, FIGHT); g.inp.down = true; g.tap(1 / 60); assert.ok(g.s.ranger.act); g.run(.1); g.inp.down = false; g.run(1); assert.equal(g.ev('swing').length, 1, 'letting go does not swing again');
+  g.tap(.05).tap(.05).tap(1); assert.equal(g.ev('swing').length, 3); const h = rig(['broom'], [], 50, FIGHT); h.inp.press = true; h.heavy(.45).run(.6); assert.equal(h.ev('heavyswing').length, 1); assert.equal(h.ev('swing').length, 1);
+});
+test('a dash or a jump gets out of any swing', () => { for (const [w, l] of MELEE) for (const k of ['dash', 'jump']) { const g = rig([[w, l]], [], 50, FIGHT).tap(.06); assert.ok(g.s.ranger.act); g.inp[k] = true; g.run(1 / 60); assert.equal(g.s.ranger.act, null, w); assert.ok(k === 'dash' ? g.s.ranger.dashT > 0 : g.s.ranger.air); } });
+test('dash attack: a click in a dash or just after cuts through, and the combo goes on from it', () => {
+  for (const [w, l] of MELEE) for (const wait of [.05, .3]) { const g = rig([[w, l]], [], 50, FIGHT); g.inp.dash = true; g.inp.mx = 1; g.run(wait); g.inp.mx = 0; const p = g.s.ranger, f = { ...rig(['broom'], [[0, 0]]).all[0], x: p.x + 1.8, h0: 50 }; g.s.foes.push(f); const x = p.x; g.tap(.03); assert.equal(p.act?.k, 'dash', w + wait); g.run(.6); assert.equal(g.ev('dashattack').length, 1); assert.equal(g.ev('swing').length, 0); assert.ok(p.x > x + 1.5); assert.equal(+(50 - f.hp).toFixed(3), +WEAPONS[w][l - 1].dash.dmg.toFixed(3), w); g.tap(.02); assert.equal(p.act.combo, 1); }
+  const late = rig(['broom'], [], 50, FIGHT); late.inp.dash = true; late.run(.5); late.tap(.1); assert.equal(late.ev('dashattack').length, 0); const not = rig(['broom'], [], 50, { dash: 1 }); not.inp.dash = true; not.run(.05).tap(.1); assert.equal(not.ev('dashattack').length, 0);
+  const shot = P => { const g = rig(['spear'], [[3, 0]], 50, P); g.inp.dash = true; g.inp.mz = 1; g.run(.02); g.inp.mz = 0; g.inp.ax = -7; return g.tap(.5).hurt()[0]; }; assert.equal(shot(FIGHT), shot({ dash: 1 }) * 1.5);
+});
 test('buster: three swings, the third biggest, starts over after a pause', () => {
-  const g = rig(['buster'], [[2, 0]]), seen = [], swing = () => { g.tap(1 / 60); const a = g.s.ranger.act; seen.push(a.combo); assert.equal(a.id, 'buster'); const M = g.s.arms.moves().swat; assert.equal(M, WEAPONS.buster[0].combo[a.combo]); let t = 0; while (g.s.ranger.act === a) { g.run(1 / 60); t += 1 / 60; } assert.ok(Math.abs(t - M.time) < .03); };
+  const g = rig(['buster'], [[2, 0]], 500, FIGHT), seen = [], swing = () => { g.tap(1 / 60); const a = g.s.ranger.act; seen.push(a.combo); assert.equal(a.id, 'buster'); const M = g.s.arms.moves().swat; assert.equal(M, WEAPONS.buster[0].combo[a.combo]); let t = 0; while (g.s.ranger.act === a) { g.run(1 / 60); t += 1 / 60; } assert.ok(Math.abs(t - M.time) < .03); };
   for (let i = 0; i < 4; i++) swing(); g.run(.8); swing(); swing(); assert.deepEqual(seen, [0, 1, 2, 0, 0, 1]);
   const C = WEAPONS.buster[0].combo; assert.ok(C[2].dmg > C[1].dmg && C[2].reach > C[1].reach && C[2].half > C[1].half);
   assert.ok(rig(['buster'], [[3.6, 0]]).tap(.6).hurt()[0] > 0); assert.equal(rig([['shovel', 3]], [[3.6, 0]]).tap(.6).hurt()[0], 0);

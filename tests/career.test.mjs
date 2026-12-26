@@ -66,7 +66,7 @@ test('with nothing else in hand, the bot goes on using a paint gun or an air hor
   for (const id of ['paintgun', 'airhorn']) { const g = fake([id], [], 1, 1); play(1, SKILL.average, null, g.s); assert.ok(g.log.length > new Set(g.log.map(e => e.f)).size * 1.3, `${id} ${g.log.length}`); }
 });
 test('abilities are used on every kind of level, the big two on a crowd and never together', () => {
-  const all = ['dash', 'slam', 'god', 'mecha'];
+  const all = ['dash', 'jump', 'god', 'mecha'];
   for (const [level, crowd] of [[1, 1], [2, 2], [5, 3]]) {
     const r = go(['broom'], all, level, 'average', 4); for (const k of all) assert.ok(r.n(k) >= 4, `${k} on level ${level}: ${r.n(k)}`);
     for (const L of r.log) { const big = L.filter(e => e.id === 'god' || e.id === 'mecha'); big.forEach((e, i) => { assert.ok(e.n >= crowd, `${e.id} on ${e.n} at level ${level}`); if (i) assert.ok(e.t - big[i - 1].t > 5, 'one right after the other'); }); }

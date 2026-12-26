@@ -6,7 +6,7 @@ import { Powers } from './powers.js';
 import { makeShot, stepShots } from './shots.js';
 export const CFG = {
   turtles: 12, waveEvery: 17, waveSize: 3, crawl: .5, hurry: 1.35, nest: [-16.3, -.4],
-  run: 5.6, runCharging: 3.1, accel: 16,
+  run: 5.6, runCharging: 3.1, runSwinging: 2.6, accel: 16,
   swat: { time: .34, from: .05, to: .19, sweep: .12, half: 1.15, reach: 2.15, dmg: 1 },
   heavy: { charge: .45, time: .52, hit: .12, ahead: 1.35, radius: 1.85, rest: 2.5, dmg: 3 },
   gull: { fly: 6.5, dive: 1.75, from: 4.2, reach: .8, hold: 2, r: .55, hp: 1 },
@@ -59,7 +59,7 @@ export class Sim {
   }
   // ranger
   move(dt, inp) {
-    const p = this.ranger, C = this.C, L = hyp(inp.mx, inp.mz) || 1, heavy = p.act?.k === 'heavy', top = heavy ? 1.2 : p.hold > .16 ? C.runCharging : C.run, m = hyp(inp.mx, inp.mz) > .01 ? 1 : 0;
+    const p = this.ranger, C = this.C, L = hyp(inp.mx, inp.mz) || 1, heavy = p.act?.k === 'heavy', top = heavy ? 1.2 : p.act && this.arms.combos ? C.runSwinging : p.hold > .16 ? C.runCharging : C.run, m = hyp(inp.mx, inp.mz) > .01 ? 1 : 0;
     const wx = inp.mx / L * top * m, wz = inp.mz / L * top * m, k = 1 - Math.exp(-C.accel * dt); p.vx += (wx - p.vx) * k; p.vz += (wz - p.vz) * k;
     p.x = clamp(p.x + p.vx * dt, C.bounds.x0, C.bounds.x1); p.z = clamp(p.z + p.vz * dt, C.bounds.z0, C.bounds.z1); p.moved += hyp(p.vx, p.vz) * dt;
     this.clear(p);
@@ -69,22 +69,28 @@ export class Sim {
     const { solids, bounds: B } = this.C; for (const [x, z, r] of solids) { const dx = p.x - x, dz = p.z - z, d = hyp(dx, dz), q = r + .3; if (d < q && d > 0) { p.x = x + dx / d * q; p.z = z + dz / d * q; } }
     if (p.z >= B.z0 && p.z <= B.z1) return; p.z = clamp(p.z, B.z0, B.z1); for (const [x, z, r] of solids) { const dx = p.x - x, dz = p.z - z, q = r + .3; if (hyp(dx, dz) < q) p.x = x + (dx < 0 ? -1 : 1) * Math.sqrt(q * q - dz * dz); }
   }
+  // A press swings at once. A press during a hit is kept, and with Combo attack the next hit starts at that hit's `link`. Holding on charges the heavy hit.
   swing(dt, inp) {
-    const p = this.ranger, C = this.arms.moves();
-    if (inp.press) { inp.press = false; if (!inp.down && p.hold < 0) p.next = 'swat'; }
-    if (inp.down) { if (p.hold < 0) p.hold = 0; else { const was = p.hold; p.hold += dt; if (was < C.heavy.charge && p.hold >= C.heavy.charge) this.emit('charged'); } }
-    else if (p.hold >= 0) { p.next = p.hold >= C.heavy.charge ? 'heavy' : 'swat'; p.hold = -1; }
-    if (p.act) { p.act.t += dt; const a = p.act, S = C[a.k]; if (a.k === 'swat' ? a.t >= S.from && a.t <= S.to : a.t >= S.hit && !a.fired) { if (a.k === 'heavy') { a.fired = true; this.emit('slam', { x: p.x + Math.sin(p.yaw) * S.ahead, z: p.z + Math.cos(p.yaw) * S.ahead }); } this.strike(a); } if (a.t >= S.time) p.act = null; }
-    if (!p.act && p.next && this.arms.want == null) { p.side = -p.side; p.act = { k: p.next, t: 0, hit: new Set(), side: p.side, id: this.arms.now.id }; this.arms.begin(p.act); this.emit(p.next === 'heavy' ? 'heavyswing' : 'swing'); p.next = null; }
+    const p = this.ranger, A = this.arms, H = A.moves().heavy, fast = A.combos;
+    if (inp.press) { inp.press = false; if (this.powers.strikes()) { p.next = 'dash'; p.used = true; } else { p.next = 'swat'; p.used = true; } } // used: this press has had its swing
+    if (inp.down) { if (p.hold < 0) p.hold = 0; else { const was = p.hold; p.hold += dt; if (was < H.charge && p.hold >= H.charge) this.emit('charged'); } }
+    else if (p.hold >= 0) { if (p.hold >= H.charge) p.next = 'heavy'; else if (!p.used) p.next = 'swat'; p.hold = -1; p.used = false; } else p.used = false;
+    if (p.next === 'dash' && p.act?.k !== 'dash') p.act = null;
+    A.lunge(dt, inp); const a = p.act, S = a && A.of(a);
+    if (a) { a.t += dt; if (S.reach ? a.t >= S.from && a.t <= S.to : S.radius && a.t >= S.hit && !a.fired) { if (!S.reach) { a.fired = true; this.emit('slam', { x: p.x + Math.sin(p.yaw) * S.ahead, z: p.z + Math.cos(p.yaw) * S.ahead, r: S.radius }); } this.strike(a, S); } if (a.t >= (fast && p.next && S.link || S.time)) p.act = null; }
+    if (!p.act && p.next && A.want == null) {
+      const k = p.next; p.next = null; p.side = -p.side; p.act = { k, t: 0, hit: new Set(), side: p.side, id: A.now.id }; A.begin(p.act); if (fast || k === 'dash') p.yaw = A.aim(inp)[0];
+      if (k === 'dash') { p.dashT = 0; this.emit('dashattack', { x: p.x, z: p.z, id: A.now.id }); } else { const big = !!A.of(p.act).big; this.emit(k === 'heavy' ? 'heavyswing' : 'swing', fast ? { combo: p.act.combo, big } : {}); }
+    }
   }
-  sweep(t) { const S = this.arms.moves().swat, u = clamp((t - S.from) / S.sweep, 0, 1); return S.half * (2 * u * u * (3 - 2 * u) - 1); } // broom angle from facing
-  strike(a) {
-    const p = this.ranger, S = this.arms.moves()[a.k], fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+  sweep(t, S = this.arms.moves().swat) { const u = clamp((t - S.from) / S.sweep, 0, 1); return S.half * (2 * u * u * (3 - 2 * u) - 1); } // broom angle from facing
+  strike(a, S) {
+    const p = this.ranger, fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), heavy = a.k === 'heavy' || !!S.big;
     for (const f of this.foes) {
       if (a.hit.has(f) || f.safe || f.y > 2.5) continue; const r = this.C[f.kind].r; let hit;
-      if (a.k === 'heavy') hit = hyp(f.x - p.x - fx * S.ahead, f.z - p.z - fz * S.ahead) < S.radius + r;
-      else { const dx = f.x - p.x, dz = f.z - p.z, d = hyp(dx, dz); const rel = d < .7 ? 0 : wrap(Math.atan2(dx, dz) - p.yaw), slack = Math.atan2(r, Math.max(d, .5)); hit = d < S.reach + r && Math.abs(rel) < S.half + slack && rel * a.side - slack <= this.sweep(a.t); }
-      if (hit) { a.hit.add(f); const heavy = a.k === 'heavy'; this.hit(f, { dmg: S.dmg, x: p.x, z: p.z, push: S.push, heavy, src: this.arms.now.id }); this.arms.struck(f, heavy); }
+      if (!S.reach) hit = hyp(f.x - p.x - fx * S.ahead, f.z - p.z - fz * S.ahead) < S.radius + r;
+      else { const dx = f.x - p.x, dz = f.z - p.z, d = hyp(dx, dz); const rel = d < .7 ? 0 : wrap(Math.atan2(dx, dz) - p.yaw), slack = Math.atan2(r, Math.max(d, .5)); hit = d < S.reach + r && Math.abs(rel) < S.half + slack && rel * a.side - slack <= this.sweep(a.t, S); }
+      if (hit) { a.hit.add(f); this.hit(f, { dmg: S.dmg, x: p.x, z: p.z, push: S.push, heavy, src: this.arms.now.id }); this.arms.struck(f); }
     }
   }
   // Every way to hurt an enemy ends here. dmg, x and z (where it came from), src (item id).

@@ -46,7 +46,7 @@ test('a level starts from the player, repeats exactly, and pays once', () => {
   const q = finishLevel(p, a); assert.equal(q.money, a.pay.total); assert.equal(q.level, 2); assert.equal(finishLevel(q, a), q); const f = finishLevel(p, { ...a, passed: false }); assert.equal(f.level, 1);
 });
 test('level 1 with a broom plays as it did before upgrades', () => {
-  const R = Array.from({ length: 20 }, (_, i) => play(i + 1, BOTS.weak)); assert.equal(R.reduce((a, r) => a + r.saved, 0), 237); assert.equal(R.reduce((a, r) => a + r.pay, 0), 8325);
+  const R = Array.from({ length: 20 }, (_, i) => play(i + 1, BOTS.weak)); assert.equal(R.reduce((a, r) => a + r.saved, 0), 236); assert.equal(R.reduce((a, r) => a + r.pay, 0), 8300);
 });
 test('later levels bring more at once', () => { let p = { ...newPlayer(), level: 3 }, s = startLevel(p, 1), m = 0; while (!s.done && s.t < 300) { s.step(1 / 60, { mx: 0, mz: 0, ax: 0, az: 0 }); s.ev.length = 0; m = Math.max(m, s.foes.filter(f => !f.safe).length); } assert.equal(m, 3); assert.ok(s.done); });
 test('a full kit at a high level finishes with sane numbers', () => {
@@ -62,4 +62,4 @@ test('blocked browser storage: the game still loads and keeps the player in memo
   const was = Object.getOwnPropertyDescriptor(globalThis, 'localStorage'), p = { ...newPlayer(), money: 40 }; Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('blocked'); } });
   try { erase(); assert.deepEqual(load(), newPlayer()); assert.equal(save(p), false); assert.deepEqual(load(), p); assert.deepEqual(erase(), newPlayer()); } finally { if (was) Object.defineProperty(globalThis, 'localStorage', was); else delete globalThis.localStorage; }
 });
-test('the mecha needs both the Buster Sword and the rocket launcher', () => { const no = o => canBuy({ ...rich(), owned: { broom: 1, ...o } }, 'mecha'); assert.deepEqual(no({ buster: 1 }).needs, ['rocket']); assert.deepEqual(no({ rocket: 1 }).needs, ['buster']); assert.ok(no({ buster: 1, rocket: 1 }).ok); });
+test('the mecha needs both the Buster Sword and the rocket launcher', () => { const no = o => canBuy({ ...rich(), owned: { ...five(), ...o } }, 'mecha'); assert.deepEqual(no({ buster: 1 }).needs, ['rocket']); assert.deepEqual(no({ rocket: 1 }).needs, ['buster']); assert.ok(no({ buster: 1, rocket: 1 }).ok); });
